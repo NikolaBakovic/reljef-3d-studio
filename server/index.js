@@ -4,6 +4,7 @@ import cors from 'cors';
 import multer from 'multer';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
@@ -12,15 +13,18 @@ import { getSmtpConfig, sendModelEmail } from './emailService.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const EXPORTS_DIR = path.join(ROOT_DIR, 'exports');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const EXPORTS_DIR = IS_VERCEL ? '/tmp/exports' : path.join(ROOT_DIR, 'exports');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 
-await fs.mkdir(EXPORTS_DIR, { recursive: true });
+await fs.mkdir(EXPORTS_DIR, { recursive: true }).catch(() => {});
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
-app.use('/exports', express.static(EXPORTS_DIR));
+if (!IS_VERCEL) {
+  app.use('/exports', express.static(EXPORTS_DIR));
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -118,6 +122,9 @@ app.post(
         return res.status(400).json({ error: 'Nedostaje 3D STL fajl za štampu.' });
       }
 
+      const stlBuffer =
+        req.body?.stlCompressed === 'gzip' ? zlib.gunzipSync(stlFile.buffer) : stlFile.buffer;
+
       const locationTitle = String(req.body?.locationTitle || '3D Lokacija').trim();
       const subtitle = String(req.body?.subtitle || '').trim();
       const coordinates = String(req.body?.coordinates || '').trim();
@@ -146,15 +153,23 @@ app.post(
       const stlFilename = `${slug}-${printSizeMm}mm-print-ready.stl`;
       const renderFilename = `${slug}-studio-render.png`;
 
-      // Save local backup in exports/ so files are always accessible
-      const savedStlName = `${stamp}-${stlFilename}`;
-      await fs.writeFile(path.join(EXPORTS_DIR, savedStlName), stlFile.buffer);
-
+      // Save local backup in exports/ when running on persistent local/VPS filesystem
+      let savedStlUrl = null;
       let savedRenderUrl = null;
-      if (renderFile?.buffer?.length) {
-        const savedRenderName = `${stamp}-${renderFilename}`;
-        await fs.writeFile(path.join(EXPORTS_DIR, savedRenderName), renderFile.buffer);
-        savedRenderUrl = `/exports/${savedRenderName}`;
+      if (!IS_VERCEL) {
+        try {
+          const savedStlName = `${stamp}-${stlFilename}`;
+          await fs.writeFile(path.join(EXPORTS_DIR, savedStlName), stlBuffer);
+          savedStlUrl = `/exports/${savedStlName}`;
+
+          if (renderFile?.buffer?.length) {
+            const savedRenderName = `${stamp}-${renderFilename}`;
+            await fs.writeFile(path.join(EXPORTS_DIR, savedRenderName), renderFile.buffer);
+            savedRenderUrl = `/exports/${savedRenderName}`;
+          }
+        } catch (fsErr) {
+          console.warn('Could not persist local export backup:', fsErr.message);
+        }
       }
 
       const delivery = await sendModelEmail({
@@ -166,7 +181,7 @@ app.post(
         scaleText,
         triangleCount,
         buildingCount,
-        stlBuffer: stlFile.buffer,
+        stlBuffer,
         stlFilename,
         renderBuffer: renderFile?.buffer || null,
         renderFilename,
@@ -178,10 +193,10 @@ app.post(
         mode: delivery.mode,
         messageId: delivery.messageId,
         previewUrl: delivery.previewUrl,
-        savedStlUrl: `/exports/${savedStlName}`,
+        savedStlUrl,
         savedRenderUrl,
         stlFilename,
-        stlSizeBytes: stlFile.buffer.length,
+        stlSizeBytes: stlBuffer.length,
       });
     } catch (err) {
       console.error('Send email error:', err);
@@ -192,24 +207,28 @@ app.post(
   }
 );
 
-// Serve built production frontend if dist exists
-try {
-  await fs.access(path.join(DIST_DIR, 'index.html'));
-  app.use(express.static(DIST_DIR));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(DIST_DIR, 'index.html'));
+if (!IS_VERCEL) {
+  // Serve built production frontend if dist exists
+  try {
+    await fs.access(path.join(DIST_DIR, 'index.html'));
+    app.use(express.static(DIST_DIR));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
+    });
+  } catch {
+    // Dev mode: Vite serves frontend on :5173
+  }
+
+  const PORT = Number(process.env.PORT || 3001);
+  app.listen(PORT, () => {
+    const cfg = getSmtpConfig();
+    console.log(`Lichtbild 3D Studio API running on http://localhost:${PORT}`);
+    console.log(
+      cfg.configured
+        ? `Email delivery: REAL SMTP (${cfg.host})`
+        : 'Email delivery: Ethereal Test Inbox (configure .env SMTP_* for real inbox delivery)'
+    );
   });
-} catch {
-  // Dev mode: Vite serves frontend on :5173
 }
 
-const PORT = Number(process.env.PORT || 3001);
-app.listen(PORT, () => {
-  const cfg = getSmtpConfig();
-  console.log(`Lichtbild 3D Studio API running on http://localhost:${PORT}`);
-  console.log(
-    cfg.configured
-      ? `Email delivery: REAL SMTP (${cfg.host})`
-      : 'Email delivery: Ethereal Test Inbox (configure .env SMTP_* for real inbox delivery)'
-  );
-});
+export default app;

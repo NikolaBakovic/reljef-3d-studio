@@ -32,7 +32,22 @@ Ovaj folder već ima inicijalizovan čist Git repozitorijum (`.env` je automatsk
    ```
 3. Na GitHub stranici repozitorijuma otvori **Settings → Collaborators → Add people** i unesi kolegino GitHub korisničko ime ili email. Kolega sada može da uradi `git clone`, edituje kod i radi `git push`.
 
-### 2. Trajan besplatan javni link (Render.com — 1 klik preko `render.yaml`)
+### 2. Deploy na Vercel (Najbrži javni link + automatski preview za svaku izmenu kolege)
+Projekat ima podešen `vercel.json` i serverless ulaz `api/index.js` (uz automatsku `gzip` kompresiju STL fajla pri slanju na mejl):
+
+1. Otvori https://vercel.com/new i uvezi svoj GitHub repozitorijum (`lichtbild-3d-studio`).
+2. U **Environment Variables** dodaj `MAPTILER_API_KEY` (i po želji `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`).
+3. Klikni **Deploy** — dobijaš javni `https://....vercel.app` link, a svaki naredni `git push` tvoj ili kolegin automatski pravi novi deploy!
+
+Alternativno preko terminala (CLI je već instaliran):
+```bash
+vercel login
+vercel --prod
+```
+
+*(Napomena za Vercel: Vercel serverless ima limit od 4.5 MB po HTTP upload zahtevu; aplikacija automatski kompresuje STL sa `gzip` (~3–4× manji), a za veoma velike fajlove iznad tog limita uvek radi direktno preuzimanje `.stl` fajla na računar ili isključivanje 3D prozora u STL-u pre slanja.)*
+
+### 3. Alternativa bez 4.5 MB limita (Render.com — 1 klik preko `render.yaml`)
 Da kolega ima **stalan javni URL** (`https://lichtbild-3d-studio.onrender.com`) za testiranje u svakom trenutku (i kada tvoj računar nije upaljen):
 
 1. Otvori https://dashboard.render.com/ → **New + → Blueprint** (ili **Web Service**).
@@ -42,7 +57,7 @@ Da kolega ima **stalan javni URL** (`https://lichtbild-3d-studio.onrender.com`) 
 
 *(Napomena: na Render Free planu server se uspava posle 15 min neaktivnosti i budi se za ~20-30s pri prvom otvaranju. Svaki `git push` tvoj ili kolegin automatski ažurira javni link.)*
 
-### 3. Trenutni privremeni javni link sa tvog računara (`npm run share`)
+### 4. Trenutni privremeni javni link sa tvog računara (`npm run share`)
 Ako želiš da mu pošalješ link odmah sa svog računara bez deploy-a (dok ti je pokrenut `npm start` na portu `3001`):
 ```bash
 npm run share

@@ -405,7 +405,16 @@ export default function App() {
       form.append('scaleText', builtModel.metrics.scaleText);
       form.append('triangleCount', String(builtModel.metrics.triangleCount));
       form.append('buildingCount', String(builtModel.metrics.renderedBuildings));
-      form.append('stl', stlBlob, 'model.stl');
+
+      if (typeof CompressionStream !== 'undefined') {
+        const gzBlob = await new Response(
+          stlBlob.stream().pipeThrough(new CompressionStream('gzip'))
+        ).blob();
+        form.append('stl', gzBlob, 'model.stl.gz');
+        form.append('stlCompressed', 'gzip');
+      } else {
+        form.append('stl', stlBlob, 'model.stl');
+      }
 
       if (renderObj?.blob) {
         form.append('render', renderObj.blob, 'studio-render.png');
@@ -419,6 +428,11 @@ export default function App() {
         method: 'POST',
         body: form,
       });
+      if (res.status === 413) {
+        throw new Error(
+          'Model prelazi Vercel limit od 4.5 MB za slanje na mejl. Preuzmi STL direktno dugmetom ispod ili isključi opciju "Uključi 3D prozore u STL" pa pošalji ponovo.'
+        );
+      }
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Slanje mejla nije uspelo.');
