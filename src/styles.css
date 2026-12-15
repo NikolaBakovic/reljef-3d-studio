@@ -387,6 +387,41 @@ body,
   font-weight: 600;
 }
 
+/* City vs Mountain Mode Switcher */
+.mode-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink-primary);
+}
+
+.mode-btn.active {
+  background: var(--ink-primary);
+  color: #f9f7f2;
+  border-color: var(--ink-primary);
+  box-shadow: var(--shadow-sm);
+}
+
 /* Controls & Sliders */
 .field {
   display: flex;

@@ -118,8 +118,8 @@ export default function MapSelector({
 
     const currentCenter = map.getCenter();
     const dist = map.distance(currentCenter, [center.lat, center.lon]);
-    if (dist > sizeMeters * 1.4) {
-      map.setView([center.lat, center.lon], sizeMeters > 1400 ? 14 : 15, { animate: true });
+    if (dist > sizeMeters * 0.6 || sizeMeters > 2400) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: true });
     } else if (dist > 15) {
       map.panTo([center.lat, center.lon], { animate: true });
     }

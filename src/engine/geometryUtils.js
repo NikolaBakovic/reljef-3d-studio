@@ -318,9 +318,17 @@ export function createSmoothRecessedTerrainAndWater({
   waterMask,
   recessDepthMm = 1.65,
   segments = 112,
+  maxReliefRatio = 0.24,
+  contourSteps = 0,
 }) {
   const halfMm = innerSizeMm / 2;
   const stride = segments + 1;
+  const maxReliefMm = innerSizeMm * maxReliefRatio;
+  const rawMaxReliefMm = Math.min(
+    Math.max(0.2, (elevation?.reliefMeters || 0) * mmPerMeter * terrainExaggeration),
+    maxReliefMm
+  );
+  const terraceStepMm = contourSteps > 0 ? rawMaxReliefMm / contourSteps : 0;
 
   const landHeights = new Float32Array(stride * stride);
   const topHeights = new Float32Array(stride * stride);
@@ -337,7 +345,10 @@ export function createSmoothRecessedTerrainAndWater({
       const xMeters = xMm / mmPerMeter;
 
       const elevM = sampleElevationMeters(xMeters, yMeters, elevation, sizeMeters);
-      const reliefMm = Math.min(elevM * mmPerMeter * terrainExaggeration, innerSizeMm * 0.24);
+      let reliefMm = Math.min(elevM * mmPerMeter * terrainExaggeration, maxReliefMm);
+      if (terraceStepMm > 0.05) {
+        reliefMm = Math.floor(reliefMm / terraceStepMm + 0.5) * terraceStepMm;
+      }
       const landY = baseThicknessMm + reliefMm;
 
       // Smooth S-curve bevel for crisp yet staircase-free architectural embankments

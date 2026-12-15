@@ -318,6 +318,173 @@ function createColorTerrainTexture({
 }
 
 /**
+ * Paint a crisp 1024x1024 natural mountain relief texture directly from DEM elevation & slope,
+ * with hypsometric nature bands, forest tinting, and optional topographic contour lines (izohipse).
+ */
+function createMountainReliefTexture({
+  elevation,
+  sizeMeters,
+  parks,
+  innerSizeMm,
+  mmPerMeter,
+  paletteId = 'alpine',
+  showContours = true,
+}) {
+  if (typeof document === 'undefined' || !elevation?.values?.length) return null;
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const gridSize = elevation.gridSize || Math.round(Math.sqrt(elevation.values.length));
+  const vals = elevation.values;
+  const minE = elevation.min ?? 0;
+  const relief = Math.max(elevation.reliefMeters || (elevation.max - minE) || 1, 1);
+  const cellM = sizeMeters / Math.max(gridSize - 1, 1);
+
+  const stops =
+    paletteId === 'topo'
+      ? [
+          [0.0, [82, 134, 88]],
+          [0.24, [132, 168, 100]],
+          [0.5, [202, 184, 120]],
+          [0.74, [182, 132, 92]],
+          [0.9, [214, 198, 182]],
+          [1.0, [242, 238, 228]],
+        ]
+      : paletteId === 'canyon'
+        ? [
+            [0.0, [104, 122, 86]],
+            [0.25, [176, 152, 110]],
+            [0.52, [196, 132, 90]],
+            [0.76, [152, 90, 68]],
+            [1.0, [232, 220, 206]],
+          ]
+        : [
+            // 'alpine': rich emerald valleys -> alpine meadow -> granite rock/scree -> snow-dusted ridges
+            [0.0, [62, 108, 70]],
+            [0.26, [98, 142, 86]],
+            [0.52, [146, 142, 118]],
+            [0.74, [136, 132, 128]],
+            [0.89, [208, 212, 218]],
+            [1.0, [244, 246, 249]],
+          ];
+
+  const sampleColor = (tNorm) => {
+    const t = Math.min(Math.max(tNorm, 0), 1);
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [t0, c0] = stops[i];
+      const [t1, c1] = stops[i + 1];
+      if (t <= t1) {
+        const f = (t - t0) / Math.max(t1 - t0, 1e-6);
+        return [
+          c0[0] + (c1[0] - c0[0]) * f,
+          c0[1] + (c1[1] - c0[1]) * f,
+          c0[2] + (c1[2] - c0[2]) * f,
+        ];
+      }
+    }
+    return stops[stops.length - 1][1];
+  };
+
+  const sampleBilinear = (gx, gy) => {
+    const x0 = Math.min(Math.max(Math.floor(gx), 0), gridSize - 1);
+    const y0 = Math.min(Math.max(Math.floor(gy), 0), gridSize - 1);
+    const x1 = Math.min(x0 + 1, gridSize - 1);
+    const y1 = Math.min(y0 + 1, gridSize - 1);
+    const fx = gx - x0;
+    const fy = gy - y0;
+    const v00 = vals[y0 * gridSize + x0];
+    const v10 = vals[y0 * gridSize + x1];
+    const v01 = vals[y1 * gridSize + x0];
+    const v11 = vals[y1 * gridSize + x1];
+    return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+  };
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const bandCount = 14;
+
+  for (let py = 0; py < size; py++) {
+    const v = 1 - py / (size - 1);
+    const gy = v * (gridSize - 1);
+    for (let px = 0; px < size; px++) {
+      const u = px / (size - 1);
+      const gx = u * (gridSize - 1);
+
+      const e = sampleBilinear(gx, gy);
+      const ex = sampleBilinear(Math.min(gx + 0.5, gridSize - 1), gy) - sampleBilinear(Math.max(gx - 0.5, 0), gy);
+      const ey = sampleBilinear(gx, Math.min(gy + 0.5, gridSize - 1)) - sampleBilinear(gx, Math.max(gy - 0.5, 0));
+      const slope = Math.hypot(ex, ey) / Math.max(cellM, 1);
+
+      const tElev = Math.min(Math.max((e - minE) / relief, 0), 1);
+      let [r, g, b] = sampleColor(tElev);
+
+      // Expose darker granite/rock on steep mountain cliffs so peaks pop realistically
+      const rockMix = Math.min(Math.max((slope - 0.32) * 0.9, 0), 0.55);
+      if (rockMix > 0) {
+        const rockR = paletteId === 'canyon' ? 132 : 114;
+        const rockG = paletteId === 'canyon' ? 84 : 112;
+        const rockB = paletteId === 'canyon' ? 68 : 108;
+        r = r * (1 - rockMix) + rockR * rockMix;
+        g = g * (1 - rockMix) + rockG * rockMix;
+        b = b * (1 - rockMix) + rockB * rockMix;
+      }
+
+      if (showContours) {
+        const bandPos = tElev * bandCount;
+        const frac = bandPos - Math.floor(bandPos);
+        const distToLine = Math.min(frac, 1 - frac);
+        const isMajor = Math.round(bandPos) % 5 === 0;
+        const thresh = isMajor ? 0.045 : 0.025;
+        if (distToLine < thresh) {
+          const strength = isMajor ? 0.28 : 0.14;
+          r *= 1 - strength;
+          g *= 1 - strength;
+          b *= 1 - strength;
+        }
+      }
+
+      const idx = (py * size + px) * 4;
+      data[idx] = Math.round(r);
+      data[idx + 1] = Math.round(g);
+      data[idx + 2] = Math.round(b);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle forest canopy tint in wooded valleys
+  if (parks?.length) {
+    const halfMm = innerSizeMm / 2;
+    const toCx = (xMm) => ((xMm + halfMm) / innerSizeMm) * size;
+    const toCy = (yNorthMm) => (1 - (yNorthMm + halfMm) / innerSizeMm) * size;
+    ctx.save();
+    ctx.fillStyle = paletteId === 'canyon' ? 'rgba(66, 94, 58, 0.16)' : 'rgba(38, 88, 48, 0.22)';
+    for (const park of parks) {
+      if (!park.outer || park.outer.length < 3 || !park.isWooded) continue;
+      ctx.beginPath();
+      park.outer.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
  * Sculpted miniature tree nestled snugly into the lawn (low organic dome cluster casting rich shadows).
  */
 function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0) {
@@ -392,7 +559,23 @@ export function buildCityModel(mapData, options) {
     ledEnabled = false,
     ledPresetId = 'warm',
     ledIntensity = 1.2,
+    // Mountain / Nature Relief Mode options
+    mapMode = 'city',
+    mountainPaletteId = 'alpine',
+    mountainContours = true,
+    mountainStepped = false,
+    showMountainRoads = false,
   } = options;
+
+  const isMountain = mapData.mode === 'mountain' || mapMode === 'mountain';
+  const effectiveMainRoads = isMountain ? showMountainRoads : includeMainRoads;
+  const effectiveFootways = isMountain ? false : includeFootways;
+  const effectiveBridges = isMountain ? false : includeBridges;
+  const effectiveRailways = isMountain ? false : includeRailways;
+  const effectivePitches = isMountain ? false : includePitches;
+  const effectiveParkTrees = isMountain ? false : includeParkTrees;
+  const effectiveBoulevardTrees = isMountain ? false : includeBoulevardTrees;
+  const effectiveLandmarks = isMountain ? false : enhanceLandmarks;
 
   const isColorMode = renderStyle === 'studioColor';
   const filament = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
@@ -420,17 +603,27 @@ export function buildCityModel(mapData, options) {
   });
 
   const colorTerrainTex = isColorMode
-    ? createColorTerrainTexture({
-        parks: mapData.parks,
-        pitches: mapData.pitches,
-        roads: mapData.roads,
-        footways: mapData.footways,
-        innerSizeMm,
-        mmPerMeter,
-        includeMainRoads,
-        includeFootways,
-        includePitches,
-      })
+    ? isMountain
+      ? createMountainReliefTexture({
+          elevation: mapData.elevation,
+          sizeMeters,
+          parks: mapData.parks,
+          innerSizeMm,
+          mmPerMeter,
+          paletteId: mountainPaletteId,
+          showContours: mountainContours,
+        })
+      : createColorTerrainTexture({
+          parks: mapData.parks,
+          pitches: mapData.pitches,
+          roads: mapData.roads,
+          footways: mapData.footways,
+          innerSizeMm,
+          mmPerMeter,
+          includeMainRoads,
+          includeFootways,
+          includePitches,
+        })
     : null;
 
   const terrainMaterial = isColorMode
@@ -468,7 +661,7 @@ export function buildCityModel(mapData, options) {
 
   const printGeometries = [];
 
-  const activeLandmarks = enhanceLandmarks
+  const activeLandmarks = effectiveLandmarks
     ? findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters)
     : [];
 
@@ -509,7 +702,7 @@ export function buildCityModel(mapData, options) {
       })
     : null;
 
-  // 2. Watertight Smooth Recessed-River Terrain Block (user-adjustable riverDepthMm!)
+  // 2. Watertight Smooth Recessed-River Terrain Block (high-res 152x152 mesh in Mountain mode!)
   const { terrainGeometry, waterGeometry, hasRecessedWater, waterPercent, sampleSurfaceY, sampleLandY, isPointOnLand } =
     createSmoothRecessedTerrainAndWater({
       innerSizeMm,
@@ -520,7 +713,9 @@ export function buildCityModel(mapData, options) {
       terrainExaggeration,
       waterMask,
       recessDepthMm: Math.min(Math.max(Number(riverDepthMm) || 1.65, 0.5), 3.2),
-      segments: 112,
+      segments: isMountain ? 152 : 112,
+      maxReliefRatio: isMountain ? 0.36 : 0.24,
+      contourSteps: isMountain && mountainStepped ? 18 : 0,
     });
 
   const terrainMesh = new THREE.Mesh(terrainGeometry, terrainMaterial);
@@ -589,10 +784,12 @@ export function buildCityModel(mapData, options) {
 
   // 3a. Main & Secondary Roads + Architectural Pier Bridges
   for (const road of mapData.roads || []) {
-    const widthMm = Math.max(0.75, Math.min(road.width * mmPerMeter, 4.4));
+    const widthMm = isMountain
+      ? Math.max(0.55, Math.min(road.width * mmPerMeter * 2.2, 1.2))
+      : Math.max(0.75, Math.min(road.width * mmPerMeter, 4.4));
 
     if (road.isBridge) {
-      if (!includeBridges) continue;
+      if (!effectiveBridges) continue;
       for (const chain of clipPolyline(road.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
@@ -601,7 +798,7 @@ export function buildCityModel(mapData, options) {
       continue;
     }
 
-    if (!includeMainRoads) continue;
+    if (!effectiveMainRoads) continue;
     for (let i = 0; i < road.points.length - 1; i++) {
       const a = [road.points[i][0] * mmPerMeter, road.points[i][1] * mmPerMeter];
       const b = [road.points[i + 1][0] * mmPerMeter, road.points[i + 1][1] * mmPerMeter];
@@ -618,7 +815,7 @@ export function buildCityModel(mapData, options) {
       const g = createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
       if (g) roadGeoms.push(g);
 
-      if (includeBoulevardTrees && road.isBoulevard) {
+      if (effectiveBoulevardTrees && road.isBoulevard) {
         const dx = clipped[1][0] - clipped[0][0];
         const dy = clipped[1][1] - clipped[0][1];
         const segLen = Math.hypot(dx, dy);
@@ -644,7 +841,7 @@ export function buildCityModel(mapData, options) {
   for (const fw of mapData.footways || []) {
     const widthMm = Math.max(0.45, Math.min(fw.width * mmPerMeter, 1.05));
     if (fw.isBridge) {
-      if (!includeBridges) continue;
+      if (!effectiveBridges) continue;
       for (const chain of clipPolyline(fw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, Math.max(widthMm, 1.0), sampleSurfaceY, sampleLandY);
@@ -652,7 +849,7 @@ export function buildCityModel(mapData, options) {
       }
       continue;
     }
-    if (!includeFootways) continue;
+    if (!effectiveFootways) continue;
     for (let i = 0; i < fw.points.length - 1; i++) {
       const a = [fw.points[i][0] * mmPerMeter, fw.points[i][1] * mmPerMeter];
       const b = [fw.points[i + 1][0] * mmPerMeter, fw.points[i + 1][1] * mmPerMeter];
@@ -670,7 +867,7 @@ export function buildCityModel(mapData, options) {
   for (const rw of mapData.railways || []) {
     const widthMm = Math.max(0.65, Math.min(rw.width * mmPerMeter, 1.8));
     if (rw.isBridge) {
-      if (!includeBridges) continue;
+      if (!effectiveBridges) continue;
       for (const chain of clipPolyline(rw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
@@ -678,7 +875,7 @@ export function buildCityModel(mapData, options) {
       }
       continue;
     }
-    if (!includeRailways) continue;
+    if (!effectiveRailways) continue;
     for (let i = 0; i < rw.points.length - 1; i++) {
       const a = [rw.points[i][0] * mmPerMeter, rw.points[i][1] * mmPerMeter];
       const b = [rw.points[i + 1][0] * mmPerMeter, rw.points[i + 1][1] * mmPerMeter];
@@ -693,7 +890,7 @@ export function buildCityModel(mapData, options) {
   }
 
   // 3d. Sports Courts / Pitches (raised crisp borders)
-  if (includePitches) {
+  if (effectivePitches) {
     for (const pitch of mapData.pitches || []) {
       const ring = clipPolygonToSquare(
         pitch.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
@@ -745,7 +942,7 @@ export function buildCityModel(mapData, options) {
     return false;
   };
 
-  for (const b of mapData.buildings || []) {
+  for (const b of isMountain ? [] : mapData.buildings || []) {
     const outerMm = b.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
     const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.5);
     if (clippedOuter.length < 3) continue;
@@ -930,11 +1127,11 @@ export function buildCityModel(mapData, options) {
     visualGroup.add(winMesh);
   }
 
-  // 5. Configurable Multi-Scale 3D Trees (independent Park Trees & Boulevard Trees + Density & Size sliders!)
+  // 5. Configurable Multi-Scale 3D Trees (skip individual urban spheres in wide Mountain mode)
   let renderedTrees = 0;
   const effectiveDensity = Math.max(0, Math.min(2.2, Number(treeDensity) ?? 1.0));
   const effectiveTreeScale = Math.max(0.5, Math.min(1.8, Number(treeScale) || 1.0));
-  if ((includeParkTrees || includeBoulevardTrees) && effectiveDensity > 0.05) {
+  if ((effectiveParkTrees || effectiveBoulevardTrees) && effectiveDensity > 0.05) {
     const treeGeomsDark = [];
     const treeGeomsLight = [];
     const treePositionsMm = [];
@@ -976,7 +1173,7 @@ export function buildCityModel(mapData, options) {
       treePositionsMm.push([txMm, tyNorthMm]);
     };
 
-    if (includeParkTrees) {
+    if (effectiveParkTrees) {
       for (const t of mapData.trees || []) {
         if (treePositionsMm.length >= maxTrees) break;
         const txMm = t.x * mmPerMeter;
@@ -989,7 +1186,7 @@ export function buildCityModel(mapData, options) {
       }
     }
 
-    if (includeBoulevardTrees) {
+    if (effectiveBoulevardTrees) {
       const maxBoul = Math.round(maxTrees * 0.45);
       for (const [bx, by] of boulevardTreeSeeds) {
         if (treePositionsMm.length >= maxBoul) break;
@@ -1001,7 +1198,7 @@ export function buildCityModel(mapData, options) {
       }
     }
 
-    if (includeParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
+    if (effectiveParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
       const stepMm = Math.max(2.2, (innerSizeMm * 0.0185) / Math.sqrt(Math.max(0.25, effectiveDensity)));
       const groveThreshold = 0.25 - effectiveDensity * 0.65;
       for (const park of mapData.parks) {

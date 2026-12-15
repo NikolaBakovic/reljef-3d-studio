@@ -967,10 +967,13 @@ function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters =
   return merged;
 }
 
-export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
-  const clampedSize = Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
+export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }) {
+  const isMountain = mode === 'mountain';
+  const clampedSize = isMountain
+    ? Math.min(Math.max(Number(sizeMeters) || 10000, 2000), 40000)
+    : Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v7:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cacheKey = `v8:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
@@ -978,9 +981,74 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
 
   const bounds = computeSquareBounds(lat, lon, clampedSize);
 
+  if (isMountain) {
+    const [mtVector, mtElevation, placeInfo] = await Promise.all([
+      useMapTiler
+        ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'mountain').catch((e) => {
+            console.warn('Mountain vector failed:', e.message);
+            return null;
+          })
+        : Promise.resolve(null),
+      useMapTiler
+        ? fetchMapTilerElevationGrid(bounds, 144, clampedSize).catch((e) => {
+            console.warn('Mountain elevation failed:', e.message);
+            return null;
+          })
+        : Promise.resolve(null),
+      reverseGeocode(lat, lon).catch(() => null),
+    ]);
+
+    const elevation = mtElevation || (await fetchElevationGrid(bounds, 24));
+    const waterPolygons = mtVector?.waterPolygons || [];
+    const waterLines = mtVector?.waterLines || [];
+    const parks = mtVector?.parks || [];
+    const roads = mtVector?.roads || [];
+
+    const result = {
+      mode: 'mountain',
+      source: mtElevation ? 'maptiler-mountain-dem' : 'open-meteo-dem',
+      center: { lat, lon },
+      sizeMeters: clampedSize,
+      bounds: {
+        south: bounds.south,
+        north: bounds.north,
+        west: bounds.west,
+        east: bounds.east,
+      },
+      placeInfo,
+      elevation,
+      stats: {
+        source: mtElevation ? 'MapTiler Terrain-RGB 144×144 + Priroda' : 'Open-Meteo DEM 24×24',
+        buildings: 0,
+        buildingParts: 0,
+        roads: roads.length,
+        footways: 0,
+        pitches: 0,
+        waterFeatures: waterPolygons.length + waterLines.length,
+        parks: parks.length,
+        trees: 0,
+        elevationRangeMeters: Math.round(elevation.reliefMeters),
+        elevationGrid: `${elevation.gridSize}×${elevation.gridSize}`,
+      },
+      buildings: [],
+      waterPolygons,
+      waterLines,
+      parks,
+      roads,
+      footways: [],
+      pitches: [],
+      railways: [],
+      trees: [],
+      bridges: [],
+    };
+
+    setCache(cacheKey, result);
+    return { ...result, fromCache: false };
+  }
+
   const [mtVector, mtElevation, osmRaw, placeInfo] = await Promise.all([
-    useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize).catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
-    useMapTiler ? fetchMapTilerElevationGrid(bounds, 64).catch((e) => { console.warn('MapTiler elevation failed:', e.message); return null; }) : Promise.resolve(null),
+    useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
+    useMapTiler ? fetchMapTilerElevationGrid(bounds, 64, clampedSize).catch((e) => { console.warn('MapTiler elevation failed:', e.message); return null; }) : Promise.resolve(null),
     fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using MapTiler fallback):', e.message); return null; }),
     reverseGeocode(lat, lon).catch(() => null),
   ]);
@@ -1027,6 +1095,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
   const bridges = osmParsed?.bridges || [];
 
   const result = {
+    mode: 'city',
     source: mtVector ? 'maptiler+osm-s3db' : 'osm-s3db',
     center: { lat, lon },
     sizeMeters: clampedSize,

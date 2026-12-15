@@ -11,6 +11,7 @@ import {
   Mail,
   MapPin,
   Moon,
+  Mountain,
   Palette,
   Search,
   Send,
@@ -26,6 +27,8 @@ import {
   FRAME_STYLES,
   LED_PRESETS,
   LIGHTING_PRESETS,
+  MOUNTAIN_PALETTES,
+  MOUNTAIN_PRESETS,
   PRESET_CATEGORIES,
   PRESET_LOCATIONS,
   PRINT_SIZES_MM,
@@ -40,6 +43,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('design'); // 'location' | 'design' | 'render'
 
   // Location & map state
+  const [mapMode, setMapMode] = useState('city'); // 'city' | 'mountain'
   const [center, setCenter] = useState({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
   const [sizeMeters, setSizeMeters] = useState(INITIAL_PRESET.sizeMeters);
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,6 +105,12 @@ export default function App() {
   const [ledPresetId, setLedPresetId] = useState('warm');
   const [ledIntensity, setLedIntensity] = useState(1.2);
   const [eveningMood, setEveningMood] = useState(false);
+
+  // Mountain / Nature Relief Mode state
+  const [mountainPaletteId, setMountainPaletteId] = useState('alpine');
+  const [mountainContours, setMountainContours] = useState(true);
+  const [mountainStepped, setMountainStepped] = useState(false);
+  const [showMountainRoads, setShowMountainRoads] = useState(false);
 
   // Optional highlight pin marker
   const [markerPos, setMarkerPos] = useState(null);
@@ -168,7 +178,13 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  async function generate3DModel(targetLat = center.lat, targetLon = center.lon, targetSize = sizeMeters, customLabels = null) {
+  async function generate3DModel(
+    targetLat = center.lat,
+    targetLon = center.lon,
+    targetSize = sizeMeters,
+    customLabels = null,
+    targetMode = mapMode
+  ) {
     setLoadingMap(true);
     setMapError('');
     setEmailResult(null);
@@ -180,6 +196,7 @@ export default function App() {
           lat: targetLat,
           lon: targetLon,
           sizeMeters: targetSize,
+          mode: targetMode,
         }),
       });
       const data = await res.json();
@@ -241,6 +258,11 @@ export default function App() {
       ledEnabled,
       ledPresetId,
       ledIntensity,
+      mapMode,
+      mountainPaletteId,
+      mountainContours,
+      mountainStepped,
+      showMountainRoads,
     });
   }, [
     mapData,
@@ -278,7 +300,45 @@ export default function App() {
     ledEnabled,
     ledPresetId,
     ledIntensity,
+    mapMode,
+    mountainPaletteId,
+    mountainContours,
+    mountainStepped,
+    showMountainRoads,
   ]);
+
+  function handleSwitchMapMode(nextMode) {
+    if (nextMode === mapMode) return;
+    setMapMode(nextMode);
+    setMarkerPos(null);
+    setPlacingMarker(false);
+    setSearchQuery('');
+    setSearchResults([]);
+    if (nextMode === 'mountain') {
+      const firstMtn = MOUNTAIN_PRESETS[0];
+      setTerrainExaggeration(1.65);
+      setCenter({ lat: firstMtn.lat, lon: firstMtn.lon });
+      setSizeMeters(firstMtn.sizeMeters);
+      generate3DModel(
+        firstMtn.lat,
+        firstMtn.lon,
+        firstMtn.sizeMeters,
+        { title: firstMtn.title, subtitle: firstMtn.subtitle },
+        'mountain'
+      );
+    } else {
+      setTerrainExaggeration(1.1);
+      setCenter({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
+      setSizeMeters(INITIAL_PRESET.sizeMeters);
+      generate3DModel(
+        INITIAL_PRESET.lat,
+        INITIAL_PRESET.lon,
+        INITIAL_PRESET.sizeMeters,
+        { title: INITIAL_PRESET.title, subtitle: INITIAL_PRESET.subtitle },
+        'city'
+      );
+    }
+  }
 
   function handleToggleLed(checked) {
     setLedEnabled(checked);
@@ -492,6 +552,14 @@ export default function App() {
 
         <div className="header-actions">
           <button
+            className={`btn btn-sm ${mapMode === 'mountain' ? 'btn-accent' : 'btn-secondary'}`}
+            onClick={() => handleSwitchMapMode(mapMode === 'mountain' ? 'city' : 'mountain')}
+            title="Planinski i prirodni reljef velikih površina (2–40 km)"
+          >
+            <Mountain size={14} />
+            {mapMode === 'mountain' ? 'Planinski mod' : 'Grad / Reljef'}
+          </button>
+          <button
             className={`btn btn-sm ${ledEnabled ? 'btn-accent' : 'btn-secondary'}`}
             onClick={() => handleToggleLed(!ledEnabled)}
             title="Pozadinsko LED osvetljenje"
@@ -553,6 +621,36 @@ export default function App() {
                 <div className="panel-section">
                   <div className="section-header">
                     <span className="section-title">
+                      <Mountain size={13} />
+                      Režim 3D Mape
+                    </span>
+                  </div>
+                  <div className="mode-switcher">
+                    <button
+                      className={`mode-btn ${mapMode === 'city' ? 'active' : ''}`}
+                      onClick={() => handleSwitchMapMode('city')}
+                    >
+                      <Box size={13} />
+                      Grad & Arhitektura
+                    </button>
+                    <button
+                      className={`mode-btn ${mapMode === 'mountain' ? 'active' : ''}`}
+                      onClick={() => handleSwitchMapMode('mountain')}
+                    >
+                      <Mountain size={13} />
+                      Planina & Priroda
+                    </button>
+                  </div>
+                  <div className="section-hint">
+                    {mapMode === 'mountain'
+                      ? 'Fokus na vrhovima, kanjonima, fjordovima i prirodi (2–40 km), bez urbanih zgrada i sitnih ulica.'
+                      : 'Fokus na detaljnim 3D zgradama, krovovima, mostovima, parkovima i ulicama (350–2200 m).'}
+                  </div>
+                </div>
+
+                <div className="panel-section">
+                  <div className="section-header">
+                    <span className="section-title">
                       <Search size={13} />
                       Pretraga bilo kog mesta na svetu
                     </span>
@@ -595,40 +693,66 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="panel-section">
-                  <div className="section-header">
-                    <span className="section-title">
-                      <Sparkles size={13} />
-                      Znamenite lokacije ({visiblePresets.length})
-                    </span>
+                {mapMode === 'mountain' ? (
+                  <div className="panel-section">
+                    <div className="section-header">
+                      <span className="section-title">
+                        <Mountain size={13} />
+                        Planine, Kanjoni & Priroda ({MOUNTAIN_PRESETS.length})
+                      </span>
+                    </div>
+                    <div className="preset-grid preset-grid-scroll">
+                      {MOUNTAIN_PRESETS.map((p) => {
+                        const isActive =
+                          Math.abs(center.lat - p.lat) < 0.002 && Math.abs(center.lon - p.lon) < 0.002;
+                        return (
+                          <button
+                            key={p.name}
+                            className={`preset-chip ${isActive ? 'active' : ''}`}
+                            onClick={() => handleSelectPreset(p)}
+                          >
+                            {p.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="preset-cat-bar">
-                    {PRESET_CATEGORIES.map((cat) => (
-                      <button
-                        key={cat.id}
-                        className={`preset-cat-btn ${presetCategory === cat.id ? 'active' : ''}`}
-                        onClick={() => setPresetCategory(cat.id)}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="preset-grid preset-grid-scroll">
-                    {visiblePresets.map((p) => {
-                      const isActive =
-                        Math.abs(center.lat - p.lat) < 0.0005 && Math.abs(center.lon - p.lon) < 0.0005;
-                      return (
+                ) : (
+                  <div className="panel-section">
+                    <div className="section-header">
+                      <span className="section-title">
+                        <Sparkles size={13} />
+                        Znamenite lokacije ({visiblePresets.length})
+                      </span>
+                    </div>
+                    <div className="preset-cat-bar">
+                      {PRESET_CATEGORIES.map((cat) => (
                         <button
-                          key={p.name}
-                          className={`preset-chip ${isActive ? 'active' : ''}`}
-                          onClick={() => handleSelectPreset(p)}
+                          key={cat.id}
+                          className={`preset-cat-btn ${presetCategory === cat.id ? 'active' : ''}`}
+                          onClick={() => setPresetCategory(cat.id)}
                         >
-                          {p.name}
+                          {cat.label}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
+                    <div className="preset-grid preset-grid-scroll">
+                      {visiblePresets.map((p) => {
+                        const isActive =
+                          Math.abs(center.lat - p.lat) < 0.0005 && Math.abs(center.lon - p.lon) < 0.0005;
+                        return (
+                          <button
+                            key={p.name}
+                            className={`preset-chip ${isActive ? 'active' : ''}`}
+                            onClick={() => handleSelectPreset(p)}
+                          >
+                            {p.name}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="panel-section">
                   <div className="section-header">
@@ -642,14 +766,16 @@ export default function App() {
                     <div className="field-row">
                       <span className="field-label">Širina terena na mapi</span>
                       <span className="field-value">
-                        {sizeMeters} × {sizeMeters} m
+                        {mapMode === 'mountain' || sizeMeters >= 2000
+                          ? `${(sizeMeters / 1000).toFixed(1)} × ${(sizeMeters / 1000).toFixed(1)} km`
+                          : `${sizeMeters} × ${sizeMeters} m`}
                       </span>
                     </div>
                     <input
                       type="range"
-                      min="350"
-                      max="2200"
-                      step="50"
+                      min={mapMode === 'mountain' ? '2000' : '350'}
+                      max={mapMode === 'mountain' ? '40000' : '2200'}
+                      step={mapMode === 'mountain' ? '500' : '50'}
                       value={sizeMeters}
                       onChange={(e) => setSizeMeters(Number(e.target.value))}
                     />
@@ -658,10 +784,14 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     disabled={loadingMap}
-                    onClick={() => generate3DModel(center.lat, center.lon, sizeMeters)}
+                    onClick={() => generate3DModel(center.lat, center.lon, sizeMeters, null, mapMode)}
                   >
                     <Box size={15} />
-                    {loadingMap ? 'Generisanje 3D modela...' : 'Generiši 3D Objekat Izabranog Mesta'}
+                    {loadingMap
+                      ? 'Generisanje 3D modela...'
+                      : mapMode === 'mountain'
+                        ? 'Generiši 3D Planinski Reljef'
+                        : 'Generiši 3D Objekat Izabranog Mesta'}
                   </button>
 
                   {mapError && <div className="alert-box alert-error">{mapError}</div>}
@@ -672,9 +802,19 @@ export default function App() {
                         <strong>{mapData.stats.source || 'OpenStreetMap'}</strong>
                       </div>
                       <div style={{ marginTop: 3 }}>
-                        <strong>{mapData.stats.buildings}</strong> zgrada · <strong>{mapData.stats.roads}</strong> ulica ·{' '}
-                        <strong>{mapData.stats.waterFeatures}</strong> vodenih površina · teren{' '}
-                        <strong>{mapData.stats.elevationGrid || '64×64'}</strong> ({mapData.stats.elevationRangeMeters} m reljefa).
+                        {mapData.mode === 'mountain' ? (
+                          <>
+                            DEM mreža <strong>{mapData.stats.elevationGrid || '144×144'}</strong> · visinska razlika{' '}
+                            <strong>{mapData.stats.elevationRangeMeters} m</strong> ·{' '}
+                            <strong>{mapData.stats.waterFeatures}</strong> jezera/reka.
+                          </>
+                        ) : (
+                          <>
+                            <strong>{mapData.stats.buildings}</strong> zgrada · <strong>{mapData.stats.roads}</strong> ulica ·{' '}
+                            <strong>{mapData.stats.waterFeatures}</strong> vodenih površina · teren{' '}
+                            <strong>{mapData.stats.elevationGrid || '64×64'}</strong> ({mapData.stats.elevationRangeMeters} m reljefa).
+                          </>
+                        )}
                       </div>
                     </div>
                   )}
@@ -782,105 +922,197 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="panel-section">
-                  <div className="section-header">
-                    <span className="section-title">Slojevi saobraćaja i terena</span>
-                  </div>
-                  <label className="toggle-row">
-                    <span>Glavne i sporedne ulice</span>
-                    <input
-                      type="checkbox"
-                      checked={includeMainRoads}
-                      onChange={(e) => setIncludeMainRoads(e.target.checked)}
-                    />
-                  </label>
-                  <label className="toggle-row">
-                    <span>Mostovi sa stubovima i ogradom</span>
-                    <input
-                      type="checkbox"
-                      checked={includeBridges}
-                      onChange={(e) => setIncludeBridges(e.target.checked)}
-                    />
-                  </label>
-                  <label className="toggle-row">
-                    <span>Pešačke staze u parkovima i dvorištima</span>
-                    <input
-                      type="checkbox"
-                      checked={includeFootways}
-                      onChange={(e) => setIncludeFootways(e.target.checked)}
-                    />
-                  </label>
-                  <label className="toggle-row">
-                    <span>Sportski tereni (fudbal / tenis sa linijama)</span>
-                    <input
-                      type="checkbox"
-                      checked={includePitches}
-                      onChange={(e) => setIncludePitches(e.target.checked)}
-                    />
-                  </label>
-                  <label className="toggle-row">
-                    <span>Železničke pruge i tramvaj</span>
-                    <input
-                      type="checkbox"
-                      checked={includeRailways}
-                      onChange={(e) => setIncludeRailways(e.target.checked)}
-                    />
-                  </label>
-                </div>
+                {mapMode === 'mountain' && (
+                  <div className="panel-section">
+                    <div className="section-header">
+                      <span className="section-title">
+                        <Mountain size={13} />
+                        Planinski reljef & Priroda
+                      </span>
+                    </div>
 
-                <div className="panel-section">
-                  <div className="section-header">
-                    <span className="section-title">Drveće i zelenilo</span>
+                    <div className="field">
+                      <div className="field-row">
+                        <span className="field-label">Izražajnost vrhova i kanjona</span>
+                        <span className="field-value">{terrainExaggeration.toFixed(2)}×</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.6"
+                        max="3.5"
+                        step="0.05"
+                        value={terrainExaggeration}
+                        onChange={(e) => setTerrainExaggeration(Number(e.target.value))}
+                      />
+                    </div>
+
+                    {renderStyle === 'studioColor' && (
+                      <>
+                        <div className="field">
+                          <span className="field-label">Paleta prirode</span>
+                          <div className="theme-list">
+                            {Object.values(MOUNTAIN_PALETTES).map((mp) => (
+                              <button
+                                key={mp.id}
+                                className={`theme-option ${mountainPaletteId === mp.id ? 'active' : ''}`}
+                                onClick={() => setMountainPaletteId(mp.id)}
+                              >
+                                <div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 600 }}>{mp.name}</div>
+                                  <div style={{ fontSize: 11, color: '#7a746b' }}>{mp.description}</div>
+                                </div>
+                                <span
+                                  className="frame-swatch"
+                                  style={{ background: mp.swatch, width: 22, height: 22, borderRadius: '50%' }}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <label className="toggle-row">
+                          <span>Topografske izohipse (linije nadmorske visine)</span>
+                          <input
+                            type="checkbox"
+                            checked={mountainContours}
+                            onChange={(e) => setMountainContours(e.target.checked)}
+                          />
+                        </label>
+                      </>
+                    )}
+
+                    <label className="toggle-row">
+                      <span>Stepenasti 3D reljef (fizički slojevi u STL-u)</span>
+                      <input
+                        type="checkbox"
+                        checked={mountainStepped}
+                        onChange={(e) => setMountainStepped(e.target.checked)}
+                      />
+                    </label>
+
+                    <label className="toggle-row">
+                      <span>Glavni putevi / planinski prevoji</span>
+                      <input
+                        type="checkbox"
+                        checked={showMountainRoads}
+                        onChange={(e) => setShowMountainRoads(e.target.checked)}
+                      />
+                    </label>
+
+                    <label className="toggle-row">
+                      <span>Pločica sa nazivom i koordinatama</span>
+                      <input
+                        type="checkbox"
+                        checked={includePlaque}
+                        onChange={(e) => setIncludePlaque(e.target.checked)}
+                      />
+                    </label>
                   </div>
-                  <label className="toggle-row">
-                    <span>Drveće u parkovima i dvorištima</span>
-                    <input
-                      type="checkbox"
-                      checked={includeParkTrees}
-                      onChange={(e) => setIncludeParkTrees(e.target.checked)}
-                    />
-                  </label>
-                  <label className="toggle-row">
-                    <span>Drvoredi duž bulevara</span>
-                    <input
-                      type="checkbox"
-                      checked={includeBoulevardTrees}
-                      onChange={(e) => setIncludeBoulevardTrees(e.target.checked)}
-                    />
-                  </label>
-                  {(includeParkTrees || includeBoulevardTrees) && (
-                    <>
-                      <div className="field">
-                        <div className="field-row">
-                          <span className="field-label">Gustina (broj drveća)</span>
-                          <span className="field-value">{Math.round(treeDensity * 100)}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.2"
-                          max="2.0"
-                          step="0.1"
-                          value={treeDensity}
-                          onChange={(e) => setTreeDensity(Number(e.target.value))}
-                        />
+                )}
+
+                {mapMode !== 'mountain' && (
+                  <>
+                    <div className="panel-section">
+                      <div className="section-header">
+                        <span className="section-title">Slojevi saobraćaja i terena</span>
                       </div>
-                      <div className="field">
-                        <div className="field-row">
-                          <span className="field-label">Veličina drveća</span>
-                          <span className="field-value">{treeScale.toFixed(2)}×</span>
-                        </div>
+                      <label className="toggle-row">
+                        <span>Glavne i sporedne ulice</span>
                         <input
-                          type="range"
-                          min="0.6"
-                          max="1.6"
-                          step="0.05"
-                          value={treeScale}
-                          onChange={(e) => setTreeScale(Number(e.target.value))}
+                          type="checkbox"
+                          checked={includeMainRoads}
+                          onChange={(e) => setIncludeMainRoads(e.target.checked)}
                         />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Mostovi sa stubovima i ogradom</span>
+                        <input
+                          type="checkbox"
+                          checked={includeBridges}
+                          onChange={(e) => setIncludeBridges(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Pešačke staze u parkovima i dvorištima</span>
+                        <input
+                          type="checkbox"
+                          checked={includeFootways}
+                          onChange={(e) => setIncludeFootways(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Sportski tereni (fudbal / tenis sa linijama)</span>
+                        <input
+                          type="checkbox"
+                          checked={includePitches}
+                          onChange={(e) => setIncludePitches(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Železničke pruge i tramvaj</span>
+                        <input
+                          type="checkbox"
+                          checked={includeRailways}
+                          onChange={(e) => setIncludeRailways(e.target.checked)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="panel-section">
+                      <div className="section-header">
+                        <span className="section-title">Drveće i zelenilo</span>
                       </div>
-                    </>
-                  )}
-                </div>
+                      <label className="toggle-row">
+                        <span>Drveće u parkovima i dvorištima</span>
+                        <input
+                          type="checkbox"
+                          checked={includeParkTrees}
+                          onChange={(e) => setIncludeParkTrees(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Drvoredi duž bulevara</span>
+                        <input
+                          type="checkbox"
+                          checked={includeBoulevardTrees}
+                          onChange={(e) => setIncludeBoulevardTrees(e.target.checked)}
+                        />
+                      </label>
+                      {(includeParkTrees || includeBoulevardTrees) && (
+                        <>
+                          <div className="field">
+                            <div className="field-row">
+                              <span className="field-label">Gustina (broj drveća)</span>
+                              <span className="field-value">{Math.round(treeDensity * 100)}%</span>
+                            </div>
+                            <input
+                              type="range"
+                              min="0.2"
+                              max="2.0"
+                              step="0.1"
+                              value={treeDensity}
+                              onChange={(e) => setTreeDensity(Number(e.target.value))}
+                            />
+                          </div>
+                          <div className="field">
+                            <div className="field-row">
+                              <span className="field-label">Veličina drveća</span>
+                              <span className="field-value">{treeScale.toFixed(2)}×</span>
+                            </div>
+                            <input
+                              type="range"
+                              min="0.6"
+                              max="1.6"
+                              step="0.05"
+                              value={treeScale}
+                              onChange={(e) => setTreeScale(Number(e.target.value))}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
 
                 <div className="panel-section">
                   <div className="section-header">
@@ -999,10 +1231,11 @@ export default function App() {
                   </label>
                 </div>
 
-                <div className="panel-section">
-                  <div className="section-header">
-                    <span className="section-title">Zgrade, Prozori & Krovovi</span>
-                  </div>
+                {mapMode !== 'mountain' && (
+                  <div className="panel-section">
+                    <div className="section-header">
+                      <span className="section-title">Zgrade, Prozori & Krovovi</span>
+                    </div>
 
                   <div className="field">
                     <div className="field-row">
@@ -1122,15 +1355,16 @@ export default function App() {
                       onChange={(e) => setEnhanceLandmarks(e.target.checked)}
                     />
                   </label>
-                  <label className="toggle-row">
-                    <span>Pločica sa nazivom i koordinatama</span>
-                    <input
-                      type="checkbox"
-                      checked={includePlaque}
-                      onChange={(e) => setIncludePlaque(e.target.checked)}
-                    />
-                  </label>
-                </div>
+                    <label className="toggle-row">
+                      <span>Pločica sa nazivom i koordinatama</span>
+                      <input
+                        type="checkbox"
+                        checked={includePlaque}
+                        onChange={(e) => setIncludePlaque(e.target.checked)}
+                      />
+                    </label>
+                  </div>
+                )}
 
                 <div className="panel-section">
                   <div className="section-header">

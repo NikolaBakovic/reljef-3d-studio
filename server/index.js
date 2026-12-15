@@ -86,13 +86,14 @@ app.post('/api/map-data', async (req, res) => {
   const lat = Number(req.body?.lat);
   const lon = Number(req.body?.lon);
   const sizeMeters = Number(req.body?.sizeMeters || 900);
+  const mode = req.body?.mode === 'mountain' ? 'mountain' : 'city';
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
     return res.status(400).json({ error: 'Neispravne koordinate (lat/lon).' });
   }
 
   try {
-    const data = await fetchMapData({ lat, lon, sizeMeters });
+    const data = await fetchMapData({ lat, lon, sizeMeters, mode });
     res.json(data);
   } catch (err) {
     console.error('Map data fetch error:', err);

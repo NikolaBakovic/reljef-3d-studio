@@ -125,15 +125,34 @@ function mvtRoadWidth(cls, subclass) {
  * Provides 100% topologically closed rivers/lakes/coastlines, crisp roads & bridges,
  * parks/green areas, and fallback building footprints.
  */
-export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, sizeMeters = 900) {
+export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, sizeMeters = 900, mode = 'city') {
   const key = getMapTilerKey();
   if (!key) return null;
 
-  const z = sizeMeters <= 1150 ? 15 : 14;
-  const minX = Math.floor(lonToTileX(bounds.west, z));
-  const maxX = Math.floor(lonToTileX(bounds.east, z));
-  const minY = Math.floor(latToTileY(bounds.north, z));
-  const maxY = Math.floor(latToTileY(bounds.south, z));
+  const isMountain = mode === 'mountain';
+  let z = isMountain
+    ? sizeMeters <= 4000
+      ? 12
+      : sizeMeters <= 10000
+        ? 11
+        : sizeMeters <= 22000
+          ? 10
+          : 9
+    : sizeMeters <= 1150
+      ? 15
+      : 14;
+
+  let minX = Math.floor(lonToTileX(bounds.west, z));
+  let maxX = Math.floor(lonToTileX(bounds.east, z));
+  let minY = Math.floor(latToTileY(bounds.north, z));
+  let maxY = Math.floor(latToTileY(bounds.south, z));
+  while ((maxX - minX + 1) * (maxY - minY + 1) > 16 && z > 7) {
+    z--;
+    minX = Math.floor(lonToTileX(bounds.west, z));
+    maxX = Math.floor(lonToTileX(bounds.east, z));
+    minY = Math.floor(latToTileY(bounds.north, z));
+    maxY = Math.floor(latToTileY(bounds.south, z));
+  }
 
   const tileJobs = [];
   for (let x = minX; x <= maxX; x++) {
@@ -183,7 +202,8 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
           const feat = layer.feature(i);
           if (feat.type !== 2) continue;
           const cls = feat.properties?.class || 'stream';
-          const width = cls === 'river' ? 20 : cls === 'canal' ? 12 : 6;
+          const scaleW = isMountain ? Math.max(1.5, sizeMeters / 4000) : 1;
+          const width = (cls === 'river' ? 20 : cls === 'canal' ? 12 : 6) * scaleW;
           const lines = decodeLineStrings(feat.loadGeometry(), x, y, z, layer.extent, centerLat, centerLon, bounds);
           for (const pts of lines) {
             waterLines.push({ points: pts, width });
@@ -241,6 +261,15 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
           if (feat.type !== 2) continue;
           const props = feat.properties || {};
           if (props.brunnel === 'tunnel') continue;
+          if (
+            isMountain &&
+            props.class !== 'motorway' &&
+            props.class !== 'trunk' &&
+            props.class !== 'primary' &&
+            props.class !== 'secondary'
+          ) {
+            continue;
+          }
           const width = mvtRoadWidth(props.class, props.subclass);
           if (width <= 0) continue;
           const isBridge = props.brunnel === 'bridge';
@@ -260,8 +289,8 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
         }
       }
 
-      // 5. BUILDINGS (clean fallback + AI footprints for rural/suburban areas)
-      if (vt.layers.building) {
+      // 5. BUILDINGS (skip in mountain/nature relief mode!)
+      if (!isMountain && vt.layers.building) {
         const layer = vt.layers.building;
         for (let i = 0; i < layer.length; i++) {
           const feat = layer.feature(i);
@@ -317,15 +346,29 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
  * Fetch high-resolution 3D Terrain Elevation Grid (gridSize x gridSize, e.g. 64x64)
  * from MapTiler `terrain-rgb` PNG tiles (~13m pixel resolution globally, including Serbia!).
  */
-export async function fetchMapTilerElevationGrid(bounds, gridSize = 64) {
+export async function fetchMapTilerElevationGrid(bounds, gridSize = 64, sizeMeters = 900) {
   const key = getMapTilerKey();
   if (!key) return null;
 
-  const z = 12; // Max zoom for MapTiler terrain-rgb PNG (512x512 px tiles -> ~13m/px!)
-  const minX = Math.floor(lonToTileX(bounds.west, z));
-  const maxX = Math.floor(lonToTileX(bounds.east, z));
-  const minY = Math.floor(latToTileY(bounds.north, z));
-  const maxY = Math.floor(latToTileY(bounds.south, z));
+  let z =
+    sizeMeters <= 5000
+      ? 12
+      : sizeMeters <= 12000
+        ? 11
+        : sizeMeters <= 26000
+          ? 10
+          : 9;
+  let minX = Math.floor(lonToTileX(bounds.west, z));
+  let maxX = Math.floor(lonToTileX(bounds.east, z));
+  let minY = Math.floor(latToTileY(bounds.north, z));
+  let maxY = Math.floor(latToTileY(bounds.south, z));
+  while ((maxX - minX + 1) * (maxY - minY + 1) > 16 && z > 7) {
+    z--;
+    minX = Math.floor(lonToTileX(bounds.west, z));
+    maxX = Math.floor(lonToTileX(bounds.east, z));
+    minY = Math.floor(latToTileY(bounds.north, z));
+    maxY = Math.floor(latToTileY(bounds.south, z));
+  }
 
   const tileMap = new Map();
   const jobs = [];
@@ -397,17 +440,21 @@ export async function fetchMapTilerElevationGrid(bounds, gridSize = 64) {
     }
   }
 
-  // Gentle 3x3 Gaussian smoothing pass to eliminate DEM quantization micro-steps
+  // Gentle 3x3 smoothing pass (lighter at 120+ grid resolution to preserve sharp alpine ridges & peaks)
   const values = new Array(gridSize * gridSize);
+  const centerW = gridSize >= 120 ? 8 : 4;
+  const orthoW = gridSize >= 120 ? 1 : 2;
+  const diagW = gridSize >= 120 ? 0 : 1;
   for (let row = 0; row < gridSize; row++) {
     for (let col = 0; col < gridSize; col++) {
       let sum = 0;
       let wSum = 0;
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
+          const w = dr === 0 && dc === 0 ? centerW : dr === 0 || dc === 0 ? orthoW : diagW;
+          if (w === 0) continue;
           const nr = Math.min(Math.max(row + dr, 0), gridSize - 1);
           const nc = Math.min(Math.max(col + dc, 0), gridSize - 1);
-          const w = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
           sum += rawValues[nr * gridSize + nc] * w;
           wSum += w;
         }
