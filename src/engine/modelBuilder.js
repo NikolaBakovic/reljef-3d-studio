@@ -11,7 +11,7 @@ import {
   mergeBufferGeometries,
   polygonSignedArea,
 } from './geometryUtils.js';
-import { buildDetailedBuildingGeometry } from './roofBuilder.js';
+import { buildDetailedBuildingGeometry, resolveEffectiveRoofAndEave } from './roofBuilder.js';
 import { appendBuildingFacadeDetails, positionsToBufferGeometry } from './facadeBuilder.js';
 import { findLandmarksInBounds } from './landmarks.js';
 
@@ -358,7 +358,7 @@ function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm,
 export function buildCityModel(mapData, options) {
   const {
     printSizeMm = 200,
-    renderStyle = 'monochrome',
+    renderStyle = 'studioColor',
     filamentId = 'matteWhite',
     riverPaperId = 'skyBlue',
     frameId = 'white',
@@ -472,6 +472,32 @@ export function buildCityModel(mapData, options) {
     ? findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters)
     : [];
 
+  const bridgeLandmarks = activeLandmarks.filter((lm) => lm.isBridge && lm.bridgeHalfLenM);
+  const isInsideBridgeLandmark = (chainMm) => {
+    if (bridgeLandmarks.length === 0 || !chainMm || chainMm.length < 2) return false;
+    const midIdx = Math.floor(chainMm.length / 2);
+    const samplePts = [chainMm[0], chainMm[midIdx], chainMm[chainMm.length - 1]];
+    let hits = 0;
+    for (const [pxMm, pyMm] of samplePts) {
+      const px = pxMm / mmPerMeter;
+      const py = pyMm / mmPerMeter;
+      for (const lm of bridgeLandmarks) {
+        const dx = px - lm.xMeters;
+        const dy = py - lm.yMeters;
+        const rad = ((lm.rotationDeg || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const u = dx * cos + dy * sin;
+        const v = -dx * sin + dy * cos;
+        if (Math.abs(u) <= lm.bridgeHalfLenM && Math.abs(v) <= lm.bridgeHalfWidM) {
+          hits++;
+          break;
+        }
+      }
+    }
+    return hits >= 2;
+  };
+
   // 1. Water mask for smooth beveled river channel (NO jagged staircases, NO giant cliffs!)
   const waterMask = cutoutRivers
     ? buildWaterMask({
@@ -568,6 +594,7 @@ export function buildCityModel(mapData, options) {
     if (road.isBridge) {
       if (!includeBridges) continue;
       for (const chain of clipPolyline(road.points)) {
+        if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
         if (bg) bridgeGeoms.push(bg);
       }
@@ -619,6 +646,7 @@ export function buildCityModel(mapData, options) {
     if (fw.isBridge) {
       if (!includeBridges) continue;
       for (const chain of clipPolyline(fw.points)) {
+        if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, Math.max(widthMm, 1.0), sampleSurfaceY, sampleLandY);
         if (bg) bridgeGeoms.push(bg);
       }
@@ -644,6 +672,7 @@ export function buildCityModel(mapData, options) {
     if (rw.isBridge) {
       if (!includeBridges) continue;
       for (const chain of clipPolyline(rw.points)) {
+        if (isInsideBridgeLandmark(chain)) continue;
         const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
         if (bg) bridgeGeoms.push(bg);
       }
@@ -773,6 +802,19 @@ export function buildCityModel(mapData, options) {
         : 0;
     const eaveY = roofHeightMm > 0 ? Math.max(bottomY + 0.15, topY - roofHeightMm) : topY;
 
+    const roofPlan = resolveEffectiveRoofAndEave({
+      outerMm: clippedOuter,
+      holesMm: clippedHoles,
+      bottomY,
+      eaveY,
+      topY,
+      roofShape: b.roofShape,
+      kind: b.kind || 'yes',
+      denomination: b.denomination || '',
+      isPart: Boolean(b.isPart),
+      enhanceRoofs,
+    });
+
     const geom = buildDetailedBuildingGeometry({
       outerMm: clippedOuter,
       holesMm: clippedHoles,
@@ -791,25 +833,35 @@ export function buildCityModel(mapData, options) {
     renderedBuildings++;
     buildingGeoms.push(geom);
 
-    // Refined windows & roof details: respect user's windowMinHeightM so small pitched houses stay clean & uncluttered!
-    const hasFlatRoof = !b.roofShape || b.roofShape === 'flat';
+    // Keep religious shrines, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
+    const bKind = String(b.kind || 'yes').toLowerCase();
+    const skipFacadeKinds =
+      bKind === 'church' ||
+      bKind === 'cathedral' ||
+      bKind === 'chapel' ||
+      bKind === 'mosque' ||
+      bKind === 'synagogue' ||
+      bKind === 'temple' ||
+      bKind === 'monument' ||
+      bKind === 'tower' ||
+      bKind === 'bell_tower' ||
+      bKind === 'roof' ||
+      bKind === 'garage' ||
+      bKind === 'shed' ||
+      bKind === 'kiosk' ||
+      bKind === 'bridge';
+
     const qualifiesForWindows = includeWindows && b.height >= windowMinHeightM;
-    const qualifiesForRoofDetails = includeRoofDetails && hasFlatRoof && b.height >= 10;
-    if (
-      (qualifiesForWindows || qualifiesForRoofDetails) &&
-      minHeightMm < 0.25 &&
-      b.kind !== 'roof' &&
-      b.kind !== 'garage' &&
-      b.kind !== 'shed'
-    ) {
+    const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
+    if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({
         facadePositions,
         windowGlassPositions,
         outerMm: clippedOuter,
         groundY: maxGround,
-        eaveY,
+        eaveY: roofPlan.actualEaveY,
         topY,
-        hasFlatRoof: hasFlatRoof && !(enhanceRoofs && b.height < 13.5),
+        hasFlatRoof: roofPlan.hasFlatRoof,
         mmPerMeter,
         heightScale,
         includeWindows: qualifiesForWindows,
@@ -837,8 +889,8 @@ export function buildCityModel(mapData, options) {
 
     const lmXmm = lm.xMeters * mmPerMeter;
     const lmYNorthMm = lm.yMeters * mmPerMeter;
-    const gy = sampleLandY(lmXmm, lmYNorthMm);
-    rawGeom.translate(lmXmm, Math.max(0.6, gy - 1.5), -lmYNorthMm);
+    const gy = lm.isBridge ? sampleSurfaceY(lmXmm, lmYNorthMm) : sampleLandY(lmXmm, lmYNorthMm);
+    rawGeom.translate(lmXmm, Math.max(0.6, gy - (lm.isBridge ? 2.0 : 1.5)), -lmYNorthMm);
     rawGeom.computeBoundingBox();
     if (rawGeom.boundingBox) {
       maxTopY = Math.max(maxTopY, rawGeom.boundingBox.max.y);

@@ -357,6 +357,76 @@ function createDomeGeometry(ring, baseY, topY, isOnion = false, addCross = false
 }
 
 /**
+ * Shared single-source-of-truth roof shape + eave height resolver used by both
+ * roof geometry generation and facade detail placement so parapets/windows never overshoot domes or pitched roofs.
+ */
+export function resolveEffectiveRoofAndEave({
+  outerMm,
+  holesMm,
+  bottomY,
+  eaveY,
+  topY,
+  roofShape,
+  kind = 'yes',
+  denomination = '',
+  isPart = false,
+  enhanceRoofs = true,
+}) {
+  const totalH = topY - bottomY;
+  const info = analyzeFootprint(outerMm);
+  const k = String(kind || '').toLowerCase();
+  const isReligious =
+    k === 'cathedral' ||
+    k === 'church' ||
+    k === 'chapel' ||
+    k === 'mosque' ||
+    k === 'synagogue' ||
+    k === 'temple';
+
+  let shape = roofShape || null;
+  let actualEaveY = eaveY;
+
+  if (!shape && enhanceRoofs && !isPart) {
+    if (isReligious && totalH > 2.2) {
+      shape = String(denomination || '').toLowerCase().includes('orthodox') ? 'dome' : 'hipped';
+    } else if (
+      (k === 'house' ||
+        k === 'detached' ||
+        k === 'semidetached_house' ||
+        k === 'terrace' ||
+        k === 'residential' ||
+        k === 'yes') &&
+      info.area > 1.4 &&
+      info.area < 24 &&
+      totalH > 1.2 &&
+      totalH < 5.2 &&
+      info.rectangularity > 0.78 &&
+      (!holesMm || holesMm.length === 0)
+    ) {
+      const hash = Math.abs(Math.sin(info.cx * 12.9898 + info.cy * 78.233));
+      shape = hash > 0.48 ? 'gabled' : 'hipped';
+    }
+  }
+
+  const defaultRoofFrac =
+    shape === 'dome' || shape === 'onion'
+      ? 0.34
+      : shape === 'pyramidal' || shape === 'cone'
+        ? 0.32
+        : shape === 'gabled' || shape === 'hipped' || shape === 'half-hipped' || shape === 'mansard' || shape === 'gambrel'
+          ? 0.24
+          : 0;
+
+  if (actualEaveY >= topY - 0.1 && defaultRoofFrac > 0) {
+    const maxNaturalRoof = Math.min(totalH * defaultRoofFrac, Math.min(info.obbWid, info.obbLen) * 0.58);
+    actualEaveY = Math.max(bottomY + 0.3, topY - Math.max(0.35, maxNaturalRoof));
+  }
+
+  const hasFlatRoof = !shape || shape === 'flat' || shape === 'parapet';
+  return { shape, actualEaveY, hasFlatRoof, isReligious, info };
+}
+
+/**
  * Main Simple 3D Building (S3DB) builder:
  * Generates watertight wall prism + shaped roof (or parapet/smart European roof)
  * with proper `minHeight` support.
@@ -377,55 +447,23 @@ export function buildDetailedBuildingGeometry({
   const totalH = topY - bottomY;
   if (totalH < 0.2 || !outerMm || outerMm.length < 3) return null;
 
-  const info = analyzeFootprint(outerMm);
-  const isReligious =
-    kind === 'cathedral' ||
-    kind === 'church' ||
-    kind === 'chapel' ||
-    denomination.includes('orthodox') ||
-    denomination.includes('catholic');
-
-  // Determine effective roof style
-  let shape = roofShape;
-  let actualEaveY = eaveY;
-
-  if (!shape && enhanceRoofs && !isPart) {
-    // Clean European/Serbian pitched roofs ONLY on compact rectangular small houses (never distorting tall apartments!)
-    if (isReligious && totalH > 2.2) {
-      shape = denomination.includes('orthodox') ? 'dome' : 'hipped';
-    } else if (
-      (kind === 'house' || kind === 'detached' || kind === 'semidetached_house' || kind === 'terrace' || kind === 'residential' || kind === 'yes') &&
-      info.area > 1.4 &&
-      info.area < 24 &&
-      totalH > 1.2 &&
-      totalH < 5.2 &&
-      info.rectangularity > 0.78 &&
-      (!holesMm || holesMm.length === 0)
-    ) {
-      const hash = Math.abs(Math.sin(info.cx * 12.9898 + info.cy * 78.233));
-      shape = hash > 0.48 ? 'gabled' : 'hipped';
-    }
-  }
+  const { shape, actualEaveY, isReligious, info } = resolveEffectiveRoofAndEave({
+    outerMm,
+    holesMm,
+    bottomY,
+    eaveY,
+    topY,
+    roofShape,
+    kind,
+    denomination,
+    isPart,
+    enhanceRoofs,
+  });
 
   // Skillion (directional slope) — e.g. sloped roofs & Eiffel Tower sloped struts
   if (shape === 'skillion') {
     const lowTop = Math.max(bottomY + 0.15, Math.min(actualEaveY, topY - 0.15));
     return createSkillionPrismGeometry(outerMm, bottomY, lowTop, topY, roofDirection);
-  }
-
-  // Compute sensible roof thickness if OSM didn't explicitly provide roof:height
-  const defaultRoofFrac =
-    shape === 'dome' || shape === 'onion'
-      ? 0.34
-      : shape === 'pyramidal' || shape === 'cone'
-        ? 0.32
-        : shape === 'gabled' || shape === 'hipped' || shape === 'half-hipped' || shape === 'mansard' || shape === 'gambrel'
-          ? 0.24
-          : 0;
-
-  if (actualEaveY >= topY - 0.1 && defaultRoofFrac > 0) {
-    const maxNaturalRoof = Math.min((topY - bottomY) * defaultRoofFrac, Math.min(info.obbWid, info.obbLen) * 0.58);
-    actualEaveY = Math.max(bottomY + 0.3, topY - Math.max(0.35, maxNaturalRoof));
   }
 
   const parts = [];

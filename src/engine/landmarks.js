@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeBufferGeometries } from './geometryUtils.js';
+import { WORLD_LANDMARKS } from './worldLandmarks.js';
 
 /**
  * Curated high-detail, 100% watertight print-ready architectural landmark generators
@@ -610,6 +611,7 @@ export const LANDMARK_REGISTRY = [
     clearRadiusMeters: 34,
     buildMeters: buildArcDeTriompheMeters,
   },
+  ...WORLD_LANDMARKS,
 ];
 
 /**
@@ -625,8 +627,8 @@ export function findLandmarksInBounds(centerLat, centerLon, sizeMeters) {
   for (const lm of LANDMARK_REGISTRY) {
     const xM = (lm.lon - centerLon) * mPerDegLon;
     const yM = (lm.lat - centerLat) * mPerDegLat;
-    // Keep landmark strictly inside the inner frame margin
-    const margin = Math.min(lm.clearRadiusMeters * 0.6, half * 0.2);
+    // Keep landmark strictly inside the inner frame margin (smaller margin for wide bridges spanning rivers)
+    const margin = lm.isBridge ? Math.min(20, half * 0.08) : Math.min(lm.clearRadiusMeters * 0.6, half * 0.2);
     if (Math.abs(xM) <= half - margin && Math.abs(yM) <= half - margin) {
       found.push({ ...lm, xMeters: xM, yMeters: yM });
     }

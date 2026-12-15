@@ -51,7 +51,7 @@ export default function App() {
   const [mapError, setMapError] = useState('');
 
   // Monochrome 3D-print filament, river paper backing, frame, and LED backlight options
-  const [renderStyle, setRenderStyle] = useState('monochrome'); // 'monochrome' | 'studioColor'
+  const [renderStyle, setRenderStyle] = useState('studioColor'); // 'monochrome' | 'studioColor'
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
   const [frameId, setFrameId] = useState('white');
