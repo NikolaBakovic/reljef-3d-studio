@@ -1,0 +1,936 @@
+import {
+  fetchMapTilerElevationGrid,
+  fetchMapTilerVectorData,
+  hasMapTilerKey,
+} from './maptilerService.js';
+
+// Fast Hybrid Map Engine: MapTiler Vector Tiles v3 + Terrain-RGB + OSM Simple 3D Buildings (S3DB)
+// Combines 100%-closed MapTiler rivers/roads/parks/elevation with individual OSM 3D building parts & roofs.
+
+const OVERPASS_MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://z.overpass-api.de/api/interpreter',
+  'https://overpass.osm.jp/api/interpreter',
+];
+
+const USER_AGENT = 'Lichtbild3DStudio/1.1 (+https://localhost; architectural-3d-map)';
+
+const mapCache = new Map();
+const CACHE_MAX = 30;
+
+function setCache(key, value) {
+  if (mapCache.size >= CACHE_MAX) {
+    const oldest = mapCache.keys().next().value;
+    mapCache.delete(oldest);
+  }
+  mapCache.set(key, { value, timestamp: Date.now() });
+}
+
+function getCache(key) {
+  const entry = mapCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > 20 * 60 * 1000) {
+    mapCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+export async function searchLocations(query) {
+  try {
+    const photonUrl = new URL('https://photon.komoot.io/api/');
+    photonUrl.searchParams.set('q', query);
+    photonUrl.searchParams.set('limit', '7');
+
+    const res = await fetch(photonUrl.toString(), {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(7000),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.features) && data.features.length > 0) {
+        return data.features.map((f, idx) => {
+          const p = f.properties || {};
+          const [lon, lat] = f.geometry?.coordinates || [0, 0];
+          const parts = [p.name, p.city || p.county, p.state, p.country].filter(Boolean);
+          const uniqueParts = [...new Set(parts)];
+          return {
+            id: p.osm_id ? `${p.osm_type || 'x'}-${p.osm_id}-${idx}` : `photon-${idx}`,
+            name: p.name || p.city || uniqueParts[0] || query,
+            displayName: uniqueParts.join(', '),
+            lat: Number(lat),
+            lon: Number(lon),
+            type: p.osm_value || p.type || 'place',
+            country: p.country || '',
+          };
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Photon geocoder failed, falling back to Nominatim:', err.message);
+  }
+
+  const url = new URL('https://nominatim.openstreetmap.org/search');
+  url.searchParams.set('q', query);
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('addressdetails', '1');
+  url.searchParams.set('limit', '7');
+
+  const res = await fetch(url.toString(), {
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Accept-Language': 'sr,en',
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Nominatim HTTP ${res.status}`);
+  }
+  const items = await res.json();
+  return items.map((item) => ({
+    id: item.place_id,
+    name: item.name || item.display_name.split(',')[0],
+    displayName: item.display_name,
+    lat: parseFloat(item.lat),
+    lon: parseFloat(item.lon),
+    type: item.type,
+    country: item.address?.country || '',
+  }));
+}
+
+export async function reverseGeocode(lat, lon) {
+  try {
+    const pUrl = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    const res = await fetch(pUrl, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const p = data.features?.[0]?.properties;
+      if (p) {
+        const title = p.city || p.town || p.village || p.name || p.county || p.state || 'Izabrana lokacija';
+        const subtitle = p.country || p.state || '';
+        return {
+          title,
+          subtitle,
+          displayName: [title, subtitle].filter(Boolean).join(', '),
+        };
+      }
+    }
+  } catch {
+    // Fallback to Nominatim
+  }
+
+  const url = new URL('https://nominatim.openstreetmap.org/reverse');
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lon));
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('zoom', '14');
+
+  const res = await fetch(url.toString(), {
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Accept-Language': 'sr,en',
+    },
+    signal: AbortSignal.timeout(7000),
+  });
+
+  if (!res.ok) return null;
+  const data = await res.json();
+  const addr = data.address || {};
+  const city =
+    addr.city ||
+    addr.town ||
+    addr.village ||
+    addr.municipality ||
+    addr.suburb ||
+    addr.county ||
+    addr.state ||
+    data.name ||
+    'Izabrana lokacija';
+  const country = addr.country || '';
+  return {
+    title: city,
+    subtitle: country,
+    displayName: data.display_name || city,
+  };
+}
+
+export function computeSquareBounds(lat, lon, sizeMeters) {
+  const half = sizeMeters / 2;
+  const metersPerDegLat = 111320;
+  const metersPerDegLon = 111320 * Math.cos((lat * Math.PI) / 180);
+  const dLat = half / metersPerDegLat;
+  const dLon = half / Math.max(metersPerDegLon, 1000);
+  return {
+    south: lat - dLat,
+    north: lat + dLat,
+    west: lon - dLon,
+    east: lon + dLon,
+    metersPerDegLat,
+    metersPerDegLon,
+  };
+}
+
+function projectToLocal(lat, lon, centerLat, centerLon, bounds) {
+  return [
+    (lon - centerLon) * bounds.metersPerDegLon,
+    (lat - centerLat) * bounds.metersPerDegLat,
+  ];
+}
+
+function parseMetersTag(raw) {
+  if (raw === undefined || raw === null) return null;
+  const s = String(raw).replace(',', '.').trim();
+  const match = s.match(/(-?[\d.]+)/);
+  if (!match) return null;
+  let val = parseFloat(match[1]);
+  if (!Number.isFinite(val)) return null;
+  if (/ft|feet|'/i.test(s)) val *= 0.3048;
+  return val;
+}
+
+function estimateBuildingHeight(tags = {}) {
+  const h = parseMetersTag(tags.height);
+  if (h !== null && h >= 1.5 && h <= 900) return h;
+
+  const levels = parseMetersTag(tags['building:levels']);
+  if (levels !== null && levels > 0 && levels <= 200) {
+    const roofLevels = parseMetersTag(tags['roof:levels']) || 0;
+    return Math.max(3.5, levels * 3.35 + roofLevels * 2.4 + 1.0);
+  }
+
+  const type = (tags.building || tags['building:part'] || '').toLowerCase();
+  if (type === 'cathedral') return 32;
+  if (type === 'church' || type === 'chapel') return 18;
+  if (type === 'tower') return 38;
+  if (type === 'stadium') return 22;
+  if (type === 'apartments' || type === 'residential' || type === 'hotel') return 15;
+  if (type === 'commercial' || type === 'office' || type === 'retail' || type === 'public') return 14;
+  if (type === 'university' || type === 'hospital' || type === 'school') return 13;
+  if (type === 'industrial' || type === 'warehouse') return 9;
+  if (type === 'house' || type === 'detached' || type === 'semidetached_house' || type === 'terrace') return 7.5;
+  if (type === 'garage' || type === 'shed' || type === 'kiosk' || type === 'roof') return 3.4;
+  return 10.5;
+}
+
+function parseMinHeight(tags = {}) {
+  const mh = parseMetersTag(tags.min_height);
+  if (mh !== null && mh >= 0) return mh;
+  const lv = parseMetersTag(tags['building:min_level']);
+  if (lv !== null && lv > 0) return lv * 3.35;
+  return 0;
+}
+
+function parseRoofDirection(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim().toUpperCase();
+  const compass = {
+    N: 0,
+    NNE: 22.5,
+    NE: 45,
+    ENE: 67.5,
+    E: 90,
+    ESE: 112.5,
+    SE: 135,
+    SSE: 157.5,
+    S: 180,
+    SSW: 202.5,
+    SW: 225,
+    WSW: 247.5,
+    W: 270,
+    WNW: 292.5,
+    NW: 315,
+    NNW: 337.5,
+  };
+  if (compass[s] !== undefined) return compass[s];
+  const num = parseFloat(s.replace(',', '.'));
+  return Number.isFinite(num) ? ((num % 360) + 360) % 360 : null;
+}
+
+function extractBuildingMetadata(id, outer, holes, tags = {}) {
+  const height = estimateBuildingHeight(tags);
+  const minHeight = Math.min(parseMinHeight(tags), Math.max(0, height - 0.5));
+  const rawRoofShape = (tags['roof:shape'] || tags['building:shape'] || '').toLowerCase().trim();
+  const roofHeightTag = parseMetersTag(tags['roof:height']);
+  const roofLevels = parseMetersTag(tags['roof:levels']);
+  const roofHeight =
+    roofHeightTag !== null && roofHeightTag > 0
+      ? roofHeightTag
+      : roofLevels !== null && roofLevels > 0
+        ? roofLevels * 2.6
+        : null;
+
+  const isPart = Boolean(tags['building:part'] && tags['building:part'] !== 'no');
+  const partIsNo = tags['building:part'] === 'no';
+  const hasExplicitHeight = Boolean(tags.height || tags['building:levels']);
+
+  return {
+    id,
+    outer,
+    holes,
+    height,
+    minHeight,
+    roofShape: rawRoofShape || null,
+    roofHeight,
+    roofDirection: parseRoofDirection(tags['roof:direction']),
+    roofOrientation: (tags['roof:orientation'] || '').toLowerCase() || null,
+    isPart,
+    partIsNo,
+    hasExplicitHeight,
+    indoor: tags.indoor === 'yes',
+    name: tags.name || tags['name:en'] || tags['int_name'] || '',
+    wikidata: tags.wikidata || '',
+    dmrId: tags['3dmr'] || '',
+    kind: (tags.building || tags['building:part'] || 'yes').toLowerCase(),
+    denomination: (tags.denomination || '').toLowerCase(),
+    manMade: (tags.man_made || '').toLowerCase(),
+  };
+}
+
+function roadWidthMeters(highway) {
+  switch (highway) {
+    case 'motorway':
+    case 'trunk':
+      return 14;
+    case 'primary':
+      return 11;
+    case 'secondary':
+      return 9;
+    case 'tertiary':
+      return 7.5;
+    case 'residential':
+    case 'living_street':
+    case 'unclassified':
+      return 5.5;
+    case 'pedestrian':
+    case 'footway':
+    case 'service':
+      return 3.8;
+    default:
+      return 3.5;
+  }
+}
+
+async function fetchOsmData(bounds) {
+  const osmBbox = `${bounds.west.toFixed(6)},${bounds.south.toFixed(6)},${bounds.east.toFixed(6)},${bounds.north.toFixed(6)}`;
+  try {
+    const osmUrl = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${osmBbox}`;
+    const res = await fetch(osmUrl, {
+      headers: {
+        'User-Agent': USER_AGENT,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json && Array.isArray(json.elements)) {
+        return json;
+      }
+    } else {
+      console.warn(`OSM v0.6 API HTTP ${res.status}, falling back to Overpass...`);
+    }
+  } catch (err) {
+    console.warn('OSM v0.6 API failed, falling back to Overpass:', err.message);
+  }
+
+  const bbox = `${bounds.south.toFixed(6)},${bounds.west.toFixed(6)},${bounds.north.toFixed(6)},${bounds.east.toFixed(6)}`;
+  const query = `
+[out:json][timeout:25];
+(
+  way["building"](${bbox});
+  way["building:part"](${bbox});
+  relation["building"](${bbox});
+  way["man_made"~"^(tower|bridge|pier)$"](${bbox});
+  way["natural"="water"](${bbox});
+  way["waterway"~"^(riverbank|river|canal|dock)$"](${bbox});
+  way["leisure"~"^(park|garden|pitch)$"](${bbox});
+  way["landuse"~"^(grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
+  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${bbox});
+  node["natural"="tree"](${bbox});
+);
+out tags geom(${bbox});
+`.trim();
+
+  let lastError = null;
+  for (const endpoint of OVERPASS_MIRRORS) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          Accept: 'application/json',
+          'User-Agent': USER_AGENT,
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: AbortSignal.timeout(22000),
+      });
+      if (!res.ok) {
+        lastError = new Error(`${endpoint} HTTP ${res.status}`);
+        continue;
+      }
+      const text = await res.text();
+      if (!text.trim().startsWith('{')) {
+        lastError = new Error(`${endpoint} returned non-JSON response`);
+        continue;
+      }
+      const json = JSON.parse(text);
+      if (json && Array.isArray(json.elements)) {
+        return json;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('OpenStreetMap serveri su trenutno zauzeti. Pokušajte manji obuhvat ili ponovo za par sekundi.');
+}
+
+/**
+ * Fetch higher-resolution NxN elevation grid via Open-Meteo Elevation API (free, chunked <=100 coords per request).
+ */
+async function fetchElevationGrid(bounds, gridSize = 14) {
+  const coords = [];
+  for (let r = 0; r < gridSize; r++) {
+    const v = r / (gridSize - 1);
+    const lat = bounds.south + v * (bounds.north - bounds.south);
+    for (let c = 0; c < gridSize; c++) {
+      const u = c / (gridSize - 1);
+      const lon = bounds.west + u * (bounds.east - bounds.west);
+      coords.push([lat.toFixed(5), lon.toFixed(5)]);
+    }
+  }
+
+  try {
+    // Open-Meteo allows up to 100 coordinates per request; batch in parallel chunks of 98
+    const chunks = [];
+    for (let i = 0; i < coords.length; i += 98) {
+      chunks.push(coords.slice(i, i + 98));
+    }
+
+    const chunkResults = await Promise.all(
+      chunks.map(async (chunk) => {
+        const lats = chunk.map((c) => c[0]).join(',');
+        const lons = chunk.map((c) => c[1]).join(',');
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`;
+        const res = await fetch(url, {
+          headers: { 'User-Agent': USER_AGENT },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) throw new Error(`Elevation HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data.elevation) || data.elevation.length !== chunk.length) {
+          throw new Error('Unexpected elevation chunk size');
+        }
+        return data.elevation;
+      })
+    );
+
+    const values = chunkResults.flat().map((e) => (Number.isFinite(e) ? e : 0));
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    return {
+      gridSize,
+      values,
+      min,
+      max,
+      reliefMeters: Math.max(0, max - min),
+    };
+  } catch (err) {
+    console.warn('Elevation fetch failed, falling back to flat terrain:', err.message);
+    return {
+      gridSize,
+      values: new Array(gridSize * gridSize).fill(0),
+      min: 0,
+      max: 0,
+      reliefMeters: 0,
+    };
+  }
+}
+
+function stitchCoordRings(chains) {
+  const samePt = (a, b) => Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05;
+  const pool = chains.filter((c) => c && c.length >= 2).map((c) => [...c]);
+  const rings = [];
+
+  while (pool.length > 0) {
+    let current = pool.shift();
+    let changed = true;
+    while (changed && !samePt(current[0], current[current.length - 1])) {
+      changed = false;
+      const head = current[0];
+      const tail = current[current.length - 1];
+      for (let i = 0; i < pool.length; i++) {
+        const c = pool[i];
+        const cHead = c[0];
+        const cTail = c[c.length - 1];
+        if (samePt(tail, cHead)) {
+          current = current.concat(c.slice(1));
+          pool.splice(i, 1);
+          changed = true;
+          break;
+        } else if (samePt(tail, cTail)) {
+          current = current.concat(c.slice(0, -1).reverse());
+          pool.splice(i, 1);
+          changed = true;
+          break;
+        } else if (samePt(head, cTail)) {
+          current = c.slice(0, -1).concat(current);
+          pool.splice(i, 1);
+          changed = true;
+          break;
+        } else if (samePt(head, cHead)) {
+          current = c.slice(1).reverse().concat(current);
+          pool.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (current.length >= 3) {
+      rings.push(current);
+    }
+  }
+  return rings;
+}
+
+function ringCentroid(pts) {
+  let sx = 0;
+  let sy = 0;
+  for (const p of pts) {
+    sx += p[0];
+    sy += p[1];
+  }
+  return [sx / pts.length, sy / pts.length];
+}
+
+function pointInPolygon(pt, ring) {
+  let inside = false;
+  const [x, y] = pt;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function ringAreaAbs(pts) {
+  let a = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
+  }
+  return Math.abs(a) * 0.5;
+}
+
+function parseOsmElements(data, lat, lon, bounds) {
+  const nodeMap = new Map();
+  const wayMap = new Map();
+  const rawBuildings = [];
+  const waterPolygons = [];
+  const waterLines = [];
+  const parks = [];
+  const roads = [];
+  const footways = [];
+  const pitches = [];
+  const railways = [];
+  const trees = [];
+  const bridges = [];
+
+  for (const el of data.elements) {
+    if (el.type === 'node' && Number.isFinite(el.lat) && Number.isFinite(el.lon)) {
+      const pt = projectToLocal(el.lat, el.lon, lat, lon, bounds);
+      nodeMap.set(el.id, pt);
+      if (el.tags?.natural === 'tree') {
+        const h = parseMetersTag(el.tags.height) || 8.5;
+        trees.push({ x: pt[0], y: pt[1], height: Math.min(Math.max(h, 4), 22) });
+      }
+    } else if (el.type === 'way') {
+      wayMap.set(el.id, el);
+    }
+  }
+
+  const wayToPoints = (way) => {
+    if (!way) return [];
+    if (Array.isArray(way.geometry)) {
+      const pts = [];
+      for (const pt of way.geometry) {
+        if (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon)) {
+          pts.push(projectToLocal(pt.lat, pt.lon, lat, lon, bounds));
+        }
+      }
+      return pts;
+    }
+    if (Array.isArray(way.nodes)) {
+      const pts = [];
+      for (const nid of way.nodes) {
+        const p = nodeMap.get(nid);
+        if (p) pts.push(p);
+      }
+      return pts;
+    }
+    return [];
+  };
+
+  const seenRelationWays = new Set();
+
+  // Process multipolygon relations
+  for (const el of data.elements) {
+    if (el.type !== 'relation' || !el.tags || !Array.isArray(el.members)) continue;
+    const tags = el.tags;
+    const isBuilding = Boolean(tags.building || (tags['building:part'] && tags['building:part'] !== 'no'));
+    const isWater = tags.natural === 'water' || tags.waterway === 'riverbank';
+    if (!isBuilding && !isWater) continue;
+
+    const outerChains = [];
+    const innerChains = [];
+    for (const m of el.members) {
+      if (m.type !== 'way') continue;
+      const pts = Array.isArray(m.geometry) ? wayToPoints({ geometry: m.geometry }) : wayToPoints(wayMap.get(m.ref));
+      if (pts.length < 2) continue;
+      if (m.role === 'inner') {
+        innerChains.push(pts);
+      } else {
+        outerChains.push(pts);
+      }
+      if (m.ref) seenRelationWays.add(m.ref);
+    }
+
+    const outerRings = stitchCoordRings(outerChains);
+    const innerRings = stitchCoordRings(innerChains);
+
+    for (const outer of outerRings) {
+      if (outer.length >= 3) {
+        if (isBuilding) {
+          rawBuildings.push(extractBuildingMetadata(`rel-${el.id}`, outer, innerRings, tags));
+        } else if (isWater) {
+          waterPolygons.push({ outer, holes: innerRings });
+        }
+      }
+    }
+  }
+
+  // Process ways
+  for (const el of data.elements) {
+    if (el.type !== 'way' || !el.tags) continue;
+    const tags = el.tags;
+    const pts = wayToPoints(el);
+    if (pts.length < 2) continue;
+
+    const isBuildingPart = Boolean(tags['building:part'] && tags['building:part'] !== 'no');
+    const isBuilding = Boolean(tags.building && tags.building !== 'no');
+    const isTower = tags.man_made === 'tower' && pts.length >= 3;
+
+    if ((isBuilding || isBuildingPart || isTower) && !seenRelationWays.has(el.id)) {
+      if (pts.length >= 3) {
+        rawBuildings.push(extractBuildingMetadata(`way-${el.id}`, pts, [], tags));
+      }
+      continue;
+    }
+
+    if (tags.man_made === 'bridge' && pts.length >= 3) {
+      bridges.push({ outer: pts });
+      continue;
+    }
+
+    if ((tags.natural === 'water' || tags.waterway === 'riverbank' || tags.waterway === 'dock') && !seenRelationWays.has(el.id)) {
+      if (pts.length >= 3) {
+        waterPolygons.push({ outer: pts, holes: [] });
+      }
+      continue;
+    }
+
+    if (tags.waterway === 'river' || tags.waterway === 'canal') {
+      waterLines.push({
+        points: pts,
+        width: tags.waterway === 'river' ? 30 : 14,
+      });
+      continue;
+    }
+
+    if (tags.highway) {
+      if (tags.tunnel === 'yes') continue;
+      if (tags.highway === 'footway' || tags.highway === 'path' || tags.highway === 'cycleway' || tags.highway === 'steps') {
+        footways.push({
+          points: pts,
+          width: 2.2,
+          isBridge: tags.bridge === 'yes' || tags.bridge === 'viaduct',
+        });
+      } else {
+        roads.push({
+          points: pts,
+          width: roadWidthMeters(tags.highway),
+          kind: tags.highway,
+          isBridge: tags.bridge === 'yes' || tags.bridge === 'viaduct',
+          isBoulevard:
+            tags.highway === 'primary' ||
+            tags.highway === 'secondary' ||
+            tags.highway === 'tertiary',
+        });
+      }
+      continue;
+    }
+
+    if (tags.railway === 'rail' || tags.railway === 'tram' || tags.railway === 'light_rail') {
+      if (tags.tunnel !== 'yes') {
+        railways.push({
+          points: pts,
+          width: tags.railway === 'rail' ? 4.2 : 2.8,
+          isBridge: tags.bridge === 'yes' || tags.bridge === 'viaduct',
+        });
+      }
+      continue;
+    }
+
+    if (tags.leisure === 'pitch' && pts.length >= 3) {
+      pitches.push({ outer: pts, sport: tags.sport || 'generic' });
+      continue;
+    }
+
+    if (tags.natural === 'tree_row') {
+      for (const p of pts) {
+        trees.push({ x: p[0], y: p[1], height: 9 });
+      }
+      continue;
+    }
+
+    if (
+      tags.leisure === 'park' ||
+      tags.leisure === 'garden' ||
+      tags.leisure === 'playground' ||
+      tags.leisure === 'common' ||
+      tags.landuse === 'grass' ||
+      tags.landuse === 'forest' ||
+      tags.landuse === 'meadow' ||
+      tags.landuse === 'recreation_ground' ||
+      tags.landuse === 'village_green' ||
+      tags.landuse === 'greenfield' ||
+      tags.natural === 'wood' ||
+      tags.natural === 'grassland' ||
+      tags.natural === 'scrub'
+    ) {
+      if (pts.length >= 3) {
+        parks.push({
+          outer: pts,
+          isWooded:
+            tags.landuse === 'forest' ||
+            tags.natural === 'wood' ||
+            tags.leisure === 'park' ||
+            tags.leisure === 'garden' ||
+            tags.landuse === 'grass',
+        });
+      }
+    }
+  }
+
+  // OSM Simple 3D Buildings (S3DB) hierarchy resolution:
+  // If a building outline has `building:part=no` OR has >= 2 building:part children covering its footprint,
+  // suppress the outer shell so the detailed 3D building parts shine through (fixes Eiffel Tower & skyscrapers!).
+  const parts = rawBuildings.filter((b) => b.isPart);
+  const partMeta = parts.map((p) => ({
+    part: p,
+    centroid: ringCentroid(p.outer),
+    area: ringAreaAbs(p.outer),
+  }));
+
+  const buildings = [];
+  for (const b of rawBuildings) {
+    if (b.isPart) {
+      // Skip purely indoor unmarked small partitions that have no explicit height
+      if (b.indoor && !b.hasExplicitHeight) continue;
+      buildings.push(b);
+      continue;
+    }
+
+    if (b.partIsNo) {
+      // Explicit OSM Simple 3D Buildings rule: building:part=no means outline is replaced by parts
+      continue;
+    }
+
+    // Check if detailed building:part pieces significantly cover this outer outline
+    const bArea = ringAreaAbs(b.outer);
+    if (bArea > 80 && partMeta.length > 0) {
+      let coveredArea = 0;
+      let childCount = 0;
+      for (const pm of partMeta) {
+        if (pointInPolygon(pm.centroid, b.outer)) {
+          childCount++;
+          coveredArea += pm.area;
+        }
+      }
+      // If >= 3 parts cover > 65% of the footprint (e.g. skyscrapers/monuments with full S3DB parts), skip outer shell
+      // (Note: for Hram Svetog Save where only the central dome/drum are parts covering ~35%, keep outer cathedral base!)
+      if (childCount >= 3 && coveredArea >= bArea * 0.65) {
+        continue;
+      }
+    }
+
+    buildings.push(b);
+  }
+
+  return { buildings, waterPolygons, waterLines, parks, roads, footways, pitches, railways, trees, bridges };
+}
+
+function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters = 500) {
+  if (!mvtBuildings || mvtBuildings.length === 0) return osmBuildings;
+  if (!osmBuildings || osmBuildings.length === 0) return mvtBuildings;
+
+  const osmBoxes = osmBuildings.map((b) => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of b.outer) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return {
+      minX: minX - 2.5,
+      maxX: maxX + 2.5,
+      minY: minY - 2.5,
+      maxY: maxY + 2.5,
+      cx: (minX + maxX) * 0.5,
+      cy: (minY + maxY) * 0.5,
+      ring: b.outer,
+    };
+  });
+
+  const merged = [...osmBuildings];
+  const addedCentroids = [];
+  const limit = halfMeters + 35;
+
+  for (const mb of mvtBuildings) {
+    if (!mb.outer || mb.outer.length < 3) continue;
+    const [cx, cy] = ringCentroid(mb.outer);
+    if (Math.abs(cx) > limit || Math.abs(cy) > limit) continue;
+
+    let coveredByOsm = false;
+    for (const ob of osmBoxes) {
+      if (cx >= ob.minX && cx <= ob.maxX && cy >= ob.minY && cy <= ob.maxY) {
+        if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(cx - ob.cx, cy - ob.cy) < 6) {
+          coveredByOsm = true;
+          break;
+        }
+      }
+    }
+    if (coveredByOsm) continue;
+
+    let dup = false;
+    for (const [ax, ay] of addedCentroids) {
+      if ((ax - cx) ** 2 + (ay - cy) ** 2 < 9) {
+        dup = true;
+        break;
+      }
+    }
+    if (dup) continue;
+
+    addedCentroids.push([cx, cy]);
+    merged.push(mb);
+  }
+
+  return merged;
+}
+
+export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
+  const clampedSize = Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
+  const useMapTiler = hasMapTilerKey();
+  const cacheKey = `v6:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cached = getCache(cacheKey);
+  if (cached) {
+    return { ...cached, fromCache: true };
+  }
+
+  const bounds = computeSquareBounds(lat, lon, clampedSize);
+
+  const [mtVector, mtElevation, osmRaw, placeInfo] = await Promise.all([
+    useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize).catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
+    useMapTiler ? fetchMapTilerElevationGrid(bounds, 64).catch((e) => { console.warn('MapTiler elevation failed:', e.message); return null; }) : Promise.resolve(null),
+    fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using MapTiler fallback):', e.message); return null; }),
+    reverseGeocode(lat, lon).catch(() => null),
+  ]);
+
+  const elevation = mtElevation || (await fetchElevationGrid(bounds, 14));
+  const osmParsed = osmRaw ? parseOsmElements(osmRaw, lat, lon, bounds) : null;
+
+  if (!osmParsed && !mtVector) {
+    throw new Error('Nije moguće preuzeti podatke mape za izabranu lokaciju.');
+  }
+
+  // Hybrid spatial merge:
+  // Keep EVERY detailed OSM S3DB building AND fill in EVERY missing house/building from MapTiler v3 (Microsoft/Overture AI)!
+  const buildings = mergeBuildingsHybrid(
+    osmParsed?.buildings || [],
+    mtVector?.mvtBuildings || [],
+    clampedSize / 2
+  );
+
+  const waterPolygons =
+    mtVector && mtVector.waterPolygons.length > 0
+      ? mtVector.waterPolygons
+      : osmParsed?.waterPolygons || [];
+
+  const waterLines =
+    mtVector && (mtVector.waterLines.length > 0 || mtVector.waterPolygons.length > 0)
+      ? mtVector.waterLines
+      : osmParsed?.waterLines || [];
+
+  // Combine MapTiler parks + OSM fine courtyard lawns/grass/gardens so inner residential blocks stay lush green!
+  const parks = [...(mtVector?.parks || []), ...(osmParsed?.parks || [])];
+
+  const roads =
+    mtVector && mtVector.roads.length > 0
+      ? mtVector.roads
+      : osmParsed?.roads || [];
+
+  const footways = osmParsed?.footways || [];
+  const pitches = osmParsed?.pitches || [];
+  const railways = osmParsed?.railways || [];
+  const trees = osmParsed?.trees || [];
+  const bridges = osmParsed?.bridges || [];
+
+  const result = {
+    source: mtVector ? 'maptiler+osm-s3db' : 'osm-s3db',
+    center: { lat, lon },
+    sizeMeters: clampedSize,
+    bounds: {
+      south: bounds.south,
+      north: bounds.north,
+      west: bounds.west,
+      east: bounds.east,
+    },
+    placeInfo,
+    elevation,
+    stats: {
+      source: mtVector ? 'MapTiler v3 + Terrain-RGB + OSM 3D' : 'OpenStreetMap + Open-Meteo',
+      buildings: buildings.length,
+      buildingParts: buildings.filter((b) => b.isPart).length,
+      roads: roads.length,
+      footways: footways.length,
+      pitches: pitches.length,
+      waterFeatures: waterPolygons.length + waterLines.length,
+      parks: parks.length,
+      trees: trees.length,
+      elevationRangeMeters: Math.round(elevation.reliefMeters),
+      elevationGrid: `${elevation.gridSize}×${elevation.gridSize}`,
+    },
+    buildings,
+    waterPolygons,
+    waterLines,
+    parks,
+    roads,
+    footways,
+    pitches,
+    railways,
+    trees,
+    bridges,
+  };
+
+  setCache(cacheKey, result);
+  return { ...result, fromCache: false };
+}

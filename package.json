@@ -1,0 +1,32 @@
+{
+  "name": "lichtbild-studio",
+  "version": "1.0.0",
+  "description": "3D City & Terrain Relief Studio — Lichtbild-inspired 3D map generator, studio renderer, and print-ready STL email delivery.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:server": "node server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "share": "npx --yes localtunnel --port 3001"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.469.0",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.9.16",
+    "pbf": "^5.2.1",
+    "pngjs": "^7.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.11"
+  }
+}

@@ -1,0 +1,215 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fetchMapData, searchLocations } from './mapService.js';
+import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
+import { getSmtpConfig, sendModelEmail } from './emailService.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const EXPORTS_DIR = path.join(ROOT_DIR, 'exports');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+
+await fs.mkdir(EXPORTS_DIR, { recursive: true });
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '5mb' }));
+app.use('/exports', express.static(EXPORTS_DIR));
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 60 * 1024 * 1024, // up to 60MB STL + render
+  },
+});
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, timestamp: new Date().toISOString() });
+});
+
+app.get('/api/config/email-status', (_req, res) => {
+  const cfg = getSmtpConfig();
+  res.json({
+    smtpConfigured: cfg.configured,
+    host: cfg.configured ? cfg.host : null,
+    from: cfg.from,
+    mapTilerConfigured: hasMapTilerKey(),
+  });
+});
+
+// Safe server-side MapTiler 2D basemap tile proxy (keeps API key strictly on server)
+app.get('/api/tiles/map/:z/:x/:y.png', async (req, res) => {
+  const key = getMapTilerKey();
+  if (!key) return res.status(404).end();
+  const { z, x, y } = req.params;
+  if (!/^\d+$/.test(z) || !/^\d+$/.test(x) || !/^\d+$/.test(y)) {
+    return res.status(400).end();
+  }
+  try {
+    const url = `https://api.maptiler.com/maps/streets-v2/256/${z}/${x}/${y}@2x.png?key=${encodeURIComponent(key)}`;
+    const upstream = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!upstream.ok) return res.status(upstream.status).end();
+    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.send(buf);
+  } catch {
+    res.status(502).end();
+  }
+});
+
+app.get('/api/search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) {
+    return res.json({ results: [] });
+  }
+  try {
+    const results = await searchLocations(q);
+    res.json({ results });
+  } catch (err) {
+    console.error('Search error:', err);
+    res.status(502).json({ error: 'Pretraga lokacije nije uspela. Pokušajte ponovo.' });
+  }
+});
+
+app.post('/api/map-data', async (req, res) => {
+  const lat = Number(req.body?.lat);
+  const lon = Number(req.body?.lon);
+  const sizeMeters = Number(req.body?.sizeMeters || 900);
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
+    return res.status(400).json({ error: 'Neispravne koordinate (lat/lon).' });
+  }
+
+  try {
+    const data = await fetchMapData({ lat, lon, sizeMeters });
+    res.json(data);
+  } catch (err) {
+    console.error('Map data fetch error:', err);
+    res.status(502).json({
+      error: err.message || 'Nije moguće preuzeti OpenStreetMap podatke za ovu lokaciju.',
+    });
+  }
+});
+
+app.post(
+  '/api/send-email',
+  upload.fields([
+    { name: 'stl', maxCount: 1 },
+    { name: 'render', maxCount: 1 },
+  ]),
+  async (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
+      }
+
+      const stlFile = req.files?.stl?.[0];
+      const renderFile = req.files?.render?.[0];
+
+      if (!stlFile || !stlFile.buffer?.length) {
+        return res.status(400).json({ error: 'Nedostaje 3D STL fajl za štampu.' });
+      }
+
+      const locationTitle = String(req.body?.locationTitle || '3D Lokacija').trim();
+      const subtitle = String(req.body?.subtitle || '').trim();
+      const coordinates = String(req.body?.coordinates || '').trim();
+      const printSizeMm = Number(req.body?.printSizeMm || 200);
+      const scaleText = String(req.body?.scaleText || '').trim();
+      const triangleCount = Number(req.body?.triangleCount || 0);
+      const buildingCount = Number(req.body?.buildingCount || 0);
+
+      let customSmtp = null;
+      if (req.body?.customSmtp) {
+        try {
+          customSmtp = JSON.parse(req.body.customSmtp);
+        } catch {
+          customSmtp = null;
+        }
+      }
+
+      const slug = locationTitle
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'model';
+
+      const stamp = Date.now();
+      const stlFilename = `${slug}-${printSizeMm}mm-print-ready.stl`;
+      const renderFilename = `${slug}-studio-render.png`;
+
+      // Save local backup in exports/ so files are always accessible
+      const savedStlName = `${stamp}-${stlFilename}`;
+      await fs.writeFile(path.join(EXPORTS_DIR, savedStlName), stlFile.buffer);
+
+      let savedRenderUrl = null;
+      if (renderFile?.buffer?.length) {
+        const savedRenderName = `${stamp}-${renderFilename}`;
+        await fs.writeFile(path.join(EXPORTS_DIR, savedRenderName), renderFile.buffer);
+        savedRenderUrl = `/exports/${savedRenderName}`;
+      }
+
+      const delivery = await sendModelEmail({
+        to: email,
+        locationTitle,
+        subtitle,
+        coordinates,
+        printSizeMm,
+        scaleText,
+        triangleCount,
+        buildingCount,
+        stlBuffer: stlFile.buffer,
+        stlFilename,
+        renderBuffer: renderFile?.buffer || null,
+        renderFilename,
+        customSmtp,
+      });
+
+      res.json({
+        ok: true,
+        mode: delivery.mode,
+        messageId: delivery.messageId,
+        previewUrl: delivery.previewUrl,
+        savedStlUrl: `/exports/${savedStlName}`,
+        savedRenderUrl,
+        stlFilename,
+        stlSizeBytes: stlFile.buffer.length,
+      });
+    } catch (err) {
+      console.error('Send email error:', err);
+      res.status(500).json({
+        error: `Slanje mejla nije uspelo: ${err.message}`,
+      });
+    }
+  }
+);
+
+// Serve built production frontend if dist exists
+try {
+  await fs.access(path.join(DIST_DIR, 'index.html'));
+  app.use(express.static(DIST_DIR));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+} catch {
+  // Dev mode: Vite serves frontend on :5173
+}
+
+const PORT = Number(process.env.PORT || 3001);
+app.listen(PORT, () => {
+  const cfg = getSmtpConfig();
+  console.log(`Lichtbild 3D Studio API running on http://localhost:${PORT}`);
+  console.log(
+    cfg.configured
+      ? `Email delivery: REAL SMTP (${cfg.host})`
+      : 'Email delivery: Ethereal Test Inbox (configure .env SMTP_* for real inbox delivery)'
+  );
+});

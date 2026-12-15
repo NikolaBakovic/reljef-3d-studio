@@ -1,0 +1,528 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { FILAMENT_COLORS, LIGHTING_PRESETS } from './themes.js';
+import {
+  createLifestylePropsGroup,
+  createOakDeskTexture,
+  createPlasterWallTexture,
+} from './lifestyleProps.js';
+
+export class StudioViewport {
+  constructor(container) {
+    this.container = container;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#e3ddd2');
+
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 600;
+
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 2, 2400);
+    this.camera.position.set(195, 178, 245);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    container.innerHTML = '';
+    container.appendChild(this.renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.22;
+    pmrem.dispose();
+
+    // Bright, airy Scandinavian studio daylight rig (clean highlights + soft natural shadows, zero muddy smudges!)
+    this.ambientLight = new THREE.AmbientLight('#fffcf5', 0.28);
+    this.scene.add(this.ambientLight);
+
+    this.hemiLight = new THREE.HemisphereLight('#f4f8ff', '#cfc6b8', 0.52);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight('#fff9f0', 1.9);
+    this.sunLight.position.set(-200, 215, 185);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 40;
+    this.sunLight.shadow.camera.far = 900;
+    this.sunLight.shadow.radius = 3.5;
+    const d = 260;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.00025;
+    this.sunLight.shadow.normalBias = 0.024;
+    this.scene.add(this.sunLight);
+
+    this.fillLight = new THREE.DirectionalLight('#e6f0ff', 0.44);
+    this.fillLight.position.set(190, 140, -130);
+    this.scene.add(this.fillLight);
+
+    this.rimLight = new THREE.DirectionalLight('#fff1de', 0.3);
+    this.rimLight.position.set(80, 105, -240);
+    this.scene.add(this.rimLight);
+
+    // Preload procedural oak desk & plaster wall textures
+    this.oakDeskTex = createOakDeskTexture();
+    this.plasterWallTex = createPlasterWallTexture();
+
+    // Studio tabletop surface (switches cleanly between Oak Wood Desk and Clean Travertine Studio)
+    const floorGeom = new THREE.PlaneGeometry(2400, 2400);
+    floorGeom.rotateX(-Math.PI / 2);
+    this.studioFloor = new THREE.Mesh(
+      floorGeom,
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: this.oakDeskTex || null,
+        roughness: 0.72,
+        metalness: 0.02,
+      })
+    );
+    this.studioFloor.position.y = -0.35;
+    this.studioFloor.receiveShadow = true;
+    this.scene.add(this.studioFloor);
+
+    // Gallery wall plane (used in galleryWall staging)
+    const wallGeom = new THREE.PlaneGeometry(2200, 1500);
+    this.galleryWall = new THREE.Mesh(
+      wallGeom,
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: this.plasterWallTex || null,
+        roughness: 0.92,
+        metalness: 0.0,
+      })
+    );
+    this.galleryWall.position.set(0, 125, -4);
+    this.galleryWall.receiveShadow = true;
+    this.galleryWall.visible = false;
+    this.scene.add(this.galleryWall);
+
+    // Controls
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.07;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    this.controls.minDistance = 75;
+    this.controls.maxDistance = 850;
+    this.controls.target.set(0, 8, 0);
+
+    this.modelPivot = new THREE.Group();
+    this.scene.add(this.modelPivot);
+
+    // Realistic lifestyle staging props group (coffee mug, linen notebook, brass pen, succulent)
+    this.outerWidthMm = 200;
+    this.outerDepthMm = 220;
+    this.lifestyleProps = createLifestylePropsGroup(this.outerWidthMm, this.outerDepthMm);
+    this.scene.add(this.lifestyleProps);
+
+    // Gently tuned GTAO Ambient Occlusion — crisp architectural contact shadows with ZERO dirty halos!
+    this.composer = null;
+    this.gtaoPass = null;
+    try {
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      composer.setSize(width, height);
+
+      const renderPass = new RenderPass(this.scene, this.camera);
+      composer.addPass(renderPass);
+
+      const gtaoPass = new GTAOPass(this.scene, this.camera, width, height);
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.updateGtaoMaterial({
+        radius: 2.0,
+        distanceExponent: 1.5,
+        thickness: 1.2,
+        scale: 0.85,
+        samples: 16,
+        distanceFallOff: 1.0,
+      });
+      gtaoPass.updatePdMaterial({
+        lumaPhi: 10,
+        depthPhi: 2,
+        normalPhi: 3,
+        radius: 2.5,
+        radiusExponent: 1,
+        rings: 2,
+        samples: 12,
+      });
+      gtaoPass.blendIntensity = 0.36;
+      composer.addPass(gtaoPass);
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.gtaoPass = gtaoPass;
+    } catch (err) {
+      console.warn('GTAO composer unavailable, using direct WebGL renderer:', err.message);
+      this.composer = null;
+    }
+
+    this.currentModel = null;
+    this.staging = 'tabletop';
+    this.sceneStyle = 'deskCoffee';
+    this.sunAzimuthDeg = -42;
+    this.sunElevationDeg = 42;
+    this.lightingPresetId = 'gallery';
+    this.filamentId = 'matteWhite';
+    this.eveningMood = false;
+    this.ledEnabled = false;
+    this.disposed = false;
+
+    this.applySceneStyle('deskCoffee');
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(container);
+
+    this.animate = this.animate.bind(this);
+    this.animate();
+  }
+
+  handleResize() {
+    if (this.disposed || !this.container) return;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 10 || h < 10) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+  }
+
+  setModel(visualGroup, outerWidthMm = 200, outerDepthMm = 220) {
+    if (this.currentModel) {
+      this.modelPivot.remove(this.currentModel);
+      this.disposeObject(this.currentModel);
+    }
+    this.currentModel = visualGroup;
+    this.modelPivot.add(visualGroup);
+
+    // Reposition lifestyle props neatly outside larger/smaller frames so they never overlap
+    if (
+      Math.abs(outerWidthMm - this.outerWidthMm) > 2 ||
+      Math.abs(outerDepthMm - this.outerDepthMm) > 2
+    ) {
+      this.outerWidthMm = outerWidthMm;
+      this.outerDepthMm = outerDepthMm;
+      if (this.lifestyleProps) {
+        this.scene.remove(this.lifestyleProps);
+        this.disposeObject(this.lifestyleProps);
+      }
+      this.lifestyleProps = createLifestylePropsGroup(outerWidthMm, outerDepthMm);
+      this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee' && this.staging !== 'wall';
+      this.scene.add(this.lifestyleProps);
+    }
+
+    const d = Math.max(240, outerWidthMm * 1.35);
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
+    this.applyStaging(this.staging, false);
+  }
+
+  applySceneStyle(style = 'deskCoffee') {
+    this.sceneStyle = style;
+    const fil = FILAMENT_COLORS[this.filamentId] || FILAMENT_COLORS.matteWhite;
+
+    if (style === 'deskCoffee') {
+      this.studioFloor.material.map = this.oakDeskTex || null;
+      this.studioFloor.material.color.set(this.eveningMood ? '#6a6258' : '#ffffff');
+      this.studioFloor.material.roughness = 0.72;
+      this.studioFloor.material.needsUpdate = true;
+      if (this.lifestyleProps) this.lifestyleProps.visible = true;
+      this.applyStaging('tabletop', true);
+    } else if (style === 'galleryWall') {
+      this.galleryWall.material.map = this.plasterWallTex || null;
+      this.galleryWall.material.color.set(this.eveningMood ? '#23252b' : '#ffffff');
+      this.galleryWall.material.needsUpdate = true;
+      if (this.lifestyleProps) this.lifestyleProps.visible = false;
+      this.applyStaging('wall', true);
+    } else {
+      // cleanStudio
+      const bgHex = this.eveningMood ? fil.backdropEvening : fil.backdropDay;
+      this.studioFloor.material.map = null;
+      this.studioFloor.material.color.set(this.eveningMood ? '#1b1c20' : bgHex);
+      this.studioFloor.material.roughness = 0.92;
+      this.studioFloor.material.needsUpdate = true;
+      if (this.lifestyleProps) this.lifestyleProps.visible = false;
+      if (this.staging === 'wall') this.applyStaging('tabletop', true);
+    }
+  }
+
+  applyStudioEnvironment({ filamentId = this.filamentId, eveningMood = this.eveningMood, ledEnabled = this.ledEnabled }) {
+    this.filamentId = filamentId;
+    this.eveningMood = eveningMood;
+    this.ledEnabled = ledEnabled;
+
+    const fil = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
+    const bgHex = eveningMood ? fil.backdropEvening : '#e3ddd2';
+    this.scene.background = new THREE.Color(bgHex);
+
+    if (this.sceneStyle === 'deskCoffee') {
+      this.studioFloor.material.map = this.oakDeskTex || null;
+      this.studioFloor.material.color.set(eveningMood ? '#5b5349' : '#ffffff');
+    } else {
+      this.studioFloor.material.map = null;
+      this.studioFloor.material.color.set(eveningMood ? '#1b1c20' : fil.backdropDay);
+    }
+    this.studioFloor.material.needsUpdate = true;
+
+    this.galleryWall.material.color.set(eveningMood ? '#23252b' : '#ffffff');
+    this.galleryWall.material.needsUpdate = true;
+
+    if (this.gtaoPass) {
+      this.gtaoPass.blendIntensity = eveningMood ? 0.25 : 0.36;
+    }
+
+    this.applyLighting(this.lightingPresetId, this.sunAzimuthDeg, this.sunElevationDeg);
+    this.applyStaging(this.staging, false);
+  }
+
+  applyLighting(presetId, azimuthDeg = this.sunAzimuthDeg, elevationDeg = this.sunElevationDeg) {
+    this.lightingPresetId = presetId;
+    this.sunAzimuthDeg = azimuthDeg;
+    this.sunElevationDeg = elevationDeg;
+
+    const p = LIGHTING_PRESETS[presetId] || LIGHTING_PRESETS.gallery;
+    const dim = this.eveningMood ? 0.32 : 1.0;
+
+    this.sunLight.color.set(p.sunColor);
+    this.sunLight.intensity = p.sunIntensity * dim;
+    this.fillLight.color.set(p.fillColor);
+    this.fillLight.intensity = p.fillIntensity * dim;
+    this.rimLight.color.set(p.rimColor);
+    this.rimLight.intensity = p.rimIntensity * (this.eveningMood ? 0.45 : 1.0);
+    this.ambientLight.intensity = p.ambientIntensity * (this.eveningMood ? 0.4 : 1.0);
+    this.hemiLight.intensity = this.eveningMood ? 0.16 : 0.52;
+    this.scene.environmentIntensity = this.eveningMood ? 0.1 : 0.22;
+    this.renderer.toneMappingExposure = this.eveningMood ? 1.08 : p.exposure;
+
+    const r = 340;
+    const az = (azimuthDeg * Math.PI) / 180;
+    const el = (elevationDeg * Math.PI) / 180;
+    this.sunLight.position.set(
+      r * Math.cos(el) * Math.sin(az),
+      r * Math.sin(el),
+      r * Math.cos(el) * Math.cos(az)
+    );
+  }
+
+  applyStaging(mode = 'tabletop', animateCamera = true) {
+    this.staging = mode;
+    const ledSpacer = this.ledEnabled ? 5.5 : 0;
+
+    if (mode === 'wall') {
+      this.modelPivot.rotation.set(Math.PI / 2, 0, 0);
+      this.modelPivot.position.set(0, 125, ledSpacer);
+      this.studioFloor.visible = false;
+      this.galleryWall.visible = true;
+      if (this.lifestyleProps) this.lifestyleProps.visible = false;
+      this.controls.maxPolarAngle = Math.PI * 0.85;
+      if (animateCamera) {
+        this.camera.position.set(85, 138, 335);
+        this.controls.target.set(0, 125, 0);
+      }
+    } else if (mode === 'topdown') {
+      this.modelPivot.rotation.set(0, 0, 0);
+      this.modelPivot.position.set(0, ledSpacer * 0.5, 0);
+      this.studioFloor.visible = true;
+      this.galleryWall.visible = false;
+      if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
+      this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+      if (animateCamera) {
+        this.camera.position.set(0, 395, 22);
+        this.controls.target.set(0, 4, 0);
+      }
+    } else {
+      this.modelPivot.rotation.set(0, 0, 0);
+      this.modelPivot.position.set(0, ledSpacer * 0.5, 0);
+      this.studioFloor.visible = true;
+      this.galleryWall.visible = false;
+      if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
+      this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+      if (animateCamera) {
+        this.camera.position.set(195, 178, 250);
+        this.controls.target.set(0, 8, 0);
+      }
+    }
+    this.controls.update();
+  }
+
+  setCameraView(view) {
+    if (view === 'hero') {
+      this.applyStaging('tabletop', true);
+    } else if (view === 'wall') {
+      this.applyStaging('wall', true);
+    } else if (view === 'top') {
+      this.applyStaging('topdown', true);
+    } else if (view === 'low') {
+      this.applyStaging('tabletop', false);
+      this.camera.position.set(165, 76, 195);
+      this.controls.target.set(0, 12, 0);
+      this.controls.update();
+    }
+  }
+
+  renderFrame() {
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  async captureStudioRender({ width = 1920, height = 1440, caption = '', subtitle = '' } = {}) {
+    const prevWidth = this.renderer.domElement.width / this.renderer.getPixelRatio();
+    const prevHeight = this.renderer.domElement.height / this.renderer.getPixelRatio();
+    const prevPixelRatio = this.renderer.getPixelRatio();
+    const prevAspect = this.camera.aspect;
+
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      if (this.composer) {
+        this.composer.setPixelRatio(1);
+        this.composer.setSize(width, height);
+      }
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+      this.renderFrame();
+
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext('2d');
+      ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
+
+      // Subtle photographic macro tilt-shift depth-of-field blur on far top & near bottom edges
+      const blurCanvas = document.createElement('canvas');
+      blurCanvas.width = Math.round(width / 2);
+      blurCanvas.height = Math.round(height / 2);
+      const bctx = blurCanvas.getContext('2d');
+      if (bctx) {
+        bctx.filter = 'blur(4.5px)';
+        bctx.drawImage(this.renderer.domElement, 0, 0, blurCanvas.width, blurCanvas.height);
+
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = width;
+        maskCanvas.height = height;
+        const mctx = maskCanvas.getContext('2d');
+        mctx.drawImage(blurCanvas, 0, 0, width, height);
+        mctx.globalCompositeOperation = 'destination-in';
+        const dofGrad = mctx.createLinearGradient(0, 0, 0, height);
+        dofGrad.addColorStop(0, 'rgba(0,0,0,0.78)');
+        dofGrad.addColorStop(0.18, 'rgba(0,0,0,0)');
+        dofGrad.addColorStop(0.84, 'rgba(0,0,0,0)');
+        dofGrad.addColorStop(1, 'rgba(0,0,0,0.68)');
+        mctx.fillStyle = dofGrad;
+        mctx.fillRect(0, 0, width, height);
+
+        ctx.drawImage(maskCanvas, 0, 0, width, height);
+      }
+
+      // Soft warm studio vignette
+      const grad = ctx.createRadialGradient(
+        width / 2,
+        height / 2,
+        width * 0.3,
+        width / 2,
+        height / 2,
+        width * 0.74
+      );
+      grad.addColorStop(0, 'rgba(255,250,240,0.02)');
+      grad.addColorStop(1, this.eveningMood ? 'rgba(0,0,0,0.34)' : 'rgba(24,18,12,0.14)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      if (caption) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 19, 17, 0.74)';
+        const padX = 28;
+        const boxH = subtitle ? 76 : 52;
+        ctx.beginPath();
+        ctx.roundRect(42, height - boxH - 38, Math.min(640, width - 84), boxH, 12);
+        ctx.fill();
+
+        ctx.fillStyle = '#f6f3ed';
+        ctx.font = '600 24px "Inter", "Segoe UI", sans-serif';
+        ctx.fillText(caption.toUpperCase(), 42 + padX, height - boxH - 38 + 34);
+
+        if (subtitle) {
+          ctx.fillStyle = 'rgba(246, 243, 237, 0.72)';
+          ctx.font = '400 16px "Inter", "Segoe UI", sans-serif';
+          ctx.fillText(subtitle, 42 + padX, height - boxH - 38 + 60);
+        }
+        ctx.restore();
+      }
+
+      const dataUrl = out.toDataURL('image/png', 0.96);
+      const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png', 0.96));
+      return { dataUrl, blob, width, height };
+    } finally {
+      this.renderer.setPixelRatio(prevPixelRatio);
+      this.renderer.setSize(prevWidth, prevHeight, false);
+      if (this.composer) {
+        this.composer.setPixelRatio(prevPixelRatio);
+        this.composer.setSize(prevWidth, prevHeight);
+      }
+      this.camera.aspect = prevAspect;
+      this.camera.updateProjectionMatrix();
+      this.renderFrame();
+    }
+  }
+
+  animate() {
+    if (this.disposed) return;
+    requestAnimationFrame(this.animate);
+    this.controls.update();
+    this.renderFrame();
+  }
+
+  disposeObject(obj) {
+    obj.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        }
+      }
+    });
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    if (this.currentModel) this.disposeObject(this.currentModel);
+    if (this.lifestyleProps) this.disposeObject(this.lifestyleProps);
+    if (this.oakDeskTex) this.oakDeskTex.dispose();
+    if (this.plasterWallTex) this.plasterWallTex.dispose();
+    if (this.gtaoPass) this.gtaoPass.dispose();
+    if (this.composer) this.composer.dispose();
+    if (this.envRT) this.envRT.dispose();
+    this.renderer.dispose();
+  }
+}

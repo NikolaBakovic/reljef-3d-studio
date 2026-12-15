@@ -1,0 +1,847 @@
+import * as THREE from 'three';
+
+/**
+ * Sutherland-Hodgman 2D polygon clipper against axis-aligned square [-half, half] x [-half, half].
+ */
+export function clipPolygonToSquare(points, half) {
+  if (!points || points.length < 3) return [];
+
+  const edges = [
+    { inside: (p) => p[0] >= -half, intersect: (a, b) => intersectVertical(a, b, -half) },
+    { inside: (p) => p[0] <= half, intersect: (a, b) => intersectVertical(a, b, half) },
+    { inside: (p) => p[1] >= -half, intersect: (a, b) => intersectHorizontal(a, b, -half) },
+    { inside: (p) => p[1] <= half, intersect: (a, b) => intersectHorizontal(a, b, half) },
+  ];
+
+  let output = points;
+  for (const edge of edges) {
+    const input = output;
+    output = [];
+    if (input.length === 0) break;
+
+    let s = input[input.length - 1];
+    for (const e of input) {
+      const eIn = edge.inside(e);
+      const sIn = edge.inside(s);
+      if (eIn) {
+        if (!sIn) output.push(edge.intersect(s, e));
+        output.push(e);
+      } else if (sIn) {
+        output.push(edge.intersect(s, e));
+      }
+      s = e;
+    }
+  }
+
+  return deduplicateRing(output);
+}
+
+function intersectVertical(a, b, x) {
+  const dx = b[0] - a[0];
+  if (Math.abs(dx) < 1e-9) return [x, a[1]];
+  const t = (x - a[0]) / dx;
+  return [x, a[1] + t * (b[1] - a[1])];
+}
+
+function intersectHorizontal(a, b, y) {
+  const dy = b[1] - a[1];
+  if (Math.abs(dy) < 1e-9) return [a[0], y];
+  const t = (y - a[1]) / dy;
+  return [a[0] + t * (b[0] - a[0]), y];
+}
+
+export function deduplicateRing(pts, eps = 1e-4) {
+  const clean = [];
+  for (const p of pts) {
+    const prev = clean[clean.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > eps) {
+      clean.push(p);
+    }
+  }
+  if (clean.length > 2) {
+    const first = clean[0];
+    const last = clean[clean.length - 1];
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= eps) {
+      clean.pop();
+    }
+  }
+  return clean;
+}
+
+export function polygonSignedArea(pts) {
+  let area = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    area += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
+  }
+  return area * 0.5;
+}
+
+/**
+ * Liang-Barsky 2D segment clipping against [-half, half] x [-half, half].
+ */
+export function clipSegmentToSquare(p0, p1, half) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = p1[0] - p0[0];
+  const dy = p1[1] - p0[1];
+
+  const checks = [
+    [-dx, p0[0] - -half],
+    [dx, half - p0[0]],
+    [-dy, p0[1] - -half],
+    [dy, half - p0[1]],
+  ];
+
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return null;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return null;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return null;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+
+  return [
+    [p0[0] + t0 * dx, p0[1] + t0 * dy],
+    [p0[0] + t1 * dx, p0[1] + t1 * dy],
+  ];
+}
+
+/**
+ * Bilinear sample of elevation (in meters above minimum elevation in bbox) at local metric (x, y).
+ */
+export function sampleElevationMeters(xMeters, yMeters, elevation, sizeMeters) {
+  if (!elevation || !elevation.values || !elevation.gridSize || elevation.reliefMeters <= 0.1) {
+    return 0;
+  }
+  const n = elevation.gridSize;
+  const half = sizeMeters / 2;
+  const u = Math.min(Math.max((xMeters + half) / sizeMeters, 0), 1);
+  const v = Math.min(Math.max((yMeters + half) / sizeMeters, 0), 1);
+
+  const gx = u * (n - 1);
+  const gy = v * (n - 1);
+  const c0 = Math.floor(gx);
+  const r0 = Math.floor(gy);
+  const c1 = Math.min(c0 + 1, n - 1);
+  const r1 = Math.min(r0 + 1, n - 1);
+  const fx = gx - c0;
+  const fy = gy - r0;
+
+  const v00 = elevation.values[r0 * n + c0] - elevation.min;
+  const v10 = elevation.values[r0 * n + c1] - elevation.min;
+  const v01 = elevation.values[r1 * n + c0] - elevation.min;
+  const v11 = elevation.values[r1 * n + c1] - elevation.min;
+
+  const top = v00 * (1 - fx) + v10 * fx;
+  const bot = v01 * (1 - fx) + v11 * fx;
+  return top * (1 - fy) + bot * fy;
+}
+
+/**
+ * Fast pure-JS scanline rasterizer for closed water polygons (with holes!) and river lines
+ * into a crisp res x res Float32 mask (0 = land, 1 = water).
+ * Works identically in browser and Node.js.
+ */
+export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMeter, res = 192 }) {
+  const mask = new Float32Array(res * res);
+  const halfMm = innerSizeMm / 2;
+
+  const toGridX = (xMm) => ((xMm + halfMm) / innerSizeMm) * (res - 1);
+  const toGridY = (yNorthMm) => ((yNorthMm + halfMm) / innerSizeMm) * (res - 1);
+
+  // Even-odd scanline fill for polygon (outer + holes)
+  const fillPolygonWithHoles = (ringsMm) => {
+    const ringsG = ringsMm
+      .filter((r) => r && r.length >= 3)
+      .map((r) => r.map(([x, y]) => [toGridX(x), toGridY(y)]));
+    if (ringsG.length === 0) return;
+
+    let minRow = res - 1;
+    let maxRow = 0;
+    for (const r of ringsG) {
+      for (const [, y] of r) {
+        if (y < minRow) minRow = Math.max(0, Math.floor(y));
+        if (y > maxRow) maxRow = Math.min(res - 1, Math.ceil(y));
+      }
+    }
+
+    for (let row = minRow; row <= maxRow; row++) {
+      const sy = row + 0.5;
+      const xs = [];
+      for (const r of ringsG) {
+        for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+          const [x1, y1] = r[j];
+          const [x2, y2] = r[i];
+          if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) {
+            xs.push(x1 + ((sy - y1) * (x2 - x1)) / (y2 - y1));
+          }
+        }
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const cStart = Math.max(0, Math.ceil(xs[k] - 0.5));
+        const cEnd = Math.min(res - 1, Math.floor(xs[k + 1] + 0.5));
+        const rowOff = row * res;
+        for (let c = cStart; c <= cEnd; c++) {
+          mask[rowOff + c] = 1;
+        }
+      }
+    }
+  };
+
+  for (const poly of waterPolygons || []) {
+    const outerMm = clipPolygonToSquare(
+      poly.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+      halfMm
+    );
+    if (outerMm.length < 3) continue;
+    const rings = [outerMm];
+    for (const h of poly.holes || []) {
+      const holeMm = clipPolygonToSquare(
+        h.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+        halfMm
+      );
+      if (holeMm.length >= 3) rings.push(holeMm);
+    }
+    fillPolygonWithHoles(rings);
+  }
+
+  // Stamp waterway lines as thick rounded strokes into the mask
+  for (const line of waterLines || []) {
+    const radCells = Math.max(1.2, ((line.width * mmPerMeter) / 2 / innerSizeMm) * res);
+    for (let i = 0; i < line.points.length - 1; i++) {
+      const a = [line.points[i][0] * mmPerMeter, line.points[i][1] * mmPerMeter];
+      const b = [line.points[i + 1][0] * mmPerMeter, line.points[i + 1][1] * mmPerMeter];
+      const clipped = clipSegmentToSquare(a, b, halfMm);
+      if (!clipped) continue;
+      const x0 = toGridX(clipped[0][0]);
+      const y0 = toGridY(clipped[0][1]);
+      const x1 = toGridX(clipped[1][0]);
+      const y1 = toGridY(clipped[1][1]);
+      const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5));
+      const rInt = Math.ceil(radCells);
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const cx = x0 + (x1 - x0) * t;
+        const cy = y0 + (y1 - y0) * t;
+        const cMin = Math.max(0, Math.floor(cx - rInt));
+        const cMax = Math.min(res - 1, Math.ceil(cx + rInt));
+        const rMin = Math.max(0, Math.floor(cy - rInt));
+        const rMax = Math.min(res - 1, Math.ceil(cy + rInt));
+        for (let rr = rMin; rr <= rMax; rr++) {
+          for (let cc = cMin; cc <= cMax; cc++) {
+            if ((cc - cx) ** 2 + (rr - cy) ** 2 <= radCells * radCells) {
+              mask[rr * res + cc] = 1;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Build a silky-smooth Gaussian-blurred version of the water mask for staircase-free beveled riverbanks
+  const smoothMask = new Float32Array(mask);
+  const tempMask = new Float32Array(res * res);
+  const kernel = [0.06, 0.24, 0.4, 0.24, 0.06];
+  for (let pass = 0; pass < 2; pass++) {
+    // Horizontal pass
+    for (let r = 0; r < res; r++) {
+      const off = r * res;
+      for (let c = 0; c < res; c++) {
+        let sum = 0;
+        for (let k = -2; k <= 2; k++) {
+          const nc = Math.min(Math.max(c + k, 0), res - 1);
+          sum += smoothMask[off + nc] * kernel[k + 2];
+        }
+        tempMask[off + c] = sum;
+      }
+    }
+    // Vertical pass
+    for (let r = 0; r < res; r++) {
+      for (let c = 0; c < res; c++) {
+        let sum = 0;
+        for (let k = -2; k <= 2; k++) {
+          const nr = Math.min(Math.max(r + k, 0), res - 1);
+          sum += tempMask[nr * res + c] * kernel[k + 2];
+        }
+        smoothMask[r * res + c] = sum;
+      }
+    }
+  }
+
+  const sampleFrom = (arr, xMm, yNorthMm) => {
+    const gx = Math.min(Math.max(toGridX(xMm), 0), res - 1);
+    const gy = Math.min(Math.max(toGridY(yNorthMm), 0), res - 1);
+    const c0 = Math.floor(gx);
+    const r0 = Math.floor(gy);
+    const c1 = Math.min(c0 + 1, res - 1);
+    const r1 = Math.min(r0 + 1, res - 1);
+    const fx = gx - c0;
+    const fy = gy - r0;
+    const v00 = arr[r0 * res + c0];
+    const v10 = arr[r0 * res + c1];
+    const v01 = arr[r1 * res + c0];
+    const v11 = arr[r1 * res + c1];
+    return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+  };
+
+  const sample = (xMm, yNorthMm) => sampleFrom(mask, xMm, yNorthMm);
+  const sampleSmooth = (xMm, yNorthMm) => sampleFrom(smoothMask, xMm, yNorthMm);
+
+  let waterCells = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i] > 0.5) waterCells++;
+
+  return { mask, smoothMask, res, sample, sampleSmooth, hasWater: waterCells > 0 };
+}
+
+/**
+ * Build a 100% watertight solid terrain mesh with SMOOTH BEVELED RECESSED RIVERS (-1.6 mm)
+ * — ZERO pixel staircases, ZERO giant vertical canyon cliffs, 100% manifold for 3D printing!
+ * Also builds a silky-smooth conformal water surface mesh sitting cleanly inside the recessed riverbed
+ * (separated vertically from both dry banks and riverbed floor -> ZERO Z-fighting!).
+ */
+export function createSmoothRecessedTerrainAndWater({
+  innerSizeMm,
+  baseThicknessMm,
+  elevation,
+  sizeMeters,
+  mmPerMeter,
+  terrainExaggeration,
+  waterMask,
+  recessDepthMm = 1.65,
+  segments = 112,
+}) {
+  const halfMm = innerSizeMm / 2;
+  const stride = segments + 1;
+
+  const landHeights = new Float32Array(stride * stride);
+  const topHeights = new Float32Array(stride * stride);
+  const smoothWater = new Float32Array(stride * stride);
+
+  let waterVerts = 0;
+  for (let row = 0; row <= segments; row++) {
+    const v = row / segments; // 0 = south, 1 = north
+    const yNorthMm = -halfMm + v * innerSizeMm;
+    const yMeters = yNorthMm / mmPerMeter;
+    for (let col = 0; col <= segments; col++) {
+      const u = col / segments;
+      const xMm = -halfMm + u * innerSizeMm;
+      const xMeters = xMm / mmPerMeter;
+
+      const elevM = sampleElevationMeters(xMeters, yMeters, elevation, sizeMeters);
+      const reliefMm = Math.min(elevM * mmPerMeter * terrainExaggeration, innerSizeMm * 0.24);
+      const landY = baseThicknessMm + reliefMm;
+
+      // Smooth S-curve bevel for crisp yet staircase-free architectural embankments
+      const rawW = waterMask ? waterMask.sampleSmooth(xMm, yNorthMm) : 0;
+      const w = rawW * rawW * (3 - 2 * rawW); // smoothstep
+      if (rawW > 0.5) waterVerts++;
+
+      const idx = row * stride + col;
+      landHeights[idx] = landY;
+      smoothWater[idx] = w;
+      // Gentle, uniform architectural depression (-1.65mm) following the river valley smoothly!
+      topHeights[idx] = Math.max(1.8, landY - w * recessDepthMm);
+    }
+  }
+
+  const sampleGrid = (arr, xMm, yNorthMm) => {
+    const u = Math.min(Math.max((xMm + halfMm) / innerSizeMm, 0), 1);
+    const v = Math.min(Math.max((yNorthMm + halfMm) / innerSizeMm, 0), 1);
+    const gx = u * segments;
+    const gy = v * segments;
+    const c0 = Math.floor(gx);
+    const r0 = Math.floor(gy);
+    const c1 = Math.min(c0 + 1, segments);
+    const r1 = Math.min(r0 + 1, segments);
+    const fx = gx - c0;
+    const fy = gy - r0;
+    const h00 = arr[r0 * stride + c0];
+    const h10 = arr[r0 * stride + c1];
+    const h01 = arr[r1 * stride + c0];
+    const h11 = arr[r1 * stride + c1];
+    return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+  };
+
+  const sampleSurfaceY = (xMm, yNorthMm) => sampleGrid(topHeights, xMm, yNorthMm);
+  const sampleLandY = (xMm, yNorthMm) => sampleGrid(landHeights, xMm, yNorthMm);
+  const isPointOnLand = (xMm, yNorthMm) => {
+    if (!waterMask?.hasWater) return true;
+    return waterMask.sample(xMm, yNorthMm) < 0.45;
+  };
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  // 1) Top surface (smoothly beveled terrain with recessed river channels + clean UVs)
+  for (let row = 0; row <= segments; row++) {
+    const v = row / segments;
+    const zMm = halfMm - v * innerSizeMm;
+    for (let col = 0; col <= segments; col++) {
+      const u = col / segments;
+      const xMm = -halfMm + u * innerSizeMm;
+      positions.push(xMm, topHeights[row * stride + col], zMm);
+      uvs.push(u, v);
+    }
+  }
+  for (let row = 0; row < segments; row++) {
+    for (let col = 0; col < segments; col++) {
+      const a = row * stride + col;
+      const b = row * stride + (col + 1);
+      const c = (row + 1) * stride + col;
+      const d = (row + 1) * stride + (col + 1);
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
+  // 2) Flat bottom surface (Y = 0)
+  const bottomOffset = positions.length / 3;
+  for (let row = 0; row <= segments; row++) {
+    const v = row / segments;
+    const zMm = halfMm - v * innerSizeMm;
+    for (let col = 0; col <= segments; col++) {
+      const u = col / segments;
+      const xMm = -halfMm + u * innerSizeMm;
+      positions.push(xMm, 0, zMm);
+      uvs.push(u, v);
+    }
+  }
+  for (let row = 0; row < segments; row++) {
+    for (let col = 0; col < segments; col++) {
+      const a = bottomOffset + row * stride + col;
+      const b = bottomOffset + row * stride + (col + 1);
+      const c = bottomOffset + (row + 1) * stride + col;
+      const d = bottomOffset + (row + 1) * stride + (col + 1);
+      indices.push(a, d, b, a, c, d);
+    }
+  }
+
+  // 3) Four watertight outer side skirts
+  for (let col = 0; col < segments; col++) {
+    indices.push(col, bottomOffset + col, bottomOffset + col + 1, col, bottomOffset + col + 1, col + 1);
+    const n0 = segments * stride + col;
+    indices.push(n0 + 1, bottomOffset + n0 + 1, bottomOffset + n0, n0 + 1, bottomOffset + n0, n0);
+  }
+  for (let row = 0; row < segments; row++) {
+    const w0 = row * stride;
+    const w1 = (row + 1) * stride;
+    indices.push(w1, bottomOffset + w1, bottomOffset + w0, w1, bottomOffset + w0, w0);
+    const e0 = row * stride + segments;
+    const e1 = (row + 1) * stride + segments;
+    indices.push(e0, bottomOffset + e0, bottomOffset + e1, e0, bottomOffset + e1, e1);
+  }
+
+  const terrainGeometry = new THREE.BufferGeometry();
+  terrainGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  terrainGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  terrainGeometry.setIndex(indices);
+  terrainGeometry.computeVertexNormals();
+
+  // 4) Smooth conformal water surface mesh seated cleanly inside the recessed channel
+  // Sits at (landY - recessDepthMm * 0.56): cleanly BELOW dry banks (-0.92mm) and ABOVE riverbed (+0.73mm)!
+  // Because the embankment slopes smoothly through this exact elevation, the waterline is 100% smooth with ZERO stairs!
+  let waterGeometry = null;
+  if (waterMask?.hasWater) {
+    const wPos = [];
+    const pushTri = (a, b, c) => {
+      wPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    };
+    const waterVert = (col, row) => {
+      const u = col / segments;
+      const v = row / segments;
+      const xMm = -halfMm + u * innerSizeMm;
+      const zMm = halfMm - v * innerSizeMm;
+      const idx = row * stride + col;
+      const yMm = Math.max(2.05, landHeights[idx] - recessDepthMm * 0.56);
+      return [xMm, yMm, zMm];
+    };
+
+    for (let row = 0; row < segments; row++) {
+      for (let col = 0; col < segments; col++) {
+        const i00 = row * stride + col;
+        const i10 = row * stride + (col + 1);
+        const i01 = (row + 1) * stride + col;
+        const i11 = (row + 1) * stride + (col + 1);
+        if (
+          smoothWater[i00] > 0.12 ||
+          smoothWater[i10] > 0.12 ||
+          smoothWater[i01] > 0.12 ||
+          smoothWater[i11] > 0.12
+        ) {
+          const p00 = waterVert(col, row);
+          const p10 = waterVert(col + 1, row);
+          const p01 = waterVert(col, row + 1);
+          const p11 = waterVert(col + 1, row + 1);
+          pushTri(p00, p10, p11);
+          pushTri(p00, p11, p01);
+        }
+      }
+    }
+
+    if (wPos.length > 0) {
+      waterGeometry = new THREE.BufferGeometry();
+      waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+      waterGeometry.computeVertexNormals();
+    }
+  }
+
+  return {
+    terrainGeometry,
+    waterGeometry,
+    hasRecessedWater: waterVerts > 0,
+    waterPercent: Math.round((waterVerts / (stride * stride)) * 100),
+    sampleSurfaceY,
+    sampleLandY,
+    isPointOnLand,
+  };
+}
+
+/**
+ * Create a clean architectural bridge spanning straight across a river valley with:
+ * - Level/smoothly graded solid deck connecting both riverbanks
+ * - Crisp raised side parapet guardrails
+ * - Solid vertical architectural piers seated down into the riverbed (100% 3D-printable without supports!)
+ */
+export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfaceY, sampleLandY) {
+  if (!pointsMm || pointsMm.length < 2) return null;
+
+  // Compute cumulative arc length along the bridge polyline
+  const cumLen = [0];
+  for (let i = 1; i < pointsMm.length; i++) {
+    const seg = Math.hypot(pointsMm[i][0] - pointsMm[i - 1][0], pointsMm[i][1] - pointsMm[i - 1][1]);
+    cumLen.push(cumLen[i - 1] + seg);
+  }
+  const totalLen = cumLen[cumLen.length - 1];
+  if (totalLen < 0.4) return null;
+
+  const pStart = pointsMm[0];
+  const pEnd = pointsMm[pointsMm.length - 1];
+  const bankStartY = sampleLandY(pStart[0], pStart[1]);
+  const bankEndY = sampleLandY(pEnd[0], pEnd[1]);
+
+  // Subtle architectural camber (+0.45mm gentle rise at mid-span, cleanly above both banks & water)
+  const deckAtFraction = (t) => {
+    const lin = bankStartY * (1 - t) + bankEndY * t;
+    const camber = Math.sin(t * Math.PI) * Math.min(0.65, totalLen * 0.025);
+    return lin + 0.55 + camber;
+  };
+
+  const deckThick = Math.max(0.65, Math.min(1.0, widthMm * 0.36));
+  const railH = Math.max(0.28, Math.min(0.45, widthMm * 0.16));
+  const railW = Math.max(0.22, Math.min(0.34, widthMm * 0.12));
+  const bridgeW = Math.max(widthMm * 1.12, 1.35);
+
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+
+  const pushBoxSegment = (x0, y0, z0, x1, y1, z1, halfW, botOff, topOff) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.06) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy * halfW;
+    const ny = ux * halfW;
+    const cap = Math.min(halfW * 0.35, 0.25);
+
+    const ax = x0 - ux * cap;
+    const ay = y0 - uy * cap;
+    const bx = x1 + ux * cap;
+    const by = y1 + uy * cap;
+
+    const p0tl = [ax + nx, z0 + topOff, -(ay + ny)];
+    const p0tr = [ax - nx, z0 + topOff, -(ay - ny)];
+    const p0bl = [ax + nx, z0 + botOff, -(ay + ny)];
+    const p0br = [ax - nx, z0 + botOff, -(ay - ny)];
+
+    const p1tl = [bx + nx, z1 + topOff, -(by + ny)];
+    const p1tr = [bx - nx, z1 + topOff, -(by - ny)];
+    const p1bl = [bx + nx, z1 + botOff, -(by + ny)];
+    const p1br = [bx - nx, z1 + botOff, -(by - ny)];
+
+    // Outward-facing CCW winding (Top +Y, Bottom -Y, Left, Right, Start cap, End cap)
+    pushTri(p0tl, p1tr, p1tl); pushTri(p0tl, p0tr, p1tr);
+    pushTri(p0bl, p1bl, p1br); pushTri(p0bl, p1br, p0br);
+    pushTri(p0bl, p0tl, p1tl); pushTri(p0bl, p1tl, p1bl);
+    pushTri(p0br, p1br, p1tr); pushTri(p0br, p1tr, p0tr);
+    pushTri(p0bl, p0br, p0tr); pushTri(p0bl, p0tr, p0tl);
+    pushTri(p1bl, p1tl, p1tr); pushTri(p1bl, p1tr, p1br);
+  };
+
+  const pushPillar = (cx, cy, botY, topY, wAlong, wAcross, angleRad) => {
+    const h = topY - botY;
+    if (h < 0.35) return;
+    const cos = Math.cos(angleRad);
+    const sin = Math.sin(angleRad);
+    const hx = wAlong * 0.5;
+    const hz = wAcross * 0.5;
+    const v = (lx, y, lz) => [
+      cx + lx * cos - lz * sin,
+      y,
+      -(cy + lx * sin + lz * cos),
+    ];
+    const b0 = v(-hx, botY, -hz);
+    const b1 = v(hx, botY, -hz);
+    const b2 = v(hx, botY, hz);
+    const b3 = v(-hx, botY, hz);
+    const t0 = v(-hx, topY, -hz);
+    const t1 = v(hx, topY, -hz);
+    const t2 = v(hx, topY, hz);
+    const t3 = v(-hx, topY, hz);
+
+    // 4 sides + top + bottom
+    pushTri(b0, b1, t1); pushTri(b0, t1, t0);
+    pushTri(b1, b2, t2); pushTri(b1, t2, t1);
+    pushTri(b2, b3, t3); pushTri(b2, t3, t2);
+    pushTri(b3, b0, t0); pushTri(b3, t0, t3);
+    pushTri(t0, t1, t2); pushTri(t0, t2, t3);
+    pushTri(b0, b2, b1); pushTri(b0, b3, b2);
+  };
+
+  // Build straight deck + crisp side parapet rails along each polyline segment
+  for (let i = 0; i < pointsMm.length - 1; i++) {
+    const a = pointsMm[i];
+    const b = pointsMm[i + 1];
+    const t0 = cumLen[i] / totalLen;
+    const t1 = cumLen[i + 1] / totalLen;
+    const y0 = deckAtFraction(t0);
+    const y1 = deckAtFraction(t1);
+
+    // Main bridge deck
+    pushBoxSegment(a[0], a[1], y0, b[0], b[1], y1, bridgeW * 0.5, -deckThick, 0);
+
+    // Left & right parapet guardrails (only on wider vehicle/main bridges so narrow footbridges stay sleek)
+    if (bridgeW >= 1.85) {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (len > 0.1) {
+        const nx = (-dy / len) * (bridgeW * 0.5 - railW * 0.5);
+        const ny = (dx / len) * (bridgeW * 0.5 - railW * 0.5);
+        pushBoxSegment(a[0] + nx, a[1] + ny, y0, b[0] + nx, b[1] + ny, y1, railW * 0.5, -0.1, railH);
+        pushBoxSegment(a[0] - nx, a[1] - ny, y0, b[0] - nx, b[1] - ny, y1, railW * 0.5, -0.1, railH);
+      }
+    }
+  }
+
+  // Place clean architectural piers along the bridge span (fewer, cleaner piers without clutter)
+  const pierSpacing = Math.max(9.5, totalLen / 3.2);
+  const pierCount = Math.min(4, Math.max(1, Math.floor(totalLen / pierSpacing)));
+  for (let p = 0; p <= pierCount; p++) {
+    // Include abutments at ends (0 and 1) plus intermediate river piers
+    const t = pierCount === 0 ? 0.5 : p / pierCount;
+    const targetDist = t * totalLen;
+    // Locate segment at targetDist
+    let segIdx = 0;
+    while (segIdx < cumLen.length - 2 && cumLen[segIdx + 1] < targetDist) segIdx++;
+    const segLen = Math.max(1e-5, cumLen[segIdx + 1] - cumLen[segIdx]);
+    const localT = (targetDist - cumLen[segIdx]) / segLen;
+    const a = pointsMm[segIdx];
+    const b = pointsMm[segIdx + 1];
+    const px = a[0] + (b[0] - a[0]) * localT;
+    const py = a[1] + (b[1] - a[1]) * localT;
+    const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+
+    const deckY = deckAtFraction(t);
+    const groundY = sampleSurfaceY(px, py);
+    const isEndAbutment = p === 0 || p === pierCount;
+    const pierThickAlong = isEndAbutment ? Math.max(1.3, bridgeW * 0.7) : Math.max(0.9, bridgeW * 0.42);
+    const pierWidthAcross = bridgeW * (isEndAbutment ? 1.04 : 0.88);
+    // Anchor pier 0.8mm into riverbed/bank for solid 3D print attachment
+    pushPillar(px, py, Math.max(0.8, groundY - 0.8), deckY - deckThick * 0.35, pierThickAlong, pierWidthAcross, angle);
+  }
+
+  if (positions.length === 0) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Create a watertight per-vertex terrain-draped road ribbon along a 2D clipped segment.
+ * Every vertex hugs the exact sloped terrain surface underneath — ZERO clipping or Z-fighting!
+ */
+export function createDrapedRoadSegmentGeometry(p0Mm, p1Mm, widthMm, sampleSurfaceY, sampleLandY, isBridge = false) {
+  const dx = p1Mm[0] - p0Mm[0];
+  const dy = p1Mm[1] - p0Mm[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 0.12) return null;
+
+  const steps = Math.max(2, Math.min(32, Math.ceil(len / 1.45)));
+  const ux = dx / len;
+  const uy = dy / len;
+  // Perpendicular left normal in (xEast, yNorth)
+  const nx = -uy * (widthMm / 2);
+  const ny = ux * (widthMm / 2);
+
+  // Small endcap extension so road joints knit seamlessly
+  const cap = widthMm * 0.28;
+  const sx0 = p0Mm[0] - ux * cap;
+  const sy0 = p0Mm[1] - uy * cap;
+  const sx1 = p1Mm[0] + ux * cap;
+  const sy1 = p1Mm[1] + uy * cap;
+
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+
+  const sampleProfile = (t) => {
+    const cx = sx0 + (sx1 - sx0) * t;
+    const cy = sy0 + (sy1 - sy0) * t;
+    const lx = cx + nx;
+    const ly = cy + ny;
+    const rx = cx - nx;
+    const ry = cy - ny;
+
+    if (isBridge) {
+      const deckY = Math.max(sampleLandY(cx, cy), sampleSurfaceY(cx, cy) + 1.45) + 0.65;
+      const botY = deckY - 0.85;
+      return {
+        tl: [lx, deckY, -ly],
+        tr: [rx, deckY, -ry],
+        bl: [lx, botY, -ly],
+        br: [rx, botY, -ry],
+      };
+    }
+
+    const yl = sampleSurfaceY(lx, ly);
+    const yr = sampleSurfaceY(rx, ry);
+    const yc = sampleSurfaceY(cx, cy);
+    const topDeck = Math.max(yl, yr, yc) + 0.34;
+    const botDeck = Math.max(1.0, Math.min(yl, yr, yc) - 0.95);
+    return {
+      tl: [lx, topDeck, -ly],
+      tr: [rx, topDeck, -ry],
+      bl: [lx, botDeck, -ly],
+      br: [rx, botDeck, -ry],
+    };
+  };
+
+  let prev = sampleProfile(0);
+  // Start endcap (facing backward)
+  pushTri(prev.bl, prev.br, prev.tr);
+  pushTri(prev.bl, prev.tr, prev.tl);
+
+  for (let i = 1; i <= steps; i++) {
+    const curr = sampleProfile(i / steps);
+    // Top road surface (strictly facing +Y!)
+    pushTri(prev.tl, curr.tr, curr.tl);
+    pushTri(prev.tl, prev.tr, curr.tr);
+    // Bottom face (facing -Y)
+    pushTri(prev.bl, curr.bl, curr.br);
+    pushTri(prev.bl, curr.br, prev.br);
+    // Left side wall (facing outward left)
+    pushTri(prev.bl, prev.tl, curr.tl);
+    pushTri(prev.bl, curr.tl, curr.bl);
+    // Right side wall (facing outward right)
+    pushTri(prev.br, curr.br, curr.tr);
+    pushTri(prev.br, curr.tr, prev.tr);
+    prev = curr;
+  }
+
+  // End cap (facing forward)
+  pushTri(prev.bl, prev.tl, prev.tr);
+  pushTri(prev.bl, prev.tr, prev.br);
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Merge an array of BufferGeometries into a single BufferGeometry safely.
+ */
+export function mergeBufferGeometries(geometries) {
+  let totalVerts = 0;
+  const nonIndexed = [];
+
+  for (const raw of geometries) {
+    if (!raw) continue;
+    const g = raw.index ? raw.toNonIndexed() : raw;
+    const pos = g.getAttribute('position');
+    if (!pos || pos.count === 0) continue;
+    nonIndexed.push(g);
+    totalVerts += pos.count;
+  }
+
+  if (totalVerts === 0) return null;
+
+  const positions = new Float32Array(totalVerts * 3);
+  let offset = 0;
+  for (const g of nonIndexed) {
+    const pos = g.getAttribute('position');
+    positions.set(pos.array, offset);
+    offset += pos.count * 3;
+    if (g !== geometries[0]) g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
+ * Extruded closed prism BufferGeometry from a 2D polygon in map mm coordinates.
+ */
+export function createExtrudedPrismGeometry(outerMm, holesMm, bottomY, topY) {
+  const height = topY - bottomY;
+  if (!outerMm || outerMm.length < 3 || height <= 0.05) return null;
+
+  let outer = outerMm;
+  if (polygonSignedArea(outer) < 0) {
+    outer = [...outer].reverse();
+  }
+
+  const shape = new THREE.Shape();
+  shape.moveTo(outer[0][0], outer[0][1]);
+  for (let i = 1; i < outer.length; i++) {
+    shape.lineTo(outer[i][0], outer[i][1]);
+  }
+  shape.closePath();
+
+  if (holesMm && holesMm.length > 0) {
+    for (let hole of holesMm) {
+      if (!hole || hole.length < 3) continue;
+      if (polygonSignedArea(hole) > 0) {
+        hole = [...hole].reverse();
+      }
+      const path = new THREE.Path();
+      path.moveTo(hole[0][0], hole[0][1]);
+      for (let i = 1; i < hole.length; i++) {
+        path.lineTo(hole[i][0], hole[i][1]);
+      }
+      path.closePath();
+      shape.holes.push(path);
+    }
+  }
+
+  try {
+    const geom = new THREE.ExtrudeGeometry(shape, {
+      depth: height,
+      bevelEnabled: false,
+      curveSegments: 1,
+      steps: 1,
+    });
+    geom.rotateX(-Math.PI / 2);
+    geom.translate(0, bottomY, 0);
+    return geom;
+  } catch {
+    return null;
+  }
+}

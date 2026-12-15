@@ -1,0 +1,1249 @@
+import * as THREE from 'three';
+import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import { FILAMENT_COLORS, FRAME_STYLES, LED_PRESETS, RIVER_PAPER_COLORS } from './themes.js';
+import {
+  buildWaterMask,
+  clipPolygonToSquare,
+  clipSegmentToSquare,
+  createArchitecturalBridgeGeometry,
+  createDrapedRoadSegmentGeometry,
+  createSmoothRecessedTerrainAndWater,
+  mergeBufferGeometries,
+  polygonSignedArea,
+} from './geometryUtils.js';
+import { buildDetailedBuildingGeometry } from './roofBuilder.js';
+import { appendBuildingFacadeDetails, positionsToBufferGeometry } from './facadeBuilder.js';
+import { findLandmarksInBounds } from './landmarks.js';
+
+function createPaperTexture(hexColor) {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = hexColor;
+  ctx.fillRect(0, 0, size, size);
+
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 8 - 4;
+    d[i] = Math.min(255, Math.max(0, d[i] + n));
+    d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
+    d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+function createLedHaloTexture(hexColor) {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const col = new THREE.Color(hexColor);
+  const r = Math.round(col.r * 255);
+  const g = Math.round(col.g * 255);
+  const b = Math.round(col.b * 255);
+
+  ctx.clearRect(0, 0, size, size);
+  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.16, size / 2, size / 2, size * 0.5);
+  grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.95)`);
+  grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, 0.65)`);
+  grad.addColorStop(0.74, `rgba(${r}, ${g}, ${b}, 0.22)`);
+  grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPlaqueTexture({ title, subtitle, coordsText, bgColor, textColor }) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 180;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = textColor;
+  ctx.globalAlpha = 0.2;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 16, canvas.width - 36, canvas.height - 32);
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const safeTitle = (title || 'LOKACIJA').toUpperCase().slice(0, 32);
+  ctx.font = '600 54px "Inter", "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(safeTitle, canvas.width / 2, 68);
+
+  const subParts = [subtitle?.toUpperCase(), coordsText].filter(Boolean).join('   ·   ');
+  ctx.globalAlpha = 0.68;
+  ctx.font = '500 26px "Inter", "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(subParts.slice(0, 74), canvas.width / 2, 126);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
+ * Build a 45-degree mitered trapezoid bar for crisp gallery frame corners (like Lichtbild physical frames!).
+ */
+function createMiteredFrameBar(outerLen, innerLen, barWidth, height, orientation) {
+  const halfOuter = outerLen / 2;
+  const halfInner = innerLen / 2;
+  // 2D trapezoid in shape space (x, y) extruded along height
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfOuter, 0);
+  shape.lineTo(halfOuter, 0);
+  shape.lineTo(halfInner, barWidth);
+  shape.lineTo(-halfInner, barWidth);
+  shape.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.22,
+    bevelSize: 0.18,
+    bevelSegments: 1,
+  });
+  // Rotate so shape (x, y) lies flat in XZ plane and extrusion depth rises along +Y
+  geom.rotateX(-Math.PI / 2);
+  if (orientation === 'north') {
+    geom.rotateY(Math.PI);
+  } else if (orientation === 'west') {
+    geom.rotateY(-Math.PI / 2);
+  } else if (orientation === 'east') {
+    geom.rotateY(Math.PI / 2);
+  }
+  return geom;
+}
+
+function pointInRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Paint a crisp 1536x1536 UV terrain texture for Lichtbild Color mode:
+ * lush matte green parks/lawns/courtyards + warm limestone urban ground & street shoulders — ZERO Z-fighting!
+ */
+function createColorTerrainTexture({
+  parks,
+  pitches,
+  roads,
+  footways,
+  innerSizeMm,
+  mmPerMeter,
+  includeMainRoads = true,
+  includeFootways = true,
+  includePitches = true,
+}) {
+  if (typeof document === 'undefined') return null;
+  const size = 1536;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const halfMm = innerSizeMm / 2;
+  const toCx = (xMm) => ((xMm + halfMm) / innerSizeMm) * size;
+  const toCy = (yNorthMm) => (1 - (yNorthMm + halfMm) / innerSizeMm) * size;
+
+  ctx.fillStyle = '#ddd4c4';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.fillStyle = '#5fa465';
+  for (const park of parks || []) {
+    if (!park.outer || park.outer.length < 3) continue;
+    ctx.beginPath();
+    park.outer.forEach(([x, y], idx) => {
+      const px = toCx(x * mmPerMeter);
+      const py = toCy(y * mmPerMeter);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    for (const hole of park.holes || []) {
+      if (!hole || hole.length < 3) continue;
+      hole.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+  }
+
+  // Paint sports fields (football/tennis pitches) with crisp miniature white court markings like Lichtbild Prijepolje!
+  if (includePitches) {
+    for (const pitch of pitches || []) {
+      if (!pitch.outer || pitch.outer.length < 3) continue;
+      const pts = pitch.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
+      ctx.fillStyle = '#4e9655';
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+      ctx.fill();
+
+      // Compute oriented bounding box for crisp white pitch touchlines + halfway line + center circle
+      let longest = 0;
+      let angle = 0;
+      let cx = 0;
+      let cy = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        cx += a[0];
+        cy += a[1];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l > longest) {
+          longest = l;
+          angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        }
+      }
+      cx /= pts.length;
+      cy /= pts.length;
+      const cos = Math.cos(-angle);
+      const sin = Math.sin(-angle);
+      let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+      for (const [px, py] of pts) {
+        const u = (px - cx) * cos - (py - cy) * sin;
+        const v = (px - cx) * sin + (py - cy) * cos;
+        if (u < uMin) uMin = u;
+        if (u > uMax) uMax = u;
+        if (v < vMin) vMin = v;
+        if (v > vMax) vMax = v;
+      }
+      const w = (uMax - uMin) * 0.86;
+      const h = (vMax - vMin) * 0.86;
+      if (w > 14 && h > 9) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = 'rgba(247, 245, 239, 0.9)';
+        ctx.lineWidth = Math.max(1.5, Math.min(2.6, h * 0.04));
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        // Halfway line
+        ctx.beginPath();
+        ctx.moveTo(0, -h / 2);
+        ctx.lineTo(0, h / 2);
+        ctx.stroke();
+        // Center circle
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(w, h) * 0.18, 0, Math.PI * 2);
+        ctx.stroke();
+        // Penalty boxes
+        const boxW = w * 0.16;
+        const boxH = h * 0.52;
+        ctx.strokeRect(-w / 2, -boxH / 2, boxW, boxH);
+        ctx.strokeRect(w / 2 - boxW, -boxH / 2, boxW, boxH);
+        ctx.restore();
+      }
+    }
+  }
+
+  if (includeMainRoads) {
+    ctx.strokeStyle = '#e5dccb';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const road of roads || []) {
+      if (!road.points || road.points.length < 2 || road.isBridge) continue;
+      const wPx = Math.max(3, ((road.width * mmPerMeter + 1.1) / innerSizeMm) * size);
+      ctx.lineWidth = wPx;
+      ctx.beginPath();
+      road.points.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+  }
+
+  if (includeFootways) {
+    ctx.strokeStyle = '#dfd5c3';
+    for (const fw of footways || []) {
+      if (!fw.points || fw.points.length < 2 || fw.isBridge) continue;
+      ctx.lineWidth = Math.max(2, (0.75 / innerSizeMm) * size);
+      ctx.beginPath();
+      fw.points.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Sculpted miniature tree nestled snugly into the lawn (low organic dome cluster casting rich shadows).
+ */
+function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0) {
+  const stemH = Math.max(0.25, heightMm * 0.22);
+  const canopyR = Math.max(0.65, radiusMm);
+  const canopyH = Math.max(0.95, heightMm * 0.78);
+
+  const trunk = new THREE.CylinderGeometry(canopyR * 0.3, canopyR * 0.42, stemH + 0.7, 6);
+  trunk.translate(xMm, groundY + (stemH - 0.7) / 2, -yNorthMm);
+
+  const crown = new THREE.IcosahedronGeometry(1, 1);
+  const sy = variant > 0.55 ? canopyH * 0.68 : canopyH * 0.56;
+  crown.scale(canopyR, sy, canopyR * (0.9 + variant * 0.18));
+  crown.translate(xMm, groundY + stemH + sy * 0.52, -yNorthMm);
+
+  // Secondary organic side lobe on larger trees so tree clusters look natural, never uniform ping-pong balls!
+  if (variant > 0.45 && canopyR > 0.85) {
+    const lobe = new THREE.IcosahedronGeometry(1, 1);
+    const lr = canopyR * 0.72;
+    const ly = sy * 0.72;
+    const ang = variant * Math.PI * 6;
+    lobe.scale(lr, ly, lr);
+    lobe.translate(xMm + Math.cos(ang) * canopyR * 0.48, groundY + stemH + ly * 0.48, -(yNorthMm + Math.sin(ang) * canopyR * 0.48));
+    return [trunk, crown, lobe];
+  }
+
+  return [trunk, crown];
+}
+
+/**
+ * Build:
+ * 1) High-detail architectural 3D model with procedural 3D window grids, roof parapets & rooftop HVAC units
+ * 2) Open river cutouts all the way to Z = 0 (light-blue paper sits underneath — rivers are NOT printed!)
+ * 3) Footpaths, sports courts (pitches), railways, bridges, and lush boulevard/park tree clusters
+ * 4) Choice of authentic Monochrome 3D-Printer PLA OR Lichtbild Full-Color SLS preview + optional LED backlighting
+ * 5) 100% watertight Z-up Binary STL ready for SLA / SLS / fine FDM printing!
+ */
+export function buildCityModel(mapData, options) {
+  const {
+    printSizeMm = 200,
+    renderStyle = 'monochrome',
+    filamentId = 'matteWhite',
+    riverPaperId = 'skyBlue',
+    frameId = 'white',
+    heightScale = 1.2,
+    terrainExaggeration = 1.1,
+    // Independent granular layer toggles
+    includeMainRoads = true,
+    includeFootways = true,
+    includeBridges = true,
+    includeRailways = true,
+    includePitches = true,
+    cutoutRivers = true,
+    riverDepthMm = 1.65,
+    includeParkTrees = true,
+    includeBoulevardTrees = true,
+    treeDensity = 1.0,
+    treeScale = 1.0,
+    includeWindows = true,
+    includeWindowsInStl = true,
+    windowMinHeightM = 10.5,
+    windowScale = 1.0,
+    windowDepthMm = 0.16,
+    includeRoofDetails = true,
+    enhanceRoofs = true,
+    enhanceLandmarks = true,
+    includePlaque = true,
+    includeFrameInStl = false,
+    plaqueTitle = '',
+    plaqueSubtitle = '',
+    markerPos = null,
+    ledEnabled = false,
+    ledPresetId = 'warm',
+    ledIntensity = 1.2,
+  } = options;
+
+  const isColorMode = renderStyle === 'lichtbildColor';
+  const filament = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
+  const riverPaper = RIVER_PAPER_COLORS[riverPaperId] || RIVER_PAPER_COLORS.skyBlue;
+  const frameStyle = FRAME_STYLES[frameId] || FRAME_STYLES.black;
+  const ledPreset = LED_PRESETS[ledPresetId] || LED_PRESETS.warm;
+
+  const sizeMeters = mapData.sizeMeters || 900;
+  const frameBorderMm = frameStyle.hasFrame ? Math.max(10, printSizeMm * 0.062) : 0;
+  const plaqueStripMm = includePlaque ? Math.max(14, printSizeMm * 0.095) : 0;
+
+  const innerSizeMm = printSizeMm - frameBorderMm * 2;
+  const innerHalfMm = innerSizeMm / 2;
+  const mmPerMeter = innerSizeMm / sizeMeters;
+  const baseThicknessMm = Math.max(3.6, printSizeMm * 0.022);
+
+  const visualGroup = new THREE.Group();
+  visualGroup.name = 'LichtbildVisualModel';
+
+  // Materials: Authentic single-color Matte PLA vs Lichtbild Full-Color SLS studio mode
+  const plaMaterial = new THREE.MeshStandardMaterial({
+    color: isColorMode ? '#eae7e0' : filament.filament,
+    roughness: 0.85,
+    metalness: 0.01,
+  });
+
+  const colorTerrainTex = isColorMode
+    ? createColorTerrainTexture({
+        parks: mapData.parks,
+        pitches: mapData.pitches,
+        roads: mapData.roads,
+        footways: mapData.footways,
+        innerSizeMm,
+        mmPerMeter,
+        includeMainRoads,
+        includeFootways,
+        includePitches,
+      })
+    : null;
+
+  const terrainMaterial = isColorMode
+    ? new THREE.MeshStandardMaterial({
+        color: colorTerrainTex ? '#ffffff' : '#ddd4c4',
+        map: colorTerrainTex || null,
+        roughness: 0.92,
+        metalness: 0.0,
+      })
+    : plaMaterial;
+
+  const treeMaterialDark = isColorMode
+    ? new THREE.MeshStandardMaterial({ color: '#2b6e38', roughness: 0.86, metalness: 0.0 })
+    : plaMaterial;
+
+  const treeMaterialLight = isColorMode
+    ? new THREE.MeshStandardMaterial({ color: '#3f8a4c', roughness: 0.86, metalness: 0.0 })
+    : plaMaterial;
+
+  const roadMaterial = isColorMode
+    ? new THREE.MeshStandardMaterial({ color: '#e6ded0', roughness: 0.86, metalness: 0.01 })
+    : plaMaterial;
+
+  // Soft warm-gray architectural shadow inside window recesses (NEVER harsh black pepper dots!)
+  const windowShadeColor = isColorMode
+    ? '#aba59b'
+    : filamentId === 'charcoal' || filamentId === 'matteBlack'
+      ? '#16171a'
+      : '#bdb8ae';
+  const windowGlassMaterial = new THREE.MeshStandardMaterial({
+    color: windowShadeColor,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+
+  const printGeometries = [];
+
+  const activeLandmarks = enhanceLandmarks
+    ? findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters)
+    : [];
+
+  // 1. Water mask for smooth beveled river channel (NO jagged staircases, NO giant cliffs!)
+  const waterMask = cutoutRivers
+    ? buildWaterMask({
+        waterPolygons: mapData.waterPolygons,
+        waterLines: mapData.waterLines,
+        innerSizeMm,
+        mmPerMeter,
+        res: 256,
+      })
+    : null;
+
+  // 2. Watertight Smooth Recessed-River Terrain Block (user-adjustable riverDepthMm!)
+  const { terrainGeometry, waterGeometry, hasRecessedWater, waterPercent, sampleSurfaceY, sampleLandY, isPointOnLand } =
+    createSmoothRecessedTerrainAndWater({
+      innerSizeMm,
+      baseThicknessMm,
+      elevation: mapData.elevation,
+      sizeMeters,
+      mmPerMeter,
+      terrainExaggeration,
+      waterMask,
+      recessDepthMm: Math.min(Math.max(Number(riverDepthMm) || 1.65, 0.5), 3.2),
+      segments: 112,
+    });
+
+  const terrainMesh = new THREE.Mesh(terrainGeometry, terrainMaterial);
+  terrainMesh.receiveShadow = true;
+  terrainMesh.castShadow = true;
+  visualGroup.add(terrainMesh);
+  printGeometries.push(terrainGeometry.clone());
+
+  // 2b. Smooth Conformal Light-Blue Water Surface seated cleanly inside the beveled -1.65mm channel
+  // (Visual studio preview ONLY — NOT in STL, so the printed STL has the clean smoothly recessed riverbed!)
+  if (waterGeometry) {
+    const paperTex = createPaperTexture(riverPaper.color);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: paperTex ? '#ffffff' : riverPaper.color,
+      map: paperTex || null,
+      roughness: ledEnabled ? 0.32 : 0.45,
+      metalness: 0.08,
+      emissive: ledEnabled ? new THREE.Color(riverPaper.glowColor) : new THREE.Color('#000000'),
+      emissiveIntensity: ledEnabled ? 0.55 * ledIntensity : 0,
+    });
+    const waterMesh = new THREE.Mesh(waterGeometry, waterMat);
+    waterMesh.receiveShadow = true;
+    visualGroup.add(waterMesh);
+  }
+
+  if (ledEnabled && hasRecessedWater) {
+    const riverGlowLight = new THREE.PointLight(riverPaper.glowColor, 16 * ledIntensity, innerSizeMm * 0.9, 1.8);
+    riverGlowLight.position.set(0, baseThicknessMm + 6, 0);
+    visualGroup.add(riverGlowLight);
+  }
+
+  // Parks are now baked crisply into the 1536x1536 terrain UV texture in Lichtbild Color mode (zero Z-fighting!)
+
+  // 3. Independent Infrastructure Layers: Main Roads, Architectural Pier Bridges, Footpaths, Railways & Sports Courts!
+  const boulevardTreeSeeds = [];
+  const roadGeoms = [];
+  const bridgeGeoms = [];
+
+  const clipPolyline = (ptsMeters) => {
+    const chains = [];
+    let current = [];
+    for (let i = 0; i < ptsMeters.length - 1; i++) {
+      const a = [ptsMeters[i][0] * mmPerMeter, ptsMeters[i][1] * mmPerMeter];
+      const b = [ptsMeters[i + 1][0] * mmPerMeter, ptsMeters[i + 1][1] * mmPerMeter];
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      if (!clipped) {
+        if (current.length >= 2) chains.push(current);
+        current = [];
+        continue;
+      }
+      if (current.length === 0) {
+        current.push(clipped[0], clipped[1]);
+      } else {
+        const last = current[current.length - 1];
+        if (Math.hypot(last[0] - clipped[0][0], last[1] - clipped[0][1]) < 0.08) {
+          current.push(clipped[1]);
+        } else {
+          if (current.length >= 2) chains.push(current);
+          current = [clipped[0], clipped[1]];
+        }
+      }
+    }
+    if (current.length >= 2) chains.push(current);
+    return chains;
+  };
+
+  // 3a. Main & Secondary Roads + Architectural Pier Bridges
+  for (const road of mapData.roads || []) {
+    const widthMm = Math.max(0.75, Math.min(road.width * mmPerMeter, 4.4));
+
+    if (road.isBridge) {
+      if (!includeBridges) continue;
+      for (const chain of clipPolyline(road.points)) {
+        const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
+        if (bg) bridgeGeoms.push(bg);
+      }
+      continue;
+    }
+
+    if (!includeMainRoads) continue;
+    for (let i = 0; i < road.points.length - 1; i++) {
+      const a = [road.points[i][0] * mmPerMeter, road.points[i][1] * mmPerMeter];
+      const b = [road.points[i + 1][0] * mmPerMeter, road.points[i + 1][1] * mmPerMeter];
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      if (!clipped) continue;
+
+      const mx = (clipped[0][0] + clipped[1][0]) / 2;
+      const my = (clipped[0][1] + clipped[1][1]) / 2;
+      const p0Land = isPointOnLand(clipped[0][0], clipped[0][1]);
+      const p1Land = isPointOnLand(clipped[1][0], clipped[1][1]);
+      const midLand = isPointOnLand(mx, my);
+      if (!midLand || (!p0Land && !p1Land)) continue;
+
+      const g = createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
+      if (g) roadGeoms.push(g);
+
+      if (includeBoulevardTrees && road.isBoulevard) {
+        const dx = clipped[1][0] - clipped[0][0];
+        const dy = clipped[1][1] - clipped[0][1];
+        const segLen = Math.hypot(dx, dy);
+        if (segLen > 3.5) {
+          const nx = -dy / segLen;
+          const ny = dx / segLen;
+          const sideOff = widthMm * 0.5 + 1.25;
+          const spacing = Math.max(2.6, (innerSizeMm * 0.02) / Math.max(0.35, treeDensity));
+          const count = Math.floor(segLen / spacing);
+          for (let k = 1; k <= count; k++) {
+            const t = k / (count + 1);
+            const bx = clipped[0][0] + dx * t;
+            const by = clipped[0][1] + dy * t;
+            boulevardTreeSeeds.push([bx + nx * sideOff, by + ny * sideOff]);
+            boulevardTreeSeeds.push([bx - nx * sideOff, by - ny * sideOff]);
+          }
+        }
+      }
+    }
+  }
+
+  // 3b. Footpaths & Footbridges
+  for (const fw of mapData.footways || []) {
+    const widthMm = Math.max(0.45, Math.min(fw.width * mmPerMeter, 1.05));
+    if (fw.isBridge) {
+      if (!includeBridges) continue;
+      for (const chain of clipPolyline(fw.points)) {
+        const bg = createArchitecturalBridgeGeometry(chain, Math.max(widthMm, 1.0), sampleSurfaceY, sampleLandY);
+        if (bg) bridgeGeoms.push(bg);
+      }
+      continue;
+    }
+    if (!includeFootways) continue;
+    for (let i = 0; i < fw.points.length - 1; i++) {
+      const a = [fw.points[i][0] * mmPerMeter, fw.points[i][1] * mmPerMeter];
+      const b = [fw.points[i + 1][0] * mmPerMeter, fw.points[i + 1][1] * mmPerMeter];
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.6);
+      if (!clipped) continue;
+      const mx = (clipped[0][0] + clipped[1][0]) / 2;
+      const my = (clipped[0][1] + clipped[1][1]) / 2;
+      if (!isPointOnLand(mx, my)) continue;
+      const g = createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
+      if (g) roadGeoms.push(g);
+    }
+  }
+
+  // 3c. Railways & Rail Bridges
+  for (const rw of mapData.railways || []) {
+    const widthMm = Math.max(0.65, Math.min(rw.width * mmPerMeter, 1.8));
+    if (rw.isBridge) {
+      if (!includeBridges) continue;
+      for (const chain of clipPolyline(rw.points)) {
+        const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
+        if (bg) bridgeGeoms.push(bg);
+      }
+      continue;
+    }
+    if (!includeRailways) continue;
+    for (let i = 0; i < rw.points.length - 1; i++) {
+      const a = [rw.points[i][0] * mmPerMeter, rw.points[i][1] * mmPerMeter];
+      const b = [rw.points[i + 1][0] * mmPerMeter, rw.points[i + 1][1] * mmPerMeter];
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      if (!clipped) continue;
+      const mx = (clipped[0][0] + clipped[1][0]) / 2;
+      const my = (clipped[0][1] + clipped[1][1]) / 2;
+      if (!isPointOnLand(mx, my)) continue;
+      const g = createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
+      if (g) roadGeoms.push(g);
+    }
+  }
+
+  // 3d. Sports Courts / Pitches (raised crisp borders)
+  if (includePitches) {
+    for (const pitch of mapData.pitches || []) {
+      const ring = clipPolygonToSquare(
+        pitch.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+        innerHalfMm - 0.8
+      );
+      if (ring.length < 3 || Math.abs(polygonSignedArea(ring)) < 1.5) continue;
+      for (let i = 0; i < ring.length; i++) {
+        const p0 = ring[i];
+        const p1 = ring[(i + 1) % ring.length];
+        const mx = (p0[0] + p1[0]) / 2;
+        const my = (p0[1] + p1[1]) / 2;
+        if (!isPointOnLand(mx, my)) continue;
+        const g = createDrapedRoadSegmentGeometry(p0, p1, 0.38, sampleSurfaceY, sampleLandY, false);
+        if (g) roadGeoms.push(g);
+      }
+    }
+  }
+
+  const mergedRoads = mergeBufferGeometries(roadGeoms);
+  if (mergedRoads) {
+    const roadMesh = new THREE.Mesh(mergedRoads, roadMaterial);
+    roadMesh.receiveShadow = true;
+    roadMesh.castShadow = true;
+    visualGroup.add(roadMesh);
+    printGeometries.push(mergedRoads.clone());
+  }
+
+  const mergedBridges = mergeBufferGeometries(bridgeGeoms);
+  if (mergedBridges) {
+    const bridgeMesh = new THREE.Mesh(mergedBridges, plaMaterial);
+    bridgeMesh.receiveShadow = true;
+    bridgeMesh.castShadow = true;
+    visualGroup.add(bridgeMesh);
+    printGeometries.push(mergedBridges.clone());
+  }
+
+  // 4. Buildings + Procedural 3D Recessed Window Grids + Roof Parapets + Rooftop HVAC Units!
+  const buildingGeoms = [];
+  const facadePositions = [];
+  const windowGlassPositions = [];
+  const buildingFootprintsMm = []; // Used to keep boulevard trees strictly outside buildings!
+  let renderedBuildings = 0;
+  let maxTopY = baseThicknessMm;
+
+  const isInsideLandmarkClearZone = (cxMeters, cyMeters) => {
+    for (const lm of activeLandmarks) {
+      if (Math.hypot(cxMeters - lm.xMeters, cyMeters - lm.yMeters) <= lm.clearRadiusMeters) return true;
+    }
+    return false;
+  };
+
+  for (const b of mapData.buildings || []) {
+    const outerMm = b.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+    const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.5);
+    if (clippedOuter.length < 3) continue;
+    const areaMm2 = Math.abs(polygonSignedArea(clippedOuter));
+    if (areaMm2 < 0.2) continue;
+
+    const cxMm = clippedOuter.reduce((s, p) => s + p[0], 0) / clippedOuter.length;
+    const cyMm = clippedOuter.reduce((s, p) => s + p[1], 0) / clippedOuter.length;
+
+    if (isInsideLandmarkClearZone(cxMm / mmPerMeter, cyMm / mmPerMeter)) continue;
+    if (hasRecessedWater && !isPointOnLand(cxMm, cyMm)) continue;
+
+    // Record fast bounding box + polygon for tree collision avoidance
+    let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+    for (const [x, y] of clippedOuter) {
+      if (x < bMinX) bMinX = x;
+      if (x > bMaxX) bMaxX = x;
+      if (y < bMinY) bMinY = y;
+      if (y > bMaxY) bMaxY = y;
+    }
+    buildingFootprintsMm.push({ minX: bMinX - 0.9, maxX: bMaxX + 0.9, minY: bMinY - 0.9, maxY: bMaxY + 0.9, ring: clippedOuter });
+
+    const clippedHoles = [];
+    for (const hole of b.holes || []) {
+      const hMm = hole.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+      const ch = clipPolygonToSquare(hMm, innerHalfMm - 0.6);
+      if (ch.length >= 3 && Math.abs(polygonSignedArea(ch)) > 0.25) {
+        clippedHoles.push(ch);
+      }
+    }
+
+    let minGround = Infinity;
+    let maxGround = -Infinity;
+    for (const pt of clippedOuter) {
+      const gy = sampleLandY(pt[0], pt[1]);
+      if (gy < minGround) minGround = gy;
+      if (gy > maxGround) maxGround = gy;
+    }
+
+    const maxBuildingMm = innerSizeMm * 0.48;
+    const totalHeightMm = Math.max(1.0, Math.min(b.height * mmPerMeter * heightScale, maxBuildingMm));
+    const minHeightMm = b.minHeight > 0 ? Math.min(b.minHeight * mmPerMeter * heightScale, totalHeightMm - 0.35) : 0;
+
+    const bottomY =
+      minHeightMm > 0.25
+        ? maxGround + Math.max(0, minHeightMm - 0.25)
+        : Math.max(0.6, minGround - 1.6);
+    const topY = maxGround + totalHeightMm;
+    if (topY > maxTopY) maxTopY = topY;
+
+    const roofHeightMm =
+      b.roofHeight && b.roofHeight > 0
+        ? Math.min(b.roofHeight * mmPerMeter * heightScale, (topY - bottomY) * 0.85)
+        : 0;
+    const eaveY = roofHeightMm > 0 ? Math.max(bottomY + 0.15, topY - roofHeightMm) : topY;
+
+    const geom = buildDetailedBuildingGeometry({
+      outerMm: clippedOuter,
+      holesMm: clippedHoles,
+      bottomY,
+      eaveY,
+      topY,
+      roofShape: b.roofShape,
+      roofDirection: b.roofDirection,
+      kind: b.kind || 'yes',
+      denomination: b.denomination || '',
+      isPart: Boolean(b.isPart),
+      enhanceRoofs,
+    });
+
+    if (!geom) continue;
+    renderedBuildings++;
+    buildingGeoms.push(geom);
+
+    // Refined windows & roof details: respect user's windowMinHeightM so small pitched houses stay clean & uncluttered!
+    const hasFlatRoof = !b.roofShape || b.roofShape === 'flat';
+    const qualifiesForWindows = includeWindows && b.height >= windowMinHeightM;
+    const qualifiesForRoofDetails = includeRoofDetails && hasFlatRoof && b.height >= 10;
+    if (
+      (qualifiesForWindows || qualifiesForRoofDetails) &&
+      minHeightMm < 0.25 &&
+      b.kind !== 'roof' &&
+      b.kind !== 'garage' &&
+      b.kind !== 'shed'
+    ) {
+      appendBuildingFacadeDetails({
+        facadePositions,
+        windowGlassPositions,
+        outerMm: clippedOuter,
+        groundY: maxGround,
+        eaveY,
+        topY,
+        hasFlatRoof: hasFlatRoof && !(enhanceRoofs && b.height < 13.5),
+        mmPerMeter,
+        heightScale,
+        includeWindows: qualifiesForWindows,
+        includeRoofDetails: qualifiesForRoofDetails,
+        windowScale,
+        windowDepthMm,
+      });
+    }
+  }
+
+  // 4b. High-Detail Sculptural Landmarks
+  const landmarkNames = [];
+  for (const lm of activeLandmarks) {
+    const rawGeom = lm.buildMeters();
+    if (!rawGeom) continue;
+
+    const sx = mmPerMeter;
+    const sy = mmPerMeter * Math.min(heightScale, 1.5);
+    const sz = mmPerMeter;
+
+    rawGeom.scale(sx, sy, sz);
+    if (lm.rotationDeg) {
+      rawGeom.rotateY((lm.rotationDeg * Math.PI) / 180);
+    }
+
+    const lmXmm = lm.xMeters * mmPerMeter;
+    const lmYNorthMm = lm.yMeters * mmPerMeter;
+    const gy = sampleLandY(lmXmm, lmYNorthMm);
+    rawGeom.translate(lmXmm, Math.max(0.6, gy - 1.5), -lmYNorthMm);
+    rawGeom.computeBoundingBox();
+    if (rawGeom.boundingBox) {
+      maxTopY = Math.max(maxTopY, rawGeom.boundingBox.max.y);
+    }
+
+    buildingGeoms.push(rawGeom);
+    renderedBuildings++;
+    landmarkNames.push(lm.name);
+  }
+
+  const mergedBuildings = mergeBufferGeometries(buildingGeoms);
+  if (mergedBuildings) {
+    const mesh = new THREE.Mesh(mergedBuildings, plaMaterial);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    visualGroup.add(mesh);
+    printGeometries.push(mergedBuildings.clone());
+  }
+
+  // Add procedural 3D facade window piers/spandrels/parapets/HVAC (both render & optional STL!)
+  const facadeGeom = positionsToBufferGeometry(facadePositions);
+  if (facadeGeom) {
+    const facadeMesh = new THREE.Mesh(facadeGeom, plaMaterial);
+    facadeMesh.castShadow = true;
+    facadeMesh.receiveShadow = true;
+    visualGroup.add(facadeMesh);
+    if (includeWindowsInStl) {
+      printGeometries.push(facadeGeom.clone());
+    }
+  }
+
+  // Add visual-only subtle recessed window depth panes (NEVER included in STL!)
+  const winGlassGeom = positionsToBufferGeometry(windowGlassPositions);
+  if (winGlassGeom) {
+    const winMesh = new THREE.Mesh(winGlassGeom, windowGlassMaterial);
+    winMesh.receiveShadow = true;
+    visualGroup.add(winMesh);
+  }
+
+  // 5. Configurable Multi-Scale 3D Trees (independent Park Trees & Boulevard Trees + Density & Size sliders!)
+  let renderedTrees = 0;
+  const effectiveDensity = Math.max(0, Math.min(2.2, Number(treeDensity) ?? 1.0));
+  const effectiveTreeScale = Math.max(0.5, Math.min(1.8, Number(treeScale) || 1.0));
+  if ((includeParkTrees || includeBoulevardTrees) && effectiveDensity > 0.05) {
+    const treeGeomsDark = [];
+    const treeGeomsLight = [];
+    const treePositionsMm = [];
+    const minSpacingMm = Math.max(1.4, (innerSizeMm * 0.0115) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+    const maxTrees = Math.round(620 * effectiveDensity);
+
+    const hitsAnyBuilding = (x, y) => {
+      for (const bf of buildingFootprintsMm) {
+        if (x >= bf.minX && x <= bf.maxX && y >= bf.minY && y <= bf.maxY) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const canPlaceTree = (txMm, tyNorthMm, customMinSpacing = minSpacingMm) => {
+      if (Math.abs(txMm) > innerHalfMm - 2.6 || Math.abs(tyNorthMm) > innerHalfMm - 2.6) return false;
+      if (!isPointOnLand(txMm, tyNorthMm)) return false;
+      if (isInsideLandmarkClearZone(txMm / mmPerMeter, tyNorthMm / mmPerMeter)) return false;
+      if (hitsAnyBuilding(txMm, tyNorthMm)) return false;
+      const sq = customMinSpacing * customMinSpacing;
+      for (const p of treePositionsMm) {
+        if ((p[0] - txMm) ** 2 + (p[1] - tyNorthMm) ** 2 < sq) return false;
+      }
+      return true;
+    };
+
+    const pushTree = (txMm, tyNorthMm, gy, rMm, hMm, variant) => {
+      const parts = createMiniatureTreeGeometry(
+        txMm,
+        tyNorthMm,
+        gy,
+        rMm * effectiveTreeScale,
+        hMm * effectiveTreeScale,
+        variant
+      );
+      if (variant > 0.5) treeGeomsDark.push(...parts);
+      else treeGeomsLight.push(...parts);
+      treePositionsMm.push([txMm, tyNorthMm]);
+    };
+
+    if (includeParkTrees) {
+      for (const t of mapData.trees || []) {
+        if (treePositionsMm.length >= maxTrees) break;
+        const txMm = t.x * mmPerMeter;
+        const tyNorthMm = t.y * mmPerMeter;
+        if (!canPlaceTree(txMm, tyNorthMm)) continue;
+        const gy = sampleLandY(txMm, tyNorthMm);
+        const variant = Math.abs(Math.sin(txMm * 7.1 + tyNorthMm * 11.3));
+        const hMm = Math.max(1.4, Math.min(t.height * mmPerMeter * Math.min(heightScale, 1.3), 4.0));
+        pushTree(txMm, tyNorthMm, gy, Math.max(0.7, hMm * 0.46), hMm, variant);
+      }
+    }
+
+    if (includeBoulevardTrees) {
+      const maxBoul = Math.round(maxTrees * 0.45);
+      for (const [bx, by] of boulevardTreeSeeds) {
+        if (treePositionsMm.length >= maxBoul) break;
+        if (!canPlaceTree(bx, by, minSpacingMm * 1.1)) continue;
+        const gy = sampleLandY(bx, by);
+        const variant = Math.abs(Math.sin(bx * 9.3 + by * 5.7));
+        const hMm = 1.8 + variant * 1.1;
+        pushTree(bx, by, gy, hMm * 0.48, hMm, variant);
+      }
+    }
+
+    if (includeParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
+      const stepMm = Math.max(2.2, (innerSizeMm * 0.0185) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+      const groveThreshold = 0.25 - effectiveDensity * 0.65;
+      for (const park of mapData.parks) {
+        if (!park.isWooded || treePositionsMm.length >= maxTrees) continue;
+        const ringMm = clipPolygonToSquare(
+          park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+          innerHalfMm - 2.2
+        );
+        if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 5) continue;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [x, y] of ringMm) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        for (let gx = minX + stepMm * 0.4; gx < maxX; gx += stepMm) {
+          for (let gyNorth = minY + stepMm * 0.4; gyNorth < maxY; gyNorth += stepMm) {
+            if (treePositionsMm.length >= maxTrees) break;
+            const grove = Math.sin(gx * 0.14 + gyNorth * 0.11) + Math.cos(gx * 0.09 - gyNorth * 0.17);
+            if (grove < groveThreshold) continue;
+            const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.36 * stepMm;
+            const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.36 * stepMm;
+            if (!pointInRing(tx, ty, ringMm)) continue;
+            if (!canPlaceTree(tx, ty)) continue;
+            const groundY = sampleLandY(tx, ty);
+            const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
+            const hMm = 1.6 + variant * 1.5;
+            pushTree(tx, ty, groundY, hMm * 0.48, hMm, variant);
+          }
+        }
+      }
+    }
+
+    renderedTrees = treePositionsMm.length;
+    const mergedDark = mergeBufferGeometries(treeGeomsDark);
+    if (mergedDark) {
+      const m = new THREE.Mesh(mergedDark, treeMaterialDark);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      visualGroup.add(m);
+      printGeometries.push(mergedDark.clone());
+    }
+    const mergedLight = mergeBufferGeometries(treeGeomsLight);
+    if (mergedLight) {
+      const m = new THREE.Mesh(mergedLight, treeMaterialLight);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      visualGroup.add(m);
+      printGeometries.push(mergedLight.clone());
+    }
+  }
+
+  // 6. Optional Custom Marker Pin
+  if (markerPos && Number.isFinite(markerPos.u) && Number.isFinite(markerPos.v)) {
+    const mxMm = markerPos.u * innerSizeMm;
+    const myNorthMm = markerPos.v * innerSizeMm;
+    const gy = sampleLandY(mxMm, myNorthMm);
+    const pinHeight = Math.max(9, printSizeMm * 0.07);
+    const headRadius = Math.max(2.0, printSizeMm * 0.015);
+
+    const stemGeom = new THREE.CylinderGeometry(headRadius * 0.28, headRadius * 0.45, pinHeight, 16);
+    stemGeom.translate(mxMm, gy + pinHeight / 2 - 1, -myNorthMm);
+
+    const headGeom = new THREE.SphereGeometry(headRadius, 20, 16);
+    headGeom.translate(mxMm, gy + pinHeight - 0.5, -myNorthMm);
+
+    const mergedPin = mergeBufferGeometries([stemGeom, headGeom]);
+    if (mergedPin) {
+      const pinMat = new THREE.MeshStandardMaterial({
+        color: '#c94a38',
+        roughness: 0.38,
+        metalness: 0.12,
+      });
+      const pinMesh = new THREE.Mesh(mergedPin, pinMat);
+      pinMesh.castShadow = true;
+      visualGroup.add(pinMesh);
+      printGeometries.push(mergedPin.clone());
+      maxTopY = Math.max(maxTopY, gy + pinHeight + headRadius);
+    }
+  }
+
+  // 7. True 45°-Mitered Open-Backed Gallery Frame & Plaque Border
+  const totalDepthZ = printSizeMm + (includePlaque ? plaqueStripMm : 0);
+  const plaqueOffsetZ = includePlaque ? plaqueStripMm / 2 : 0;
+
+  if (includePlaque) {
+    for (const child of visualGroup.children) {
+      child.position.z -= plaqueOffsetZ;
+    }
+    for (const pg of printGeometries) {
+      pg.translate(0, 0, -plaqueOffsetZ);
+    }
+  }
+
+  // Sleek, shallow Lichtbild gallery frame (~9mm tall so taller towers peek gracefully above the frame!)
+  const frameHeightMm = Math.max(baseThicknessMm + 4.4, Math.min(baseThicknessMm + 6.8, 10.8));
+  const frameGeoms = [];
+
+  if (includePlaque) {
+    const plaqueBase = new THREE.BoxGeometry(innerSizeMm + 0.4, baseThicknessMm, plaqueStripMm + 0.4);
+    plaqueBase.translate(0, baseThicknessMm / 2, innerHalfMm + plaqueStripMm / 2 - plaqueOffsetZ);
+    const plaqueBaseMesh = new THREE.Mesh(
+      plaqueBase,
+      new THREE.MeshStandardMaterial({
+        color: filament.plaqueBg,
+        roughness: 0.78,
+        metalness: 0.02,
+      })
+    );
+    plaqueBaseMesh.receiveShadow = true;
+    plaqueBaseMesh.castShadow = true;
+    visualGroup.add(plaqueBaseMesh);
+    if (includeFrameInStl) {
+      printGeometries.push(plaqueBase.clone());
+    }
+
+    const latStr = `${Math.abs(mapData.center.lat).toFixed(4)}°${mapData.center.lat >= 0 ? 'N' : 'S'}`;
+    const lonStr = `${Math.abs(mapData.center.lon).toFixed(4)}°${mapData.center.lon >= 0 ? 'E' : 'W'}`;
+    const tex = createPlaqueTexture({
+      title: plaqueTitle || mapData.placeInfo?.title || 'LOKACIJA',
+      subtitle: plaqueSubtitle || mapData.placeInfo?.subtitle || '',
+      coordsText: `${latStr}  ${lonStr}`,
+      bgColor: filament.plaqueBg,
+      textColor: filament.plaqueText,
+    });
+
+    if (tex) {
+      const plaqueTop = new THREE.PlaneGeometry(innerSizeMm - 2, plaqueStripMm - 2);
+      plaqueTop.rotateX(-Math.PI / 2);
+      const plaqueTopMesh = new THREE.Mesh(
+        plaqueTop,
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.68,
+          metalness: 0.04,
+        })
+      );
+      plaqueTopMesh.position.set(0, baseThicknessMm + 0.08, innerHalfMm + plaqueStripMm / 2 - plaqueOffsetZ);
+      plaqueTopMesh.receiveShadow = true;
+      visualGroup.add(plaqueTopMesh);
+    }
+  }
+
+  if (frameStyle.hasFrame) {
+    const outerW = printSizeMm;
+    const outerD = totalDepthZ;
+    const innerW = outerW - frameBorderMm * 2;
+    const innerD = outerD - frameBorderMm * 2;
+
+    // 4 crisp 45-degree mitered bars with subtle bevel seam at corners!
+    const southBar = createMiteredFrameBar(outerW, innerW, frameBorderMm, frameHeightMm, 'south');
+    southBar.translate(0, 0, outerD / 2);
+
+    const northBar = createMiteredFrameBar(outerW, innerW, frameBorderMm, frameHeightMm, 'north');
+    northBar.translate(0, 0, -outerD / 2);
+
+    const westBar = createMiteredFrameBar(outerD, innerD, frameBorderMm, frameHeightMm, 'west');
+    westBar.translate(-outerW / 2, 0, 0);
+
+    const eastBar = createMiteredFrameBar(outerD, innerD, frameBorderMm, frameHeightMm, 'east');
+    eastBar.translate(outerW / 2, 0, 0);
+
+    frameGeoms.push(southBar, northBar, westBar, eastBar);
+
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: frameStyle.color,
+      roughness: frameStyle.roughness,
+      metalness: frameStyle.metalness,
+    });
+    for (const fg of frameGeoms) {
+      const m = new THREE.Mesh(fg, frameMat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      visualGroup.add(m);
+      if (includeFrameInStl) {
+        printGeometries.push(fg.clone());
+      }
+    }
+  }
+
+  // 8. LED Strip Backlighting Rig (VISUAL ONLY — NOT IN STL!)
+  if (ledEnabled) {
+    const outerW = printSizeMm;
+    const outerD = totalDepthZ;
+
+    const haloTex = createLedHaloTexture(ledPreset.color);
+    if (haloTex) {
+      const haloGeom = new THREE.PlaneGeometry(outerW * 1.65, outerD * 1.65);
+      haloGeom.rotateX(-Math.PI / 2);
+      const haloMat = new THREE.MeshBasicMaterial({
+        map: haloTex,
+        transparent: true,
+        opacity: Math.min(0.95, 0.55 * ledIntensity),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const haloMesh = new THREE.Mesh(haloGeom, haloMat);
+      haloMesh.position.y = -0.05;
+      visualGroup.add(haloMesh);
+    }
+
+    const ledStripMat = new THREE.MeshBasicMaterial({ color: ledPreset.color });
+    const stripThick = 2.2;
+    const stripOffX = outerW / 2 - 2.5;
+    const stripOffZ = outerD / 2 - 2.5;
+
+    for (const [w, d, x, z] of [
+      [outerW - 4, stripThick, 0, -stripOffZ],
+      [outerW - 4, stripThick, 0, stripOffZ],
+      [stripThick, outerD - 4, -stripOffX, 0],
+      [stripThick, outerD - 4, stripOffX, 0],
+    ]) {
+      const sm = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), ledStripMat);
+      sm.position.set(x, 0.7, z);
+      visualGroup.add(sm);
+    }
+
+    const edgePower = 38 * ledIntensity;
+    const edgeDist = outerW * 1.15;
+    for (const [lx, lz] of [
+      [0, -outerD / 2 - 8],
+      [0, outerD / 2 + 8],
+      [-outerW / 2 - 8, 0],
+      [outerW / 2 + 8, 0],
+    ]) {
+      const pt = new THREE.PointLight(ledPreset.color, edgePower, edgeDist, 1.7);
+      pt.position.set(lx, 5, lz);
+      visualGroup.add(pt);
+    }
+  }
+
+  // Merge all 3D-PRINTABLE geometries into a single clean Z-up watertight STL mesh
+  const mergedPrint = mergeBufferGeometries(printGeometries);
+  let printMesh = null;
+  let triangleCount = 0;
+  let dimensionsMm = { x: innerSizeMm, y: innerSizeMm, z: Math.round(maxTopY) };
+
+  if (mergedPrint) {
+    mergedPrint.rotateX(Math.PI / 2);
+    mergedPrint.computeBoundingBox();
+    const box = mergedPrint.boundingBox;
+    const cx = (box.min.x + box.max.x) / 2;
+    const cy = (box.min.y + box.max.y) / 2;
+    mergedPrint.translate(-cx, -cy, -box.min.z);
+    mergedPrint.computeBoundingBox();
+    const finalBox = mergedPrint.boundingBox;
+
+    dimensionsMm = {
+      x: Number((finalBox.max.x - finalBox.min.x).toFixed(1)),
+      y: Number((finalBox.max.y - finalBox.min.y).toFixed(1)),
+      z: Number((finalBox.max.z - finalBox.min.z).toFixed(1)),
+    };
+
+    const posAttr = mergedPrint.getAttribute('position');
+    triangleCount = Math.floor(posAttr.count / 3);
+    printMesh = new THREE.Mesh(mergedPrint);
+  }
+
+  const realScaleDenominator = Math.round((sizeMeters * 1000) / innerSizeMm);
+  const volumeEstimateCm3 = (dimensionsMm.x * dimensionsMm.y * (baseThicknessMm + 3.0)) / 1000;
+  const estimatedFilamentGrams = Math.round(volumeEstimateCm3 * 0.42);
+  const estimatedPrintHours = Number((estimatedFilamentGrams / 18 + 0.5).toFixed(1));
+
+  return {
+    visualGroup,
+    printMesh,
+    metrics: {
+      renderedBuildings,
+      renderedTrees,
+      hasWaterCutout: hasRecessedWater,
+      waterCutoutPercent: waterPercent,
+      paperCutSizeMm: Math.round(innerSizeMm),
+      landmarks: landmarkNames,
+      triangleCount,
+      dimensionsMm,
+      scaleText: `1 : ${realScaleDenominator.toLocaleString('sr-RS')}`,
+      estimatedFilamentGrams,
+      estimatedPrintHours,
+      outerWidthMm: printSizeMm,
+      outerDepthMm: totalDepthZ,
+    },
+  };
+}
+
+export function exportPrintReadySTL(printMesh) {
+  if (!printMesh) {
+    throw new Error('Nema generisanog 3D modela za eksport.');
+  }
+  const exporter = new STLExporter();
+  const dataView = exporter.parse(printMesh, { binary: true });
+  const blob = new Blob([dataView.buffer], { type: 'application/octet-stream' });
+  return {
+    blob,
+    sizeBytes: blob.size,
+  };
+}
