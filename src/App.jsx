@@ -26,6 +26,7 @@ import {
   FRAME_STYLES,
   LED_PRESETS,
   LIGHTING_PRESETS,
+  PRESET_CATEGORIES,
   PRESET_LOCATIONS,
   PRINT_SIZES_MM,
   RIVER_PAPER_COLORS,
@@ -44,6 +45,15 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [presetCategory, setPresetCategory] = useState('all');
+
+  const visiblePresets = useMemo(
+    () =>
+      presetCategory === 'all'
+        ? PRESET_LOCATIONS
+        : PRESET_LOCATIONS.filter((p) => p.category === presetCategory),
+    [presetCategory]
+  );
 
   // Fetched real-world MapTiler + OSM data
   const [mapData, setMapData] = useState(null);
@@ -589,19 +599,34 @@ export default function App() {
                   <div className="section-header">
                     <span className="section-title">
                       <Sparkles size={13} />
-                      Popularne lokacije
+                      Znamenite lokacije ({visiblePresets.length})
                     </span>
                   </div>
-                  <div className="preset-grid">
-                    {PRESET_LOCATIONS.map((p) => (
+                  <div className="preset-cat-bar">
+                    {PRESET_CATEGORIES.map((cat) => (
                       <button
-                        key={p.name}
-                        className="preset-chip"
-                        onClick={() => handleSelectPreset(p)}
+                        key={cat.id}
+                        className={`preset-cat-btn ${presetCategory === cat.id ? 'active' : ''}`}
+                        onClick={() => setPresetCategory(cat.id)}
                       >
-                        {p.name}
+                        {cat.label}
                       </button>
                     ))}
+                  </div>
+                  <div className="preset-grid preset-grid-scroll">
+                    {visiblePresets.map((p) => {
+                      const isActive =
+                        Math.abs(center.lat - p.lat) < 0.0005 && Math.abs(center.lon - p.lon) < 0.0005;
+                      return (
+                        <button
+                          key={p.name}
+                          className={`preset-chip ${isActive ? 'active' : ''}`}
+                          onClick={() => handleSelectPreset(p)}
+                        >
+                          {p.name}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

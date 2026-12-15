@@ -319,11 +319,47 @@ body,
   text-overflow: ellipsis;
 }
 
-/* Preset Chips */
+/* Preset Chips & Categories */
+.preset-cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.preset-cat-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.preset-cat-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink-primary);
+}
+
+.preset-cat-btn.active {
+  background: var(--ink-primary);
+  color: #f9f7f2;
+  border-color: var(--ink-primary);
+}
+
 .preset-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.preset-grid-scroll {
+  max-height: 230px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .preset-chip {
@@ -342,6 +378,13 @@ body,
   border-color: var(--accent);
   color: var(--ink-primary);
   background: var(--accent-soft);
+}
+
+.preset-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+  font-weight: 600;
 }
 
 /* Controls & Sliders */
