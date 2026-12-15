@@ -35,6 +35,8 @@ import {
   RIVER_PAPER_COLORS,
 } from './engine/themes.js';
 import { buildCityModel, exportPrintReadySTL } from './engine/modelBuilder.js';
+import { findLandmarksInBounds } from './engine/landmarks.js';
+import { loadLandmarkGeometries } from './engine/stlLandmarkLoader.js';
 
 const INITIAL_PRESET = PRESET_LOCATIONS[0];
 
@@ -105,6 +107,9 @@ export default function App() {
   const [ledPresetId, setLedPresetId] = useState('warm');
   const [ledIntensity, setLedIntensity] = useState(1.2);
   const [eveningMood, setEveningMood] = useState(false);
+
+  // Landmarks & custom STL preload revision
+  const [landmarkRev, setLandmarkRev] = useState(0);
 
   // Mountain / Nature Relief Mode state
   const [mountainPaletteId, setMountainPaletteId] = useState('alpine');
@@ -189,21 +194,32 @@ export default function App() {
     setMapError('');
     setEmailResult(null);
     try {
-      const res = await fetch('/api/map-data', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lat: targetLat,
-          lon: targetLon,
-          sizeMeters: targetSize,
-          mode: targetMode,
+      const activeLms =
+        targetMode !== 'mountain' && enhanceLandmarks
+          ? findLandmarksInBounds(targetLat, targetLon, targetSize)
+          : [];
+
+      const [res, loadedCount] = await Promise.all([
+        fetch('/api/map-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lat: targetLat,
+            lon: targetLon,
+            sizeMeters: targetSize,
+            mode: targetMode,
+          }),
         }),
-      });
+        loadLandmarkGeometries(activeLms),
+      ]);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Greška pri preuzimanju mape.');
       }
       setMapData(data);
+      if (loadedCount > 0) {
+        setLandmarkRev((v) => v + 1);
+      }
       if (customLabels) {
         setPlaqueTitle(customLabels.title);
         setPlaqueSubtitle(customLabels.subtitle);
@@ -305,7 +321,21 @@ export default function App() {
     mountainContours,
     mountainStepped,
     showMountainRoads,
+    landmarkRev,
   ]);
+
+  useEffect(() => {
+    if (!mapData || mapData.mode === 'mountain' || !enhanceLandmarks) return;
+    const activeLms = findLandmarksInBounds(
+      mapData.center.lat,
+      mapData.center.lon,
+      mapData.sizeMeters || 900
+    );
+    if (!activeLms.some((lm) => lm.stlUrl)) return;
+    loadLandmarkGeometries(activeLms).then((cnt) => {
+      if (cnt > 0) setLandmarkRev((v) => v + 1);
+    });
+  }, [mapData, enhanceLandmarks]);
 
   function handleSwitchMapMode(nextMode) {
     if (nextMode === mapMode) return;

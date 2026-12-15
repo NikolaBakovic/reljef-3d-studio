@@ -14,6 +14,7 @@ import {
 import { buildDetailedBuildingGeometry, resolveEffectiveRoofAndEave } from './roofBuilder.js';
 import { appendBuildingFacadeDetails, positionsToBufferGeometry } from './facadeBuilder.js';
 import { findLandmarksInBounds } from './landmarks.js';
+import { getLoadedLandmarkGeometry } from './stlLandmarkLoader.js';
 
 function createPaperTexture(hexColor) {
   if (typeof document === 'undefined') return null;
@@ -680,8 +681,10 @@ export function buildCityModel(mapData, options) {
         const rad = ((lm.rotationDeg || 0) * Math.PI) / 180;
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
-        const u = dx * cos + dy * sin;
-        const v = -dx * sin + dy * cos;
+        const rawU = dx * cos + dy * sin;
+        const rawV = -dx * sin + dy * cos;
+        const u = lm.bridgeAxis === 'z' ? rawV : rawU;
+        const v = lm.bridgeAxis === 'z' ? rawU : rawV;
         if (Math.abs(u) <= lm.bridgeHalfLenM && Math.abs(v) <= lm.bridgeHalfWidM) {
           hits++;
           break;
@@ -1069,14 +1072,17 @@ export function buildCityModel(mapData, options) {
     }
   }
 
-  // 4b. High-Detail Sculptural Landmarks
+  // 4b. High-Detail Sculptural & Real TerraPrinter STL Landmarks
   const landmarkNames = [];
   for (const lm of activeLandmarks) {
-    const rawGeom = lm.buildMeters();
+    const loadedStl = lm.stlUrl ? getLoadedLandmarkGeometry(lm.id) : null;
+    const rawGeom = loadedStl ? loadedStl.clone() : lm.buildMeters ? lm.buildMeters() : null;
     if (!rawGeom) continue;
 
     const sx = mmPerMeter;
-    const sy = mmPerMeter * Math.min(heightScale, 1.5);
+    const sy = lm.preserveProportions
+      ? mmPerMeter * (lm.heightBoost || 1.0)
+      : mmPerMeter * Math.min(heightScale, 1.5);
     const sz = mmPerMeter;
 
     rawGeom.scale(sx, sy, sz);
