@@ -384,7 +384,7 @@ export function buildCityModel(mapData, options) {
     includeRoofDetails = true,
     enhanceRoofs = true,
     enhanceLandmarks = true,
-    includePlaque = true,
+    includePlaque = false,
     includeFrameInStl = false,
     plaqueTitle = '',
     plaqueSubtitle = '',

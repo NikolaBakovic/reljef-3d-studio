@@ -81,7 +81,7 @@ export default function App() {
   const [includeRoofDetails, setIncludeRoofDetails] = useState(true);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
-  const [includePlaque, setIncludePlaque] = useState(true);
+  const [includePlaque, setIncludePlaque] = useState(false);
   const [includeFrameInStl, setIncludeFrameInStl] = useState(false);
   const [plaqueTitle, setPlaqueTitle] = useState(INITIAL_PRESET.title);
   const [plaqueSubtitle, setPlaqueSubtitle] = useState(INITIAL_PRESET.subtitle);
