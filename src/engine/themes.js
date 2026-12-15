@@ -72,7 +72,7 @@ export const PRESET_LOCATIONS = [
     sizeMeters: 700,
   },
   {
-    name: 'Štutgart — Centar (Lichtbild)',
+    name: 'Štutgart — Centar',
     title: 'STUTTGART',
     subtitle: 'DEUTSCHLAND · MITTE',
     lat: 48.7784,
@@ -89,7 +89,7 @@ export const FILAMENT_COLORS = {
   matteWhite: {
     id: 'matteWhite',
     name: 'Mat Bela PLA (Preporuka)',
-    description: 'Klasični Lichtbild galerijski mat beli filament',
+    description: 'Klasični galerijski mat beli filament',
     filament: '#edeae2',
     roughness: 0.84,
     metalness: 0.01,
@@ -340,7 +340,7 @@ export const LIGHTING_PRESETS = {
 
 export const PRINT_SIZES_MM = [
   { mm: 150, label: '15 × 15 cm', note: 'Kompaktni desktop / poklon' },
-  { mm: 200, label: '20 × 20 cm', note: 'Standardni Lichtbild format' },
+  { mm: 200, label: '20 × 20 cm', note: 'Standardni galerijski format' },
   { mm: 250, label: '25 × 25 cm', note: 'Bambu / Prusa XL format' },
   { mm: 300, label: '30 × 30 cm', note: 'Veliki galerijski format' },
 ];

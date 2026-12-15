@@ -51,7 +51,7 @@ export default function App() {
   const [mapError, setMapError] = useState('');
 
   // Monochrome 3D-print filament, river paper backing, frame, and LED backlight options
-  const [renderStyle, setRenderStyle] = useState('monochrome'); // 'monochrome' | 'lichtbildColor'
+  const [renderStyle, setRenderStyle] = useState('monochrome'); // 'monochrome' | 'studioColor'
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
   const [frameId, setFrameId] = useState('white');
@@ -92,7 +92,7 @@ export default function App() {
   const [ledIntensity, setLedIntensity] = useState(1.2);
   const [eveningMood, setEveningMood] = useState(false);
 
-  // Optional Lichtbild highlight marker
+  // Optional highlight pin marker
   const [markerPos, setMarkerPos] = useState(null);
   const [placingMarker, setPlacingMarker] = useState(false);
 
@@ -449,9 +449,9 @@ export default function App() {
     <div className="studio-shell">
       <header className="studio-header">
         <div className="brand">
-          <div className="brand-mark">L</div>
+          <div className="brand-mark">R</div>
           <div>
-            <div className="brand-title">Lichtbild 3D Studio</div>
+            <div className="brand-title">Reljef 3D Studio</div>
             <div className="brand-sub">Jednobojni 3D print · Izrezana reka (papir) · LED pozadinsko svetlo</div>
           </div>
         </div>
@@ -676,14 +676,14 @@ export default function App() {
                       <span>Jednobojni PLA</span>
                     </button>
                     <button
-                      className={`frame-card ${renderStyle === 'lichtbildColor' ? 'active' : ''}`}
-                      onClick={() => setRenderStyle('lichtbildColor')}
+                      className={`frame-card ${renderStyle === 'studioColor' ? 'active' : ''}`}
+                      onClick={() => setRenderStyle('studioColor')}
                     >
                       <span
                         className="frame-swatch"
                         style={{ background: 'linear-gradient(135deg,#f4f2ec 45%,#4b9455 45%)' }}
                       />
-                      <span>Lichtbild Kolor</span>
+                      <span>Studio Kolor</span>
                     </button>
                   </div>
                   <div className="section-hint">

@@ -394,7 +394,7 @@ export function buildCityModel(mapData, options) {
     ledIntensity = 1.2,
   } = options;
 
-  const isColorMode = renderStyle === 'lichtbildColor';
+  const isColorMode = renderStyle === 'studioColor';
   const filament = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
   const riverPaper = RIVER_PAPER_COLORS[riverPaperId] || RIVER_PAPER_COLORS.skyBlue;
   const frameStyle = FRAME_STYLES[frameId] || FRAME_STYLES.black;
@@ -410,7 +410,7 @@ export function buildCityModel(mapData, options) {
   const baseThicknessMm = Math.max(3.6, printSizeMm * 0.022);
 
   const visualGroup = new THREE.Group();
-  visualGroup.name = 'LichtbildVisualModel';
+  visualGroup.name = 'ReljefVisualModel';
 
   // Materials: Authentic single-color Matte PLA vs Lichtbild Full-Color SLS studio mode
   const plaMaterial = new THREE.MeshStandardMaterial({

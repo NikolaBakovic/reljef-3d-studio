@@ -8,7 +8,7 @@ export function getSmtpConfig() {
   const secure = String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
-  const from = process.env.SMTP_FROM?.trim() || (user ? `Lichtbild 3D Studio <${user}>` : 'Lichtbild 3D Studio <studio@lichtbild-local.app>');
+  const from = process.env.SMTP_FROM?.trim() || (user ? `Reljef 3D Studio <${user}>` : 'Reljef 3D Studio <studio@reljef3d.app>');
 
   const configured = Boolean(host && user && pass);
   return { configured, host, port, secure, user, pass, from };
@@ -19,7 +19,7 @@ async function createTransporter(customSmtp) {
   if (customSmtp?.host && customSmtp?.user && customSmtp?.pass) {
     return {
       mode: 'custom-smtp',
-      from: customSmtp.from || `Lichtbild 3D Studio <${customSmtp.user}>`,
+      from: customSmtp.from || `Reljef 3D Studio <${customSmtp.user}>`,
       transporter: nodemailer.createTransport({
         host: customSmtp.host,
         port: Number(customSmtp.port || 587),
@@ -55,7 +55,7 @@ async function createTransporter(customSmtp) {
   }
   return {
     mode: 'ethereal-preview',
-    from: `Lichtbild 3D Studio <${cachedEtherealAccount.user}>`,
+    from: `Reljef 3D Studio <${cachedEtherealAccount.user}>`,
     transporter: nodemailer.createTransport({
       host: cachedEtherealAccount.smtp.host,
       port: cachedEtherealAccount.smtp.port,
@@ -102,11 +102,11 @@ export async function sendModelEmail({
       filename: renderFilename || 'studio-render.png',
       content: renderBuffer,
       contentType: 'image/png',
-      cid: 'studiorender@lichtbild',
+      cid: 'studiorender@reljef3d',
     });
     renderBlockHtml = `
       <div style="margin:24px 0;text-align:center;">
-        <img src="cid:studiorender@lichtbild" alt="Studio Render — ${safeTitle}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
+        <img src="cid:studiorender@reljef3d" alt="Studio Render — ${safeTitle}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
       </div>
     `;
   }
@@ -118,7 +118,7 @@ export async function sendModelEmail({
 <body style="margin:0;padding:0;background:#f4f2ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1b18;">
   <div style="max-width:640px;margin:32px auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e6e2da;box-shadow:0 16px 40px rgba(24,20,15,0.06);">
     <div style="background:#181715;color:#f7f5f0;padding:28px 32px;">
-      <div style="font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#c8b89a;margin-bottom:8px;">LICHTBILD 3D STUDIO</div>
+      <div style="font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#c8b89a;margin-bottom:8px;">RELJEF 3D STUDIO</div>
       <h1 style="margin:0;font-size:24px;font-weight:600;letter-spacing:-0.01em;">Tvoj 3D model je spreman za štampu</h1>
       <p style="margin:8px 0 0;color:#b8b2a7;font-size:14px;">${safeTitle}${subtitle ? ` · ${subtitle}` : ''}</p>
     </div>
@@ -170,7 +170,7 @@ export async function sendModelEmail({
     </div>
 
     <div style="padding:16px 32px;background:#faf8f4;border-top:1px solid #ece8e0;font-size:12px;color:#8a8379;text-align:center;">
-      Generisano pomoću Lichtbild 3D Studio · Podaci mapa: © OpenStreetMap contributors
+      Generisano pomoću Reljef 3D Studio · Podaci mapa: © OpenStreetMap contributors
     </div>
   </div>
 </body>

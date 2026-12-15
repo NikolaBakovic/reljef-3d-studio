@@ -14,7 +14,7 @@ const OVERPASS_MIRRORS = [
   'https://overpass.osm.jp/api/interpreter',
 ];
 
-const USER_AGENT = 'Lichtbild3DStudio/1.1 (+https://localhost; architectural-3d-map)';
+const USER_AGENT = 'Reljef3DStudio/1.1 (+https://reljef-3d-studio.vercel.app; architectural-3d-map)';
 
 const mapCache = new Map();
 const CACHE_MAX = 30;

@@ -2,7 +2,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { PNG } from 'pngjs';
 
-const USER_AGENT = 'Lichtbild3DStudio/2.0 (+https://localhost; maptiler-3d)';
+const USER_AGENT = 'Reljef3DStudio/2.0 (+https://reljef-3d-studio.vercel.app; maptiler-3d)';
 
 export function hasMapTilerKey() {
   return Boolean(process.env.MAPTILER_API_KEY?.trim());

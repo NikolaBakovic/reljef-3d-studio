@@ -222,7 +222,7 @@ if (!IS_VERCEL) {
   const PORT = Number(process.env.PORT || 3001);
   app.listen(PORT, () => {
     const cfg = getSmtpConfig();
-    console.log(`Lichtbild 3D Studio API running on http://localhost:${PORT}`);
+    console.log(`Reljef 3D Studio API running on http://localhost:${PORT}`);
     console.log(
       cfg.configured
         ? `Email delivery: REAL SMTP (${cfg.host})`

@@ -1,7 +1,7 @@
 {
-  "name": "lichtbild-studio",
+  "name": "reljef-3d-studio",
   "version": "1.0.0",
-  "description": "3D City & Terrain Relief Studio — Lichtbild-inspired 3D map generator, studio renderer, and print-ready STL email delivery.",
+  "description": "Reljef 3D Studio — 3D architectural relief map generator, studio renderer, and print-ready STL email delivery.",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.js",
