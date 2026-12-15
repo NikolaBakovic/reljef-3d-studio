@@ -96,7 +96,7 @@ export function cleanPolygonRing(pts, minDist = 0.03) {
 export function polygonSignedArea(pts) {
   let area = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    area += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
+    area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
   }
   return area * 0.5;
 }
