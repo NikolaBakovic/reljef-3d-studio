@@ -940,7 +940,19 @@ export function buildCityModel(mapData, options) {
 
   const isInsideLandmarkClearZone = (cxMeters, cyMeters) => {
     for (const lm of activeLandmarks) {
-      if (Math.hypot(cxMeters - lm.xMeters, cyMeters - lm.yMeters) <= lm.clearRadiusMeters) return true;
+      const dx = cxMeters - lm.xMeters;
+      const dy = cyMeters - lm.yMeters;
+      if (lm.clearHalfX && lm.clearHalfZ) {
+        const rotDeg = lm.clearRotDeg !== undefined ? lm.clearRotDeg : lm.rotationDeg || 0;
+        const rad = (rotDeg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const u = dx * cos + dy * sin;
+        const v = -dx * sin + dy * cos;
+        if (Math.abs(u) <= lm.clearHalfX && Math.abs(v) <= lm.clearHalfZ) return true;
+      } else if (Math.hypot(dx, dy) <= lm.clearRadiusMeters) {
+        return true;
+      }
     }
     return false;
   };
