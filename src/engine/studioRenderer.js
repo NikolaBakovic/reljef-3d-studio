@@ -16,7 +16,7 @@ export class StudioViewport {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#e3ddd2');
+    this.scene.background = new THREE.Color('#e2ddd4');
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
@@ -43,37 +43,38 @@ export class StudioViewport {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.22;
+    this.scene.environmentIntensity = 0.16;
     pmrem.dispose();
 
-    // Bright, airy Scandinavian studio daylight rig (clean highlights + soft natural shadows, zero muddy smudges!)
-    this.ambientLight = new THREE.AmbientLight('#fffcf5', 0.28);
+    // Crisp architectural gallery sunlight with rich contact shadows & minimal flat fill
+    this.ambientLight = new THREE.AmbientLight('#fffcf5', 0.10);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight('#f4f8ff', '#cfc6b8', 0.52);
+    this.hemiLight = new THREE.HemisphereLight('#ddeaff', '#b8a48c', 0.24);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#fff9f0', 1.9);
-    this.sunLight.position.set(-200, 215, 185);
+    this.sunLight = new THREE.DirectionalLight('#fff6e8', 2.65);
+    this.sunLight.position.set(-220, 175, 195);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 900;
-    this.sunLight.shadow.radius = 3.5;
-    const d = 260;
+    this.sunLight.shadow.radius = 2.0;
+    const d = 165;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00025;
-    this.sunLight.shadow.normalBias = 0.024;
+    this.sunLight.shadow.bias = -0.00018;
+    this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
 
-    this.fillLight = new THREE.DirectionalLight('#e6f0ff', 0.44);
+    this.fillLight = new THREE.DirectionalLight('#dce9ff', 0.24);
     this.fillLight.position.set(190, 140, -130);
     this.scene.add(this.fillLight);
 
-    this.rimLight = new THREE.DirectionalLight('#fff1de', 0.3);
+    this.rimLight = new THREE.DirectionalLight('#ffeed9', 0.22);
     this.rimLight.position.set(80, 105, -240);
     this.scene.add(this.rimLight);
 
@@ -145,10 +146,10 @@ export class StudioViewport {
       const gtaoPass = new GTAOPass(this.scene, this.camera, width, height);
       gtaoPass.output = GTAOPass.OUTPUT.Default;
       gtaoPass.updateGtaoMaterial({
-        radius: 2.0,
-        distanceExponent: 1.5,
-        thickness: 1.2,
-        scale: 0.85,
+        radius: 2.6,
+        distanceExponent: 1.4,
+        thickness: 1.3,
+        scale: 1.0,
         samples: 16,
         distanceFallOff: 1.0,
       });
@@ -161,7 +162,7 @@ export class StudioViewport {
         rings: 2,
         samples: 12,
       });
-      gtaoPass.blendIntensity = 0.36;
+      gtaoPass.blendIntensity = 0.52;
       composer.addPass(gtaoPass);
 
       const outputPass = new OutputPass();
@@ -177,8 +178,8 @@ export class StudioViewport {
     this.currentModel = null;
     this.staging = 'tabletop';
     this.sceneStyle = 'deskCoffee';
-    this.sunAzimuthDeg = -42;
-    this.sunElevationDeg = 42;
+    this.sunAzimuthDeg = -48;
+    this.sunElevationDeg = 31;
     this.lightingPresetId = 'gallery';
     this.filamentId = 'matteWhite';
     this.eveningMood = false;
@@ -231,7 +232,7 @@ export class StudioViewport {
       this.scene.add(this.lifestyleProps);
     }
 
-    const d = Math.max(240, outerWidthMm * 1.35);
+    const d = Math.max(155, outerWidthMm * 0.82);
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -276,7 +277,7 @@ export class StudioViewport {
     this.ledEnabled = ledEnabled;
 
     const fil = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
-    const bgHex = eveningMood ? fil.backdropEvening : '#e3ddd2';
+    const bgHex = eveningMood ? fil.backdropEvening : '#e2ddd4';
     this.scene.background = new THREE.Color(bgHex);
 
     if (this.sceneStyle === 'deskCoffee') {
@@ -292,7 +293,7 @@ export class StudioViewport {
     this.galleryWall.material.needsUpdate = true;
 
     if (this.gtaoPass) {
-      this.gtaoPass.blendIntensity = eveningMood ? 0.25 : 0.36;
+      this.gtaoPass.blendIntensity = eveningMood ? 0.28 : 0.52;
     }
 
     this.applyLighting(this.lightingPresetId, this.sunAzimuthDeg, this.sunElevationDeg);
@@ -313,9 +314,9 @@ export class StudioViewport {
     this.fillLight.intensity = p.fillIntensity * dim;
     this.rimLight.color.set(p.rimColor);
     this.rimLight.intensity = p.rimIntensity * (this.eveningMood ? 0.45 : 1.0);
-    this.ambientLight.intensity = p.ambientIntensity * (this.eveningMood ? 0.4 : 1.0);
-    this.hemiLight.intensity = this.eveningMood ? 0.16 : 0.52;
-    this.scene.environmentIntensity = this.eveningMood ? 0.1 : 0.22;
+    this.ambientLight.intensity = p.ambientIntensity * (this.eveningMood ? 0.45 : 1.0);
+    this.hemiLight.intensity = this.eveningMood ? 0.12 : 0.24;
+    this.scene.environmentIntensity = this.eveningMood ? 0.08 : 0.16;
     this.renderer.toneMappingExposure = this.eveningMood ? 1.08 : p.exposure;
 
     const r = 340;

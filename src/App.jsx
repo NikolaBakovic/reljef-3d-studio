@@ -23,6 +23,7 @@ import MapSelector from './components/MapSelector.jsx';
 import Viewport3D from './components/Viewport3D.jsx';
 import RenderModal from './components/RenderModal.jsx';
 import {
+  COLOR_PALETTES,
   FILAMENT_COLORS,
   FRAME_STYLES,
   LED_PRESETS,
@@ -66,11 +67,12 @@ export default function App() {
   const [loadingMap, setLoadingMap] = useState(false);
   const [mapError, setMapError] = useState('');
 
-  // Monochrome 3D-print filament, river paper backing, frame, and LED backlight options
+  // Color 3D-print palette, Monochrome filament, river paper backing, frame, and LED backlight options
   const [renderStyle, setRenderStyle] = useState('studioColor'); // 'monochrome' | 'studioColor'
+  const [colorPaletteId, setColorPaletteId] = useState('alpineClassic');
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
-  const [frameId, setFrameId] = useState('white');
+  const [frameId, setFrameId] = useState('black');
   const [printSizeMm, setPrintSizeMm] = useState(200);
   const [heightScale, setHeightScale] = useState(1.2);
   const [terrainExaggeration, setTerrainExaggeration] = useState(1.1);
@@ -81,6 +83,7 @@ export default function App() {
   const [includeBridges, setIncludeBridges] = useState(true);
   const [includeRailways, setIncludeRailways] = useState(true);
   const [includePitches, setIncludePitches] = useState(true);
+  const [includePitchLines, setIncludePitchLines] = useState(false);
   const [cutoutRivers, setCutoutRivers] = useState(true);
   const [riverDepthMm, setRiverDepthMm] = useState(1.65);
 
@@ -124,8 +127,8 @@ export default function App() {
   // Studio render & lighting state
   const [sceneStyle, setSceneStyle] = useState('deskCoffee'); // 'deskCoffee' | 'galleryWall' | 'cleanStudio'
   const [lightingId, setLightingId] = useState('gallery');
-  const [sunAzimuth, setSunAzimuth] = useState(-42);
-  const [sunElevation, setSunElevation] = useState(42);
+  const [sunAzimuth, setSunAzimuth] = useState(-48);
+  const [sunElevation, setSunElevation] = useState(31);
   const [staging, setStaging] = useState('tabletop');
   const [lastRender, setLastRender] = useState(null);
   const [showRenderModal, setShowRenderModal] = useState(false);
@@ -242,6 +245,7 @@ export default function App() {
     return buildCityModel(mapData, {
       printSizeMm,
       renderStyle,
+      colorPaletteId,
       filamentId,
       riverPaperId,
       frameId,
@@ -252,6 +256,7 @@ export default function App() {
       includeBridges,
       includeRailways,
       includePitches,
+      includePitchLines,
       cutoutRivers,
       riverDepthMm,
       includeParkTrees,
@@ -284,6 +289,7 @@ export default function App() {
     mapData,
     printSizeMm,
     renderStyle,
+    colorPaletteId,
     filamentId,
     riverPaperId,
     frameId,
@@ -294,6 +300,7 @@ export default function App() {
     includeBridges,
     includeRailways,
     includePitches,
+    includePitchLines,
     cutoutRivers,
     riverDepthMm,
     includeParkTrees,
@@ -403,7 +410,7 @@ export default function App() {
   function handleSelectLightingPreset(presetId) {
     setLightingId(presetId);
     const presetAngles = {
-      gallery: [-42, 42],
+      gallery: [-48, 31],
       golden: [68, 22],
       museum: [20, 68],
       dramatic: [-55, 20],
@@ -884,8 +891,31 @@ export default function App() {
                   <div className="section-hint">
                     {renderStyle === 'monochrome'
                       ? 'Jedna realna boja Matte PLA filamenta — render odgovara 1:1 jednobojnom otisku.'
-                      : 'Full-color SLS/AMS prikaz sa zelenim parkovima, drvoredima i belim fasadama.'}
+                      : 'Multi-color prikaz sa porcelan zgradama, krovovima, reljefnim tlom i parkovima.'}
                   </div>
+                  {renderStyle === 'studioColor' && mapMode !== 'mountain' && (
+                    <div className="field" style={{ marginTop: 10 }}>
+                      <span className="field-label">Paleta boja za 3D štampu</span>
+                      <div className="theme-list">
+                        {Object.values(COLOR_PALETTES).map((cp) => (
+                          <button
+                            key={cp.id}
+                            className={`theme-option ${colorPaletteId === cp.id ? 'active' : ''}`}
+                            onClick={() => setColorPaletteId(cp.id)}
+                          >
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{cp.name}</div>
+                              <div style={{ fontSize: 11, color: '#7a746b' }}>{cp.description}</div>
+                            </div>
+                            <span
+                              className="frame-swatch"
+                              style={{ background: cp.swatch, width: 22, height: 22, borderRadius: '50%' }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {renderStyle === 'monochrome' && (
                     <div className="theme-list">
                       {Object.values(FILAMENT_COLORS).map((f) => (
@@ -1071,13 +1101,23 @@ export default function App() {
                         />
                       </label>
                       <label className="toggle-row">
-                        <span>Sportski tereni (fudbal / tenis sa linijama)</span>
+                        <span>Sportski tereni (fudbal / tenis)</span>
                         <input
                           type="checkbox"
                           checked={includePitches}
                           onChange={(e) => setIncludePitches(e.target.checked)}
                         />
                       </label>
+                      {includePitches && (
+                        <label className="toggle-row" style={{ paddingLeft: 14, opacity: 0.9 }}>
+                          <span>Linije na fudbalskim terenima</span>
+                          <input
+                            type="checkbox"
+                            checked={includePitchLines}
+                            onChange={(e) => setIncludePitchLines(e.target.checked)}
+                          />
+                        </label>
+                      )}
                       <label className="toggle-row">
                         <span>Železničke pruge i tramvaj</span>
                         <input

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
-import { FILAMENT_COLORS, FRAME_STYLES, LED_PRESETS, RIVER_PAPER_COLORS } from './themes.js';
+import { COLOR_PALETTES, FILAMENT_COLORS, FRAME_STYLES, LED_PRESETS, RIVER_PAPER_COLORS } from './themes.js';
 import {
   buildWaterMask,
   clipPolygonToSquare,
@@ -156,19 +156,23 @@ function pointInRing(x, y, ring) {
 }
 
 /**
- * Paint a crisp 1536x1536 UV terrain texture for Lichtbild Color mode:
- * lush matte green parks/lawns/courtyards + warm limestone urban ground & street shoulders — ZERO Z-fighting!
+ * Paint a crisp 1536x1536 UV terrain texture for Color 3D-Print mode:
+ * palette ground + subtle hillside topographic contours + botanical parks + calm sport courts + streets.
  */
 function createColorTerrainTexture({
   parks,
   pitches,
   roads,
   footways,
+  elevation,
+  sizeMeters,
   innerSizeMm,
   mmPerMeter,
+  palette = COLOR_PALETTES.alpineClassic,
   includeMainRoads = true,
   includeFootways = true,
   includePitches = true,
+  includePitchLines = false,
 }) {
   if (typeof document === 'undefined') return null;
   const size = 1536;
@@ -182,10 +186,71 @@ function createColorTerrainTexture({
   const toCx = (xMm) => ((xMm + halfMm) / innerSizeMm) * size;
   const toCy = (yNorthMm) => (1 - (yNorthMm + halfMm) / innerSizeMm) * size;
 
-  ctx.fillStyle = '#ddd4c4';
+  ctx.fillStyle = palette.ground || '#d5b38c';
   ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = '#5fa465';
+  // Subtle hillside topographic contour rings (5-8m steps) when real DEM relief >= 12m
+  if (elevation?.values?.length && (elevation.reliefMeters || 0) >= 12) {
+    const gridSize = elevation.gridSize || Math.round(Math.sqrt(elevation.values.length));
+    const vals = elevation.values;
+    const minE = elevation.min ?? 0;
+    const relief = Math.max(elevation.reliefMeters || (elevation.max - minE) || 1, 1);
+    const cellM = (sizeMeters || 900) / Math.max(gridSize - 1, 1);
+    const cRes = 512;
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = cRes;
+    cCanvas.height = cRes;
+    const cCtx = cCanvas.getContext('2d');
+    if (cCtx) {
+      const img = cCtx.createImageData(cRes, cRes);
+      const data = img.data;
+      const sampleBil = (gx, gy) => {
+        const x0 = Math.min(Math.max(Math.floor(gx), 0), gridSize - 1);
+        const y0 = Math.min(Math.max(Math.floor(gy), 0), gridSize - 1);
+        const x1 = Math.min(x0 + 1, gridSize - 1);
+        const y1 = Math.min(y0 + 1, gridSize - 1);
+        const fx = gx - x0;
+        const fy = gy - y0;
+        return (
+          (vals[y0 * gridSize + x0] * (1 - fx) + vals[y0 * gridSize + x1] * fx) * (1 - fy) +
+          (vals[y1 * gridSize + x0] * (1 - fx) + vals[y1 * gridSize + x1] * fx) * fy
+        );
+      };
+      const stepMeters = Math.max(4, Math.min(12, relief / 14));
+      for (let py = 0; py < cRes; py++) {
+        const v = 1 - py / (cRes - 1);
+        const gy = v * (gridSize - 1);
+        for (let px = 0; px < cRes; px++) {
+          const u = px / (cRes - 1);
+          const gx = u * (gridSize - 1);
+          const e = sampleBil(gx, gy);
+          const ex = sampleBil(Math.min(gx + 0.5, gridSize - 1), gy) - sampleBil(Math.max(gx - 0.5, 0), gy);
+          const ey = sampleBil(gx, Math.min(gy + 0.5, gridSize - 1)) - sampleBil(gx, Math.max(gy - 0.5, 0));
+          const slope = Math.hypot(ex, ey) / Math.max(cellM, 1);
+          const phase = ((e - minE) / stepMeters) % 1;
+          const isLine = phase < 0.085 || phase > 0.915;
+          const idx = (py * cRes + px) * 4;
+          if (isLine && slope > 0.075) {
+            data[idx] = 88;
+            data[idx + 1] = 66;
+            data[idx + 2] = 44;
+            data[idx + 3] = Math.round(Math.min(58, 22 + slope * 130));
+          } else if (slope > 0.12) {
+            data[idx] = 122;
+            data[idx + 1] = 92;
+            data[idx + 2] = 62;
+            data[idx + 3] = Math.round(Math.min(26, slope * 48));
+          } else {
+            data[idx + 3] = 0;
+          }
+        }
+      }
+      cCtx.putImageData(img, 0, 0);
+      ctx.drawImage(cCanvas, 0, 0, size, size);
+    }
+  }
+
+  ctx.fillStyle = palette.park || '#3d8c4d';
   for (const park of parks || []) {
     if (!park.outer || park.outer.length < 3) continue;
     ctx.beginPath();
@@ -209,18 +274,19 @@ function createColorTerrainTexture({
     ctx.fill('evenodd');
   }
 
-  // Paint sports fields (football/tennis pitches) with crisp miniature white court markings like Lichtbild Prijepolje!
+  // Paint sports fields cleanly without intrusive neon greens; draw thin lines ONLY when user opts in & pitch is real football scale
   if (includePitches) {
     for (const pitch of pitches || []) {
       if (!pitch.outer || pitch.outer.length < 3) continue;
       const pts = pitch.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
-      ctx.fillStyle = '#4e9655';
+      ctx.fillStyle = palette.pitch || '#c9bc9e';
       ctx.beginPath();
       pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
       ctx.closePath();
       ctx.fill();
 
-      // Compute oriented bounding box for crisp white pitch touchlines + halfway line + center circle
+      if (!includePitchLines) continue;
+
       let longest = 0;
       let angle = 0;
       let cx = 0;
@@ -249,41 +315,37 @@ function createColorTerrainTexture({
         if (v < vMin) vMin = v;
         if (v > vMax) vMax = v;
       }
-      const w = (uMax - uMin) * 0.86;
-      const h = (vMax - vMin) * 0.86;
-      if (w > 14 && h > 9) {
+      const wPx = (uMax - uMin) * 0.84;
+      const hPx = (vMax - vMin) * 0.84;
+      const metersPerCanvasPx = innerSizeMm / Math.max(mmPerMeter, 1e-6) / size;
+      const realLongM = Math.max(wPx, hPx) * metersPerCanvasPx;
+      const realShortM = Math.min(wPx, hPx) * metersPerCanvasPx;
+      if (realLongM >= 58 && realShortM >= 32 && realLongM / realShortM <= 2.3) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(angle);
-        ctx.strokeStyle = 'rgba(247, 245, 239, 0.9)';
-        ctx.lineWidth = Math.max(1.5, Math.min(2.6, h * 0.04));
-        ctx.strokeRect(-w / 2, -h / 2, w, h);
-        // Halfway line
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.50)';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(-wPx / 2, -hPx / 2, wPx, hPx);
         ctx.beginPath();
-        ctx.moveTo(0, -h / 2);
-        ctx.lineTo(0, h / 2);
+        ctx.moveTo(0, -hPx / 2);
+        ctx.lineTo(0, hPx / 2);
         ctx.stroke();
-        // Center circle
         ctx.beginPath();
-        ctx.arc(0, 0, Math.min(w, h) * 0.18, 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.min(wPx, hPx) * 0.16, 0, Math.PI * 2);
         ctx.stroke();
-        // Penalty boxes
-        const boxW = w * 0.16;
-        const boxH = h * 0.52;
-        ctx.strokeRect(-w / 2, -boxH / 2, boxW, boxH);
-        ctx.strokeRect(w / 2 - boxW, -boxH / 2, boxW, boxH);
         ctx.restore();
       }
     }
   }
 
   if (includeMainRoads) {
-    ctx.strokeStyle = '#e5dccb';
+    ctx.strokeStyle = palette.road || '#e8e2d5';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const road of roads || []) {
       if (!road.points || road.points.length < 2 || road.isBridge) continue;
-      const wPx = Math.max(3, ((road.width * mmPerMeter + 1.1) / innerSizeMm) * size);
+      const wPx = Math.max(2.6, ((road.width * mmPerMeter + 0.9) / innerSizeMm) * size);
       ctx.lineWidth = wPx;
       ctx.beginPath();
       road.points.forEach(([x, y], idx) => {
@@ -297,10 +359,12 @@ function createColorTerrainTexture({
   }
 
   if (includeFootways) {
-    ctx.strokeStyle = '#dfd5c3';
+    ctx.strokeStyle = palette.footway || '#e0d8c8';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const fw of footways || []) {
       if (!fw.points || fw.points.length < 2 || fw.isBridge) continue;
-      ctx.lineWidth = Math.max(2, (0.75 / innerSizeMm) * size);
+      ctx.lineWidth = Math.max(1.8, (0.68 / innerSizeMm) * size);
       ctx.beginPath();
       fw.points.forEach(([x, y], idx) => {
         const px = toCx(x * mmPerMeter);
@@ -486,33 +550,189 @@ function createMountainReliefTexture({
 }
 
 /**
- * Sculpted miniature tree nestled snugly into the lawn (low organic dome cluster casting rich shadows).
+ * Sculpted miniature botanical bush/tree dome nestled snugly into the lawn (rich 2–3 lobe organic clusters).
  */
 function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0) {
-  const stemH = Math.max(0.25, heightMm * 0.22);
-  const canopyR = Math.max(0.65, radiusMm);
-  const canopyH = Math.max(0.95, heightMm * 0.78);
+  const stemH = Math.max(0.22, heightMm * 0.16);
+  const canopyR = Math.max(0.72, radiusMm * 1.05);
+  const canopyH = Math.max(0.9, heightMm * 0.68);
 
-  const trunk = new THREE.CylinderGeometry(canopyR * 0.3, canopyR * 0.42, stemH + 0.7, 6);
-  trunk.translate(xMm, groundY + (stemH - 0.7) / 2, -yNorthMm);
+  const trunk = new THREE.CylinderGeometry(canopyR * 0.28, canopyR * 0.4, stemH + 0.65, 6);
+  trunk.translate(xMm, groundY + (stemH - 0.65) / 2, -yNorthMm);
 
   const crown = new THREE.IcosahedronGeometry(1, 1);
-  const sy = variant > 0.55 ? canopyH * 0.68 : canopyH * 0.56;
-  crown.scale(canopyR, sy, canopyR * (0.9 + variant * 0.18));
-  crown.translate(xMm, groundY + stemH + sy * 0.52, -yNorthMm);
+  const sy = variant > 0.55 ? canopyH * 0.64 : canopyH * 0.54;
+  crown.scale(canopyR, sy, canopyR * (0.94 + variant * 0.14));
+  crown.translate(xMm, groundY + stemH + sy * 0.46, -yNorthMm);
 
-  // Secondary organic side lobe on larger trees so tree clusters look natural, never uniform ping-pong balls!
-  if (variant > 0.45 && canopyR > 0.85) {
+  const parts = [trunk, crown];
+  if (variant > 0.32 && canopyR > 0.72) {
     const lobe = new THREE.IcosahedronGeometry(1, 1);
-    const lr = canopyR * 0.72;
+    const lr = canopyR * 0.74;
     const ly = sy * 0.72;
     const ang = variant * Math.PI * 6;
     lobe.scale(lr, ly, lr);
-    lobe.translate(xMm + Math.cos(ang) * canopyR * 0.48, groundY + stemH + ly * 0.48, -(yNorthMm + Math.sin(ang) * canopyR * 0.48));
-    return [trunk, crown, lobe];
+    lobe.translate(
+      xMm + Math.cos(ang) * canopyR * 0.46,
+      groundY + stemH + ly * 0.42,
+      -(yNorthMm + Math.sin(ang) * canopyR * 0.46)
+    );
+    parts.push(lobe);
+  }
+  if (variant > 0.66 && canopyR > 0.78) {
+    const lobe2 = new THREE.IcosahedronGeometry(1, 1);
+    const lr2 = canopyR * 0.64;
+    const ly2 = sy * 0.64;
+    const ang2 = variant * Math.PI * 6 + 2.3;
+    lobe2.scale(lr2, ly2, lr2);
+    lobe2.translate(
+      xMm + Math.cos(ang2) * canopyR * 0.48,
+      groundY + stemH + ly2 * 0.38,
+      -(yNorthMm + Math.sin(ang2) * canopyR * 0.48)
+    );
+    parts.push(lobe2);
   }
 
-  return [trunk, crown];
+  return parts;
+}
+
+/**
+ * Consolidate noisy OSM bridge ways into clean, predictable crossings:
+ * 1) Discard tiny dry-land culvert/stub bridges (< 3.2mm without water or valley clearance)
+ * 2) Stitch collinear end-to-end segments into unified spans
+ * 3) Merge parallel dual carriageways, flanking sidewalks & tram tracks into ONE architectural bridge
+ */
+function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointOnLand) {
+  const chainLen = (pts) => {
+    let s = 0;
+    for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return s;
+  };
+  const chainMid = (pts) => pts[Math.floor(pts.length / 2)];
+  const chainDir = (pts) => {
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [dx / l, dy / l, Math.hypot(dx, dy)];
+  };
+
+  // 1) Keep only meaningful bridges (spanning water, valley clearance >= 0.85mm, or span >= 3.2mm)
+  let items = [];
+  for (const item of rawItems) {
+    if (!item.chain || item.chain.length < 2) continue;
+    const len = chainLen(item.chain);
+    if (len < 0.8) continue;
+    const mid = chainMid(item.chain);
+    const start = item.chain[0];
+    const end = item.chain[item.chain.length - 1];
+    const bankDrop = Math.max(sampleLandY(start[0], start[1]), sampleLandY(end[0], end[1])) - sampleSurfaceY(mid[0], mid[1]);
+    const hasWaterUnder = !isPointOnLand(mid[0], mid[1]);
+    if (len < 3.2 && !hasWaterUnder && bankDrop < 0.85) continue;
+    items.push({ chain: item.chain, widthMm: item.widthMm, len });
+  }
+
+  // 2) Iteratively stitch collinear end-to-end segments (within 1.6mm & heading diff < 32 deg)
+  let stitched = true;
+  while (stitched) {
+    stitched = false;
+    for (let i = 0; i < items.length && !stitched; i++) {
+      for (let j = i + 1; j < items.length && !stitched; j++) {
+        const A = items[i].chain;
+        const B = items[j].chain;
+        const a0 = A[0], a1 = A[A.length - 1];
+        const b0 = B[0], b1 = B[B.length - 1];
+        const tanAEnd = [a1[0] - A[A.length - 2][0], a1[1] - A[A.length - 2][1]];
+        const tanAStart = [A[1][0] - a0[0], A[1][1] - a0[1]];
+        const tanBStart = [B[1][0] - b0[0], B[1][1] - b0[1]];
+        const tanBEnd = [b1[0] - B[B.length - 2][0], b1[1] - B[B.length - 2][1]];
+        const align = (u, v) => {
+          const lu = Math.hypot(u[0], u[1]);
+          const lv = Math.hypot(v[0], v[1]);
+          if (lu < 1e-4 || lv < 1e-4) return 0;
+          return (u[0] * v[0] + u[1] * v[1]) / (lu * lv);
+        };
+
+        let mergedChain = null;
+        if (Math.hypot(a1[0] - b0[0], a1[1] - b0[1]) < 1.6 && align(tanAEnd, tanBStart) > 0.85) {
+          mergedChain = [...A, ...B.slice(1)];
+        } else if (Math.hypot(b1[0] - a0[0], b1[1] - a0[1]) < 1.6 && align(tanBEnd, tanAStart) > 0.85) {
+          mergedChain = [...B, ...A.slice(1)];
+        } else if (Math.hypot(a1[0] - b1[0], a1[1] - b1[1]) < 1.6 && align(tanAEnd, [-tanBEnd[0], -tanBEnd[1]]) > 0.85) {
+          mergedChain = [...A, ...[...B].reverse().slice(1)];
+        } else if (Math.hypot(a0[0] - b0[0], a0[1] - b0[1]) < 1.6 && align([-tanAStart[0], -tanAStart[1]], tanBStart) > 0.85) {
+          mergedChain = [...[...B].reverse(), ...A.slice(1)];
+        }
+
+        if (mergedChain) {
+          const w = Math.max(items[i].widthMm, items[j].widthMm);
+          items[i] = { chain: mergedChain, widthMm: w, len: chainLen(mergedChain) };
+          items.splice(j, 1);
+          stitched = true;
+        }
+      }
+    }
+  }
+
+  // 3) Merge parallel ways (dual lanes + sidewalks + trams) into ONE clean bridge crossing
+  items.sort((a, b) => (b.len + b.widthMm * 5) - (a.len + a.widthMm * 5));
+  const unified = [];
+  for (const cand of items) {
+    const [ux, uy, chordC] = chainDir(cand.chain);
+    const cStart = cand.chain[0];
+    const cMid = chainMid(cand.chain);
+    const cEnd = cand.chain[cand.chain.length - 1];
+
+    let absorbed = false;
+    for (const u of unified) {
+      const cosAngle = Math.abs(ux * u.dx + uy * u.dy);
+      if (cosAngle < 0.93) continue; // > ~21 deg difference -> distinct crossing
+
+      const project = (pt) => {
+        const vx = pt[0] - u.origin[0];
+        const vy = pt[1] - u.origin[1];
+        const along = vx * u.dx + vy * u.dy;
+        const perp = Math.abs(-vx * u.dy + vy * u.dx);
+        return { along, perp };
+      };
+
+      const pMid = project(cMid);
+      const pS = project(cStart);
+      const pE = project(cEnd);
+      if (pMid.perp > 5.5 && Math.min(pS.perp, pE.perp) > 5.5) continue;
+      if (Math.max(pS.perp, pE.perp) > 7.5 && pMid.perp > 5.5) continue;
+
+      const sMin = Math.min(pS.along, pE.along);
+      const sMax = Math.max(pS.along, pE.along);
+      const overlap = Math.min(u.chordLen, sMax) - Math.max(0, sMin);
+      const minChord = Math.max(1e-4, Math.min(u.chordLen, chordC));
+      const inBoundsMid = pMid.along >= -2.0 && pMid.along <= u.chordLen + 2.0;
+
+      if (overlap / minChord >= 0.35 || inBoundsMid) {
+        u.widthMm = Math.min(5.2, Math.max(u.widthMm, u.baseMaxW + Math.min(cand.widthMm * 0.42, 1.4)));
+        u.baseMaxW = Math.max(u.baseMaxW, cand.widthMm);
+        absorbed = true;
+        break;
+      }
+    }
+
+    if (!absorbed) {
+      const [dx, dy, chordLen] = chainDir(cand.chain);
+      unified.push({
+        chain: cand.chain,
+        widthMm: cand.widthMm,
+        baseMaxW: cand.widthMm,
+        len: cand.len,
+        origin: cand.chain[0],
+        dx,
+        dy,
+        chordLen,
+      });
+    }
+  }
+
+  return unified;
 }
 
 /**
@@ -527,9 +747,10 @@ export function buildCityModel(mapData, options) {
   const {
     printSizeMm = 200,
     renderStyle = 'studioColor',
+    colorPaletteId = 'alpineClassic',
     filamentId = 'matteWhite',
     riverPaperId = 'skyBlue',
-    frameId = 'white',
+    frameId = 'black',
     heightScale = 1.2,
     terrainExaggeration = 1.1,
     // Independent granular layer toggles
@@ -538,6 +759,7 @@ export function buildCityModel(mapData, options) {
     includeBridges = true,
     includeRailways = true,
     includePitches = true,
+    includePitchLines = false,
     cutoutRivers = true,
     riverDepthMm = 1.65,
     includeParkTrees = true,
@@ -579,6 +801,7 @@ export function buildCityModel(mapData, options) {
   const effectiveLandmarks = isMountain ? false : enhanceLandmarks;
 
   const isColorMode = renderStyle === 'studioColor';
+  const palette = COLOR_PALETTES[colorPaletteId] || COLOR_PALETTES.alpineClassic;
   const filament = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
   const riverPaper = RIVER_PAPER_COLORS[riverPaperId] || RIVER_PAPER_COLORS.skyBlue;
   const frameStyle = FRAME_STYLES[frameId] || FRAME_STYLES.black;
@@ -596,12 +819,28 @@ export function buildCityModel(mapData, options) {
   const visualGroup = new THREE.Group();
   visualGroup.name = 'ReljefVisualModel';
 
-  // Materials: Authentic single-color Matte PLA vs Lichtbild Full-Color SLS studio mode
+  // Materials: Authentic Porcelain SLS / Multi-Color 3D Print Palettes vs Single-Color Matte PLA
   const plaMaterial = new THREE.MeshStandardMaterial({
-    color: isColorMode ? '#eae7e0' : filament.filament,
-    roughness: 0.85,
-    metalness: 0.01,
+    color: isColorMode ? palette.building : filament.filament,
+    roughness: isColorMode ? 0.56 : 0.85,
+    metalness: isColorMode ? 0.02 : 0.01,
   });
+
+  const roofMaterial = isColorMode
+    ? new THREE.MeshStandardMaterial({
+        color: palette.roof,
+        roughness: 0.62,
+        metalness: 0.02,
+      })
+    : plaMaterial;
+
+  const bridgeMaterial = isColorMode
+    ? new THREE.MeshStandardMaterial({
+        color: palette.bridge,
+        roughness: 0.58,
+        metalness: 0.02,
+      })
+    : plaMaterial;
 
   const colorTerrainTex = isColorMode
     ? isMountain
@@ -619,44 +858,48 @@ export function buildCityModel(mapData, options) {
           pitches: mapData.pitches,
           roads: mapData.roads,
           footways: mapData.footways,
+          elevation: mapData.elevation,
+          sizeMeters,
           innerSizeMm,
           mmPerMeter,
+          palette,
           includeMainRoads,
           includeFootways,
           includePitches,
+          includePitchLines,
         })
     : null;
 
   const terrainMaterial = isColorMode
     ? new THREE.MeshStandardMaterial({
-        color: colorTerrainTex ? '#ffffff' : '#ddd4c4',
+        color: colorTerrainTex ? '#ffffff' : palette.ground,
         map: colorTerrainTex || null,
-        roughness: 0.92,
+        roughness: 0.90,
         metalness: 0.0,
       })
     : plaMaterial;
 
   const treeMaterialDark = isColorMode
-    ? new THREE.MeshStandardMaterial({ color: '#2b6e38', roughness: 0.86, metalness: 0.0 })
+    ? new THREE.MeshStandardMaterial({ color: palette.treeDark, roughness: 0.78, metalness: 0.0 })
     : plaMaterial;
 
   const treeMaterialLight = isColorMode
-    ? new THREE.MeshStandardMaterial({ color: '#3f8a4c', roughness: 0.86, metalness: 0.0 })
+    ? new THREE.MeshStandardMaterial({ color: palette.treeLight, roughness: 0.76, metalness: 0.0 })
     : plaMaterial;
 
   const roadMaterial = isColorMode
-    ? new THREE.MeshStandardMaterial({ color: '#e6ded0', roughness: 0.86, metalness: 0.01 })
+    ? new THREE.MeshStandardMaterial({ color: palette.road, roughness: 0.72, metalness: 0.01 })
     : plaMaterial;
 
   // Soft warm-gray architectural shadow inside window recesses (NEVER harsh black pepper dots!)
   const windowShadeColor = isColorMode
-    ? '#aba59b'
+    ? palette.windowShade
     : filamentId === 'charcoal' || filamentId === 'matteBlack'
       ? '#16171a'
       : '#bdb8ae';
   const windowGlassMaterial = new THREE.MeshStandardMaterial({
     color: windowShadeColor,
-    roughness: 0.94,
+    roughness: 0.90,
     metalness: 0.0,
   });
 
@@ -734,7 +977,7 @@ export function buildCityModel(mapData, options) {
     const waterMat = new THREE.MeshStandardMaterial({
       color: paperTex ? '#ffffff' : riverPaper.color,
       map: paperTex || null,
-      roughness: ledEnabled ? 0.32 : 0.45,
+      roughness: ledEnabled ? 0.25 : 0.30,
       metalness: 0.08,
       emissive: ledEnabled ? new THREE.Color(riverPaper.glowColor) : new THREE.Color('#000000'),
       emissiveIntensity: ledEnabled ? 0.55 * ledIntensity : 0,
@@ -752,9 +995,10 @@ export function buildCityModel(mapData, options) {
 
   // Parks are now baked crisply into the 1536x1536 terrain UV texture in Lichtbild Color mode (zero Z-fighting!)
 
-  // 3. Independent Infrastructure Layers: Main Roads, Architectural Pier Bridges, Footpaths, Railways & Sports Courts!
+  // 3. Independent Infrastructure Layers: Main Roads, Consolidated Bridges, Footpaths & Railways
   const boulevardTreeSeeds = [];
   const roadGeoms = [];
+  const rawBridgeItems = [];
   const bridgeGeoms = [];
 
   const clipPolyline = (ptsMeters) => {
@@ -785,7 +1029,7 @@ export function buildCityModel(mapData, options) {
     return chains;
   };
 
-  // 3a. Main & Secondary Roads + Architectural Pier Bridges
+  // 3a. Main & Secondary Roads + Collect Bridge Ways for Consolidation
   for (const road of mapData.roads || []) {
     const widthMm = isMountain
       ? Math.max(0.55, Math.min(road.width * mmPerMeter * 2.2, 1.2))
@@ -795,8 +1039,7 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(road.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
-        if (bg) bridgeGeoms.push(bg);
+        rawBridgeItems.push({ chain, widthMm });
       }
       continue;
     }
@@ -847,8 +1090,7 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(fw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        const bg = createArchitecturalBridgeGeometry(chain, Math.max(widthMm, 1.0), sampleSurfaceY, sampleLandY);
-        if (bg) bridgeGeoms.push(bg);
+        rawBridgeItems.push({ chain, widthMm: Math.max(widthMm, 1.0) });
       }
       continue;
     }
@@ -873,8 +1115,7 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(rw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        const bg = createArchitecturalBridgeGeometry(chain, widthMm, sampleSurfaceY, sampleLandY);
-        if (bg) bridgeGeoms.push(bg);
+        rawBridgeItems.push({ chain, widthMm });
       }
       continue;
     }
@@ -892,24 +1133,13 @@ export function buildCityModel(mapData, options) {
     }
   }
 
-  // 3d. Sports Courts / Pitches (raised crisp borders)
-  if (effectivePitches) {
-    for (const pitch of mapData.pitches || []) {
-      const ring = clipPolygonToSquare(
-        pitch.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
-        innerHalfMm - 0.8
-      );
-      if (ring.length < 3 || Math.abs(polygonSignedArea(ring)) < 1.5) continue;
-      for (let i = 0; i < ring.length; i++) {
-        const p0 = ring[i];
-        const p1 = ring[(i + 1) % ring.length];
-        const mx = (p0[0] + p1[0]) / 2;
-        const my = (p0[1] + p1[1]) / 2;
-        if (!isPointOnLand(mx, my)) continue;
-        const g = createDrapedRoadSegmentGeometry(p0, p1, 0.38, sampleSurfaceY, sampleLandY, false);
-        if (g) roadGeoms.push(g);
-      }
-    }
+  // Build consolidated architectural bridges (turns 40-80 parallel OSM bridge lanes into 4-6 clean arched crossings!)
+  const consolidatedBridges = effectiveBridges
+    ? consolidateBridgeChains(rawBridgeItems, sampleSurfaceY, sampleLandY, isPointOnLand)
+    : [];
+  for (const br of consolidatedBridges) {
+    const bg = createArchitecturalBridgeGeometry(br.chain, br.widthMm, sampleSurfaceY, sampleLandY, isPointOnLand);
+    if (bg) bridgeGeoms.push(bg);
   }
 
   const mergedRoads = mergeBufferGeometries(roadGeoms);
@@ -923,7 +1153,7 @@ export function buildCityModel(mapData, options) {
 
   const mergedBridges = mergeBufferGeometries(bridgeGeoms);
   if (mergedBridges) {
-    const bridgeMesh = new THREE.Mesh(mergedBridges, plaMaterial);
+    const bridgeMesh = new THREE.Mesh(mergedBridges, bridgeMaterial);
     bridgeMesh.receiveShadow = true;
     bridgeMesh.castShadow = true;
     visualGroup.add(bridgeMesh);
@@ -932,6 +1162,21 @@ export function buildCityModel(mapData, options) {
 
   // 4. Buildings + Procedural 3D Recessed Window Grids + Roof Parapets + Rooftop HVAC Units!
   const buildingGeoms = [];
+  const roofGeoms = [];
+  const pitchBoxesMm = [];
+  for (const pitch of mapData.pitches || []) {
+    if (!pitch.outer || pitch.outer.length < 3) continue;
+    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+    for (const [x, y] of pitch.outer) {
+      const px = x * mmPerMeter;
+      const py = y * mmPerMeter;
+      if (px < pMinX) pMinX = px;
+      if (px > pMaxX) pMaxX = px;
+      if (py < pMinY) pMinY = py;
+      if (py > pMaxY) pMaxY = py;
+    }
+    pitchBoxesMm.push({ minX: pMinX - 0.6, maxX: pMaxX + 0.6, minY: pMinY - 0.6, maxY: pMaxY + 0.6 });
+  }
   const facadePositions = [];
   const windowGlassPositions = [];
   const buildingFootprintsMm = []; // Used to keep boulevard trees strictly outside buildings!
@@ -1027,7 +1272,7 @@ export function buildCityModel(mapData, options) {
       enhanceRoofs,
     });
 
-    const geom = buildDetailedBuildingGeometry({
+    const { wallGeom, roofGeom } = buildDetailedBuildingGeometry({
       outerMm: clippedOuter,
       holesMm: clippedHoles,
       bottomY,
@@ -1039,11 +1284,13 @@ export function buildCityModel(mapData, options) {
       denomination: b.denomination || '',
       isPart: Boolean(b.isPart),
       enhanceRoofs,
+      separateFlatRoofCap: isColorMode && Boolean(palette.hasDistinctRoof),
     });
 
-    if (!geom) continue;
+    if (!wallGeom && !roofGeom) continue;
     renderedBuildings++;
-    buildingGeoms.push(geom);
+    if (wallGeom) buildingGeoms.push(wallGeom);
+    if (roofGeom) roofGeoms.push(roofGeom);
 
     // Keep religious shrines, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
     const bKind = String(b.kind || 'yes').toLowerCase();
@@ -1125,6 +1372,15 @@ export function buildCityModel(mapData, options) {
     printGeometries.push(mergedBuildings.clone());
   }
 
+  const mergedRoofs = mergeBufferGeometries(roofGeoms);
+  if (mergedRoofs) {
+    const roofMesh = new THREE.Mesh(mergedRoofs, roofMaterial);
+    roofMesh.castShadow = true;
+    roofMesh.receiveShadow = true;
+    visualGroup.add(roofMesh);
+    printGeometries.push(mergedRoofs.clone());
+  }
+
   // Add procedural 3D facade window piers/spandrels/parapets/HVAC (both render & optional STL!)
   const facadeGeom = positionsToBufferGeometry(facadePositions);
   if (facadeGeom) {
@@ -1145,7 +1401,7 @@ export function buildCityModel(mapData, options) {
     visualGroup.add(winMesh);
   }
 
-  // 5. Configurable Multi-Scale 3D Trees (skip individual urban spheres in wide Mountain mode)
+  // 5. Configurable Multi-Scale 3D Trees (lush botanical clusters in parks & avenues)
   let renderedTrees = 0;
   const effectiveDensity = Math.max(0, Math.min(2.2, Number(treeDensity) ?? 1.0));
   const effectiveTreeScale = Math.max(0.5, Math.min(1.8, Number(treeScale) || 1.0));
@@ -1153,12 +1409,17 @@ export function buildCityModel(mapData, options) {
     const treeGeomsDark = [];
     const treeGeomsLight = [];
     const treePositionsMm = [];
-    const minSpacingMm = Math.max(1.4, (innerSizeMm * 0.0115) / Math.sqrt(Math.max(0.25, effectiveDensity)));
-    const maxTrees = Math.round(620 * effectiveDensity);
+    const minSpacingMm = Math.max(1.15, (innerSizeMm * 0.0092) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+    const maxTrees = Math.round(1150 * effectiveDensity);
 
-    const hitsAnyBuilding = (x, y) => {
+    const hitsAnyBuildingOrPitch = (x, y) => {
       for (const bf of buildingFootprintsMm) {
         if (x >= bf.minX && x <= bf.maxX && y >= bf.minY && y <= bf.maxY) {
+          return true;
+        }
+      }
+      for (const pf of pitchBoxesMm) {
+        if (x >= pf.minX && x <= pf.maxX && y >= pf.minY && y <= pf.maxY) {
           return true;
         }
       }
@@ -1169,7 +1430,7 @@ export function buildCityModel(mapData, options) {
       if (Math.abs(txMm) > innerHalfMm - 2.6 || Math.abs(tyNorthMm) > innerHalfMm - 2.6) return false;
       if (!isPointOnLand(txMm, tyNorthMm)) return false;
       if (isInsideLandmarkClearZone(txMm / mmPerMeter, tyNorthMm / mmPerMeter)) return false;
-      if (hitsAnyBuilding(txMm, tyNorthMm)) return false;
+      if (hitsAnyBuildingOrPitch(txMm, tyNorthMm)) return false;
       const sq = customMinSpacing * customMinSpacing;
       for (const p of treePositionsMm) {
         if ((p[0] - txMm) ** 2 + (p[1] - tyNorthMm) ** 2 < sq) return false;
@@ -1186,7 +1447,7 @@ export function buildCityModel(mapData, options) {
         hMm * effectiveTreeScale,
         variant
       );
-      if (variant > 0.5) treeGeomsDark.push(...parts);
+      if (variant > 0.45) treeGeomsDark.push(...parts);
       else treeGeomsLight.push(...parts);
       treePositionsMm.push([txMm, tyNorthMm]);
     };
@@ -1199,25 +1460,25 @@ export function buildCityModel(mapData, options) {
         if (!canPlaceTree(txMm, tyNorthMm)) continue;
         const gy = sampleLandY(txMm, tyNorthMm);
         const variant = Math.abs(Math.sin(txMm * 7.1 + tyNorthMm * 11.3));
-        const hMm = Math.max(1.4, Math.min(t.height * mmPerMeter * Math.min(heightScale, 1.3), 4.0));
-        pushTree(txMm, tyNorthMm, gy, Math.max(0.7, hMm * 0.46), hMm, variant);
+        const hMm = Math.max(1.35, Math.min(t.height * mmPerMeter * Math.min(heightScale, 1.3), 3.6));
+        pushTree(txMm, tyNorthMm, gy, Math.max(0.72, hMm * 0.48), hMm, variant);
       }
     }
 
     if (effectiveBoulevardTrees) {
-      const maxBoul = Math.round(maxTrees * 0.45);
+      const maxBoul = Math.round(maxTrees * 0.42);
       for (const [bx, by] of boulevardTreeSeeds) {
         if (treePositionsMm.length >= maxBoul) break;
-        if (!canPlaceTree(bx, by, minSpacingMm * 1.1)) continue;
+        if (!canPlaceTree(bx, by, minSpacingMm * 1.05)) continue;
         const gy = sampleLandY(bx, by);
         const variant = Math.abs(Math.sin(bx * 9.3 + by * 5.7));
-        const hMm = 1.8 + variant * 1.1;
+        const hMm = 1.65 + variant * 1.0;
         pushTree(bx, by, gy, hMm * 0.48, hMm, variant);
       }
     }
 
     if (effectiveParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
-      const stepMm = Math.max(2.2, (innerSizeMm * 0.0185) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+      const stepMm = Math.max(1.85, (innerSizeMm * 0.0145) / Math.sqrt(Math.max(0.25, effectiveDensity)));
       const groveThreshold = 0.25 - effectiveDensity * 0.65;
       for (const park of mapData.parks) {
         if (!park.isWooded || treePositionsMm.length >= maxTrees) continue;
@@ -1244,8 +1505,47 @@ export function buildCityModel(mapData, options) {
             if (!canPlaceTree(tx, ty)) continue;
             const groundY = sampleLandY(tx, ty);
             const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
-            const hMm = 1.6 + variant * 1.5;
-            pushTree(tx, ty, groundY, hMm * 0.48, hMm, variant);
+            const hMm = 1.5 + variant * 1.4;
+            pushTree(tx, ty, groundY, hMm * 0.5, hMm, variant);
+          }
+        }
+      }
+
+      // Enrich urban parks (e.g., Champ de Mars / city squares) with lush perimeter hedges & corner botanical pockets
+      const hedgeStepMm = Math.max(1.55, minSpacingMm * 1.15);
+      for (const park of mapData.parks) {
+        if (park.isWooded || treePositionsMm.length >= maxTrees) continue;
+        const ringMm = clipPolygonToSquare(
+          park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+          innerHalfMm - 2.4
+        );
+        if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 16) continue;
+        const cxP = ringMm.reduce((s, p) => s + p[0], 0) / ringMm.length;
+        const cyP = ringMm.reduce((s, p) => s + p[1], 0) / ringMm.length;
+        for (let i = 0; i < ringMm.length && treePositionsMm.length < maxTrees; i++) {
+          const p0 = ringMm[i];
+          const p1 = ringMm[(i + 1) % ringMm.length];
+          const segLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+          if (segLen < 2.2) continue;
+          const cnt = Math.min(18, Math.floor(segLen / hedgeStepMm));
+          for (let k = 1; k <= cnt && treePositionsMm.length < maxTrees; k++) {
+            const t = k / (cnt + 1);
+            const bx = p0[0] + (p1[0] - p0[0]) * t;
+            const by = p0[1] + (p1[1] - p0[1]) * t;
+            // Tuck 1.05mm inward toward park interior
+            const toCx = cxP - bx;
+            const toCy = cyP - by;
+            const dC = Math.hypot(toCx, toCy) || 1;
+            const tx = bx + (toCx / dC) * Math.min(1.15, dC * 0.25);
+            const ty = by + (toCy / dC) * Math.min(1.15, dC * 0.25);
+            const clu = Math.sin(tx * 0.22 + ty * 0.19);
+            if (clu < -0.25) continue;
+            if (!pointInRing(tx, ty, ringMm)) continue;
+            if (!canPlaceTree(tx, ty, minSpacingMm * 0.92)) continue;
+            const groundY = sampleLandY(tx, ty);
+            const variant = Math.abs(Math.sin(tx * 8.3 + ty * 4.7));
+            const hMm = 1.25 + variant * 0.95;
+            pushTree(tx, ty, groundY, hMm * 0.52, hMm, variant);
           }
         }
       }

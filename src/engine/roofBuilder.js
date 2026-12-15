@@ -1,5 +1,49 @@
 import * as THREE from 'three';
-import { createExtrudedPrismGeometry, mergeBufferGeometries, polygonSignedArea } from './geometryUtils.js';
+import { cleanPolygonRing, createExtrudedPrismGeometry, mergeBufferGeometries, polygonSignedArea } from './geometryUtils.js';
+
+function isConvexPolygon(ring) {
+  const pts = cleanPolygonRing(ring, 0.03);
+  if (pts.length < 3) return false;
+  let sign = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const c = pts[(i + 2) % pts.length];
+    const v1x = b[0] - a[0];
+    const v1y = b[1] - a[1];
+    const v2x = c[0] - b[0];
+    const v2y = c[1] - b[1];
+    const norm = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+    if (norm < 1e-6) continue;
+    const cross = (v1x * v2y - v1y * v2x) / norm;
+    if (Math.abs(cross) < 0.02) continue;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (sign !== s) return false;
+  }
+  return sign !== 0;
+}
+
+function normalizeRoofShape(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (!s || s === 'flat' || s === 'parapet' || s === 'none') return 'flat';
+  if (s === 'dome' || s === 'onion' || s === 'pyramidal' || s === 'cone' || s === 'skillion') return s;
+  if (s === 'gabled' || s === 'cross_gabled') return 'gabled';
+  if (
+    s === 'hipped' ||
+    s === 'half-hipped' ||
+    s === 'gambrel' ||
+    s === 'saltbox' ||
+    s === 'quadruple_saltbox' ||
+    s === 'pitched' ||
+    s === 'side_hipped'
+  ) {
+    return 'hipped';
+  }
+  if (s === 'mansard' || s === 'round' || s === 'arched') return 'mansard';
+  return 'flat';
+}
 
 /**
  * Compute polygon centroid, bounding radius, and principal axis angle (from longest edge).
@@ -176,59 +220,81 @@ function createTaperedCapGeometry(ring, baseY, topY, shrinkFactor = 0.55) {
 }
 
 /**
- * Watertight OBB-aligned gabled or hipped roof for rectangular/near-rectangular buildings.
+ * Watertight OBB-aligned gabled or hipped roof fitted directly over the exact convex polygon vertices
+ * so walls and roof perimeter join with zero overhang cracks or open faces.
  */
 function createGabledOrHippedRoofGeometry(ring, baseY, topY, mode = 'hipped') {
-  const info = analyzeFootprint(ring);
+  let pts = cleanPolygonRing(ring, 0.03);
+  if (pts.length < 3 || !isConvexPolygon(pts)) return null;
+  if (polygonSignedArea(pts) < 0) pts = [...pts].reverse();
+
+  const info = analyzeFootprint(pts);
   const h = topY - baseY;
   if (h < 0.15 || info.obbLen < 0.4 || info.obbWid < 0.4) return null;
+  if (info.rectangularity < 0.85) return null;
 
-  // If footprint is non-rectangular (e.g. L-shape / courtyard), fall back to clean tapered hip cap
-  if (info.rectangularity < 0.72) {
-    return createTaperedCapGeometry(ring, baseY, topY, 0.38);
-  }
-
-  const halfL = info.obbLen / 2;
-  const halfW = info.obbWid / 2;
-  const ridgeHalfL = mode === 'gabled' ? halfL : Math.max(0.05, halfL - halfW * 0.65);
-
-  const cos = Math.cos(info.axisAngle);
-  const sin = Math.sin(info.axisAngle);
-  const toWorld = (u, v, y) => {
-    const x = info.cx + u * cos - v * sin;
-    const yNorth = info.cy + u * sin + v * cos;
-    return [x, y, -yNorth];
-  };
-
-  // Base corners in OBB local space (CCW)
-  const bSW = toWorld(info.uMin, info.vMin, baseY);
-  const bSE = toWorld(info.uMax, info.vMin, baseY);
-  const bNE = toWorld(info.uMax, info.vMax, baseY);
-  const bNW = toWorld(info.uMin, info.vMax, baseY);
-
+  const cosA = Math.cos(info.axisAngle);
+  const sinA = Math.sin(info.axisAngle);
+  const cosNeg = cosA;
+  const sinNeg = -sinA;
   const midU = (info.uMin + info.uMax) / 2;
   const midV = (info.vMin + info.vMax) / 2;
-  const rW = toWorld(midU - ridgeHalfL, midV, topY);
-  const rE = toWorld(midU + ridgeHalfL, midV, topY);
+
+  const uScale =
+    mode === 'gabled'
+      ? 0.96
+      : Math.max(0.08, Math.min(0.86, 1 - (info.obbWid / Math.max(info.obbLen, 1e-4)) * 0.62));
+  const vScale = 0.025;
+
+  const inner = pts.map(([x, y]) => {
+    const dx = x - info.cx;
+    const dy = y - info.cy;
+    const u = dx * cosNeg - dy * sinNeg;
+    const v = dx * sinNeg + dy * cosNeg;
+    const tu = midU + (u - midU) * uScale;
+    const tv = midV + (v - midV) * vScale;
+    return [
+      info.cx + tu * cosA - tv * sinA,
+      info.cy + tu * sinA + tv * cosA,
+    ];
+  });
 
   const positions = [];
   const pushTri = (a, b, c) => {
     positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
   };
 
-  // South slope
-  pushTri(bSW, bSE, rE);
-  pushTri(bSW, rE, rW);
-  // North slope
-  pushTri(bNE, bNW, rW);
-  pushTri(bNE, rW, rE);
-  // East end (gable triangle or hip slope)
-  pushTri(bSE, bNE, rE);
-  // West end
-  pushTri(bNW, bSW, rW);
-  // Flat bottom closure
-  pushTri(bSW, bNW, bNE);
-  pushTri(bSW, bNE, bSE);
+  for (let i = 0; i < pts.length; i++) {
+    const n = (i + 1) % pts.length;
+    const b0 = [pts[i][0], baseY, -pts[i][1]];
+    const b1 = [pts[n][0], baseY, -pts[n][1]];
+    const t0 = [inner[i][0], topY, -inner[i][1]];
+    const t1 = [inner[n][0], topY, -inner[n][1]];
+    pushTri(b0, b1, t1);
+    pushTri(b0, t1, t0);
+  }
+
+  // Watertight top ridge crest cap
+  const topVecs = inner.map((p) => new THREE.Vector2(p[0], p[1]));
+  const topFaces = THREE.ShapeUtils.triangulateShape(topVecs, []);
+  for (const [ia, ib, ic] of topFaces) {
+    pushTri(
+      [inner[ia][0], topY, -inner[ia][1]],
+      [inner[ib][0], topY, -inner[ib][1]],
+      [inner[ic][0], topY, -inner[ic][1]]
+    );
+  }
+
+  // Watertight bottom cap
+  const botVecs = pts.map((p) => new THREE.Vector2(p[0], p[1]));
+  const botFaces = THREE.ShapeUtils.triangulateShape(botVecs, []);
+  for (const [ia, ib, ic] of botFaces) {
+    pushTri(
+      [pts[ia][0], baseY, -pts[ia][1]],
+      [pts[ic][0], baseY, -pts[ic][1]],
+      [pts[ib][0], baseY, -pts[ib][1]]
+    );
+  }
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -372,8 +438,9 @@ export function resolveEffectiveRoofAndEave({
   isPart = false,
   enhanceRoofs = true,
 }) {
+  const pts = cleanPolygonRing(outerMm, 0.03);
   const totalH = topY - bottomY;
-  const info = analyzeFootprint(outerMm);
+  const info = pts.length >= 3 ? analyzeFootprint(pts) : { area: 0, rectangularity: 0, obbWid: 0, obbLen: 0, cx: 0, cy: 0 };
   const k = String(kind || '').toLowerCase();
   const isReligious =
     k === 'cathedral' ||
@@ -383,7 +450,10 @@ export function resolveEffectiveRoofAndEave({
     k === 'synagogue' ||
     k === 'temple';
 
-  let shape = roofShape || null;
+  const hasHoles = Boolean(holesMm && holesMm.length > 0);
+  const convex = pts.length >= 3 && isConvexPolygon(pts);
+
+  let shape = normalizeRoofShape(roofShape);
   let actualEaveY = eaveY;
 
   if (!shape && enhanceRoofs && !isPart) {
@@ -400,12 +470,24 @@ export function resolveEffectiveRoofAndEave({
       info.area < 24 &&
       totalH > 1.2 &&
       totalH < 5.2 &&
-      info.rectangularity > 0.78 &&
-      (!holesMm || holesMm.length === 0)
+      convex &&
+      info.rectangularity > 0.85 &&
+      !hasHoles
     ) {
       const hash = Math.abs(Math.sin(info.cx * 12.9898 + info.cy * 78.233));
       shape = hash > 0.48 ? 'gabled' : 'hipped';
     }
+  }
+
+  // Strict closure safeguards: never build pitched/tapered roofs over courtyard holes or non-convex shapes
+  if (hasHoles && shape !== 'dome' && shape !== 'onion') {
+    shape = 'flat';
+  }
+  if ((shape === 'gabled' || shape === 'hipped') && (!convex || info.rectangularity < 0.85)) {
+    shape = 'flat';
+  }
+  if ((shape === 'mansard' || shape === 'pyramidal' || shape === 'cone') && !convex) {
+    shape = 'flat';
   }
 
   const defaultRoofFrac =
@@ -413,7 +495,7 @@ export function resolveEffectiveRoofAndEave({
       ? 0.34
       : shape === 'pyramidal' || shape === 'cone'
         ? 0.32
-        : shape === 'gabled' || shape === 'hipped' || shape === 'half-hipped' || shape === 'mansard' || shape === 'gambrel'
+        : shape === 'gabled' || shape === 'hipped' || shape === 'mansard'
           ? 0.24
           : 0;
 
@@ -423,13 +505,12 @@ export function resolveEffectiveRoofAndEave({
   }
 
   const hasFlatRoof = !shape || shape === 'flat' || shape === 'parapet';
-  return { shape, actualEaveY, hasFlatRoof, isReligious, info };
+  return { shape, actualEaveY, hasFlatRoof, isReligious, info, cleanOuter: pts };
 }
 
 /**
  * Main Simple 3D Building (S3DB) builder:
- * Generates watertight wall prism + shaped roof (or parapet/smart European roof)
- * with proper `minHeight` support.
+ * Returns `{ wallGeom, roofGeom }` with watertight walls and convex/hole-safe closed roof caps.
  */
 export function buildDetailedBuildingGeometry({
   outerMm,
@@ -443,12 +524,14 @@ export function buildDetailedBuildingGeometry({
   denomination,
   isPart,
   enhanceRoofs = true,
+  separateFlatRoofCap = false,
 }) {
   const totalH = topY - bottomY;
-  if (totalH < 0.2 || !outerMm || outerMm.length < 3) return null;
+  const pts = cleanPolygonRing(outerMm, 0.03);
+  if (totalH < 0.2 || pts.length < 3) return { wallGeom: null, roofGeom: null };
 
-  const { shape, actualEaveY, isReligious, info } = resolveEffectiveRoofAndEave({
-    outerMm,
+  const { shape, actualEaveY, isReligious } = resolveEffectiveRoofAndEave({
+    outerMm: pts,
     holesMm,
     bottomY,
     eaveY,
@@ -460,48 +543,39 @@ export function buildDetailedBuildingGeometry({
     enhanceRoofs,
   });
 
-  // Skillion (directional slope) — e.g. sloped roofs & Eiffel Tower sloped struts
+  // Skillion (directional slope) — solid closed prism
   if (shape === 'skillion') {
     const lowTop = Math.max(bottomY + 0.15, Math.min(actualEaveY, topY - 0.15));
-    return createSkillionPrismGeometry(outerMm, bottomY, lowTop, topY, roofDirection);
+    const skillion = createSkillionPrismGeometry(pts, bottomY, lowTop, topY, roofDirection);
+    return { wallGeom: skillion, roofGeom: null };
   }
 
-  const parts = [];
-
-  // 1) Base walls from bottomY to actualEaveY (or topY for flat/parapet)
+  let roofGeom = null;
   const wallTopY = shape && shape !== 'flat' && shape !== 'parapet' ? actualEaveY : topY;
-  if (wallTopY - bottomY > 0.1) {
-    const wallGeom = createExtrudedPrismGeometry(outerMm, holesMm, bottomY, wallTopY);
-    if (wallGeom) parts.push(wallGeom);
-  }
-
-  // 2) Roof geometry seated slightly into the walls (0.12mm overlap) for 100% solid 3D print union
   const seatY = Math.max(bottomY + 0.1, wallTopY - 0.12);
 
   if (shape === 'dome' || shape === 'onion') {
-    const dome = createDomeGeometry(outerMm, seatY, topY, shape === 'onion', isReligious);
-    if (dome) parts.push(dome);
+    roofGeom = createDomeGeometry(pts, seatY, topY, shape === 'onion', isReligious);
   } else if (shape === 'pyramidal' || shape === 'cone') {
-    const pyr = createPyramidalRoofGeometry(outerMm, seatY, topY);
-    if (pyr) parts.push(pyr);
+    roofGeom = createPyramidalRoofGeometry(pts, seatY, topY);
   } else if (shape === 'gabled') {
-    const gable = createGabledOrHippedRoofGeometry(outerMm, seatY, topY, 'gabled');
-    if (gable) parts.push(gable);
-  } else if (shape === 'hipped' || shape === 'half-hipped' || shape === 'gambrel') {
-    const hip = createGabledOrHippedRoofGeometry(outerMm, seatY, topY, 'hipped');
-    if (hip) parts.push(hip);
+    roofGeom = createGabledOrHippedRoofGeometry(pts, seatY, topY, 'gabled');
+  } else if (shape === 'hipped') {
+    roofGeom = createGabledOrHippedRoofGeometry(pts, seatY, topY, 'hipped');
   } else if (shape === 'mansard') {
-    const mansard = createTaperedCapGeometry(outerMm, seatY, topY, 0.72);
-    if (mansard) parts.push(mansard);
-  } else if (shape === 'parapet' && info.area > 30) {
-    // Subtle architectural rooftop mechanical/penthouse step for large flat buildings
-    const stepH = Math.min(0.65, totalH * 0.12);
-    const step = createTaperedCapGeometry(outerMm, Math.max(bottomY + 0.1, topY - 0.1), topY + stepH, 0.62);
-    if (step) parts.push(step);
+    roofGeom = createTaperedCapGeometry(pts, seatY, topY, 0.72);
   }
 
-  if (parts.length === 0) {
-    return createExtrudedPrismGeometry(outerMm, holesMm, bottomY, topY);
+  // Safety net: if shaped roof failed to build, extrude walls flush to topY so zero buildings ever remain open
+  const effectiveWallTop = roofGeom ? wallTopY : topY;
+  const wallGeom =
+    effectiveWallTop - bottomY > 0.1
+      ? createExtrudedPrismGeometry(pts, holesMm, bottomY, effectiveWallTop)
+      : null;
+
+  if (!roofGeom && separateFlatRoofCap && wallGeom) {
+    roofGeom = createExtrudedPrismGeometry(pts, holesMm, topY - 0.04, topY + 0.08);
   }
-  return parts.length === 1 ? parts[0] : mergeBufferGeometries(parts);
+
+  return { wallGeom, roofGeom };
 }

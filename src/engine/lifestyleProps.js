@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * Procedural 1024x1024 Scandinavian Natural Oak desk texture (warm planks + subtle organic fiber streaks).
+ * Calm, low-contrast matte warm architectural studio desk texture so focus stays 100% on the colored 3D model.
  */
 export function createOakDeskTexture() {
   if (typeof document === 'undefined') return null;
@@ -12,40 +12,37 @@ export function createOakDeskTexture() {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.fillStyle = '#d6be9e';
+  ctx.fillStyle = '#dfd8cc';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle horizontal oak planks
-  const plankCount = 6;
+  const plankCount = 5;
   const plankH = size / plankCount;
   for (let p = 0; p < plankCount; p++) {
     const y0 = p * plankH;
-    const toneShift = ((p * 37) % 14) - 7;
-    ctx.fillStyle = `rgb(${214 + toneShift}, ${190 + toneShift}, ${158 + toneShift})`;
+    const toneShift = ((p * 19) % 8) - 4;
+    ctx.fillStyle = `rgb(${223 + toneShift}, ${216 + toneShift}, ${204 + toneShift})`;
     ctx.fillRect(0, y0, size, plankH);
 
-    // Organic wood grain streaks along each plank
-    for (let s = 0; s < 55; s++) {
-      const sy = y0 + ((s * 23.7 + p * 11) % plankH);
-      const alpha = 0.03 + ((s * 7) % 5) * 0.012;
-      ctx.strokeStyle = s % 2 === 0 ? `rgba(145, 110, 74, ${alpha})` : `rgba(235, 218, 194, ${alpha})`;
-      ctx.lineWidth = 1 + (s % 3) * 0.8;
+    for (let s = 0; s < 35; s++) {
+      const sy = y0 + ((s * 29.3 + p * 13) % plankH);
+      const alpha = 0.014 + ((s * 5) % 4) * 0.006;
+      ctx.strokeStyle = s % 2 === 0 ? `rgba(155, 138, 118, ${alpha})` : `rgba(244, 238, 228, ${alpha})`;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(0, sy);
       ctx.bezierCurveTo(
         size * 0.3,
-        sy + Math.sin(s + p) * 6,
+        sy + Math.sin(s + p) * 4,
         size * 0.7,
-        sy - Math.cos(s * 1.3) * 6,
+        sy - Math.cos(s * 1.3) * 4,
         size,
-        sy + Math.sin(s * 0.7) * 3
+        sy + Math.sin(s * 0.7) * 2
       );
       ctx.stroke();
     }
 
-    // Subtle plank seam
-    ctx.fillStyle = 'rgba(120, 88, 56, 0.16)';
-    ctx.fillRect(0, y0, size, 1.5);
+    ctx.fillStyle = 'rgba(130, 118, 102, 0.08)';
+    ctx.fillRect(0, y0, size, 1.2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -108,9 +105,10 @@ export function createLifestylePropsGroup(outerWidthMm = 200, outerDepthMm = 220
     return mesh;
   };
 
-  // --- 1. Ceramic Coffee Mug on Cork Coaster (Right side of desk) ---
+  // --- 1. Ceramic Coffee Mug on Cork Coaster (Far right side of desk, well outside city frame) ---
   const mugGroup = new THREE.Group();
-  mugGroup.position.set(outerWidthMm * 0.72, 0, -outerDepthMm * 0.16);
+  mugGroup.position.set(outerWidthMm * 0.96, 0, -outerDepthMm * 0.22);
+  mugGroup.scale.setScalar(0.8);
 
   const coaster = enableShadows(
     new THREE.Mesh(
@@ -170,10 +168,11 @@ export function createLifestylePropsGroup(outerWidthMm = 200, outerDepthMm = 220
   mugGroup.rotation.y = -0.35;
   group.add(mugGroup);
 
-  // --- 2. Minimalist Linen Notebook & Brass Pen (Left front of desk) ---
+  // --- 2. Minimalist Linen Notebook & Brass Pen (Far left of desk, never overlapping map) ---
   const nbGroup = new THREE.Group();
-  nbGroup.position.set(-outerWidthMm * 0.78, 0, outerDepthMm * 0.12);
+  nbGroup.position.set(-outerWidthMm * 1.08, 0, outerDepthMm * 0.16);
   nbGroup.rotation.y = -0.22;
+  nbGroup.scale.setScalar(0.78);
 
   const coverMat = new THREE.MeshStandardMaterial({
     color: '#9ca396',
@@ -221,9 +220,10 @@ export function createLifestylePropsGroup(outerWidthMm = 200, outerDepthMm = 220
 
   group.add(nbGroup);
 
-  // --- 3. Small Ceramic Planter & Sculptural Succulent (Left rear of desk) ---
+  // --- 3. Small Ceramic Planter & Sculptural Succulent (Far rear left corner) ---
   const plantGroup = new THREE.Group();
-  plantGroup.position.set(-outerWidthMm * 0.68, 0, -outerDepthMm * 0.52);
+  plantGroup.position.set(-outerWidthMm * 0.96, 0, -outerDepthMm * 0.68);
+  plantGroup.scale.setScalar(0.78);
 
   const potMat = new THREE.MeshStandardMaterial({
     color: '#cfa082',

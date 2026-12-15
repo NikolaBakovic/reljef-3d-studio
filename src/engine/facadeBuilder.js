@@ -123,7 +123,7 @@ export function appendBuildingFacadeDetails({
     }
 
     const edgeLen = Math.sqrt(lenSq);
-    if (edgeLen < 1.8) continue;
+    if (edgeLen < 0.30) continue;
 
     const nx = dy / edgeLen;
     const ny = -dx / edgeLen;
@@ -131,21 +131,27 @@ export function appendBuildingFacadeDetails({
     const midX = (p0[0] + p1[0]) * 0.5;
     const midYNorth = (p0[1] + p1[1]) * 0.5;
 
-    // 1. Sleek Roofline Parapet Rim ONLY on flat-roof buildings when roof details are enabled
+    // 1. Sleek continuous Roofline Cornice/Parapet Rim around ALL perimeter edges (>= 0.30mm)
+    // so roofs never look like open-ended bathtubs when a facade segment is short!
     if (includeRoofDetails && hasFlatRoof) {
-      const parapetH = corniceH + 0.22;
-      const parapetCenterY = eaveY + 0.1 - corniceH * 0.25;
+      const parapetDepth = Math.min(0.12, reliefDepth);
+      const parapetTotalDepth = parapetDepth + embedDepth;
+      const parapetOutward = (parapetDepth - embedDepth) * 0.5;
+      const parapetH = Math.min(0.28, corniceH * 0.7);
+      const parapetCenterY = eaveY + 0.03;
       pushOrientedBox(
         facadePositions,
-        midX + nx * outwardOffset,
+        midX + nx * parapetOutward,
         parapetCenterY,
-        -(midYNorth + ny * outwardOffset),
-        edgeLen + reliefDepth * 1.1,
+        -(midYNorth + ny * parapetOutward),
+        edgeLen + parapetDepth * 1.1,
         parapetH,
-        totalDepth,
+        parapetTotalDepth,
         angleY
       );
     }
+
+    if (edgeLen < 1.8) continue;
 
     // 2. Refined Flush-Recessed Window Grid (only when includeWindows is active & wall fits clean bays)
     if (includeWindows && numFloors >= 1 && edgeLen >= bayStepMm * 1.7) {

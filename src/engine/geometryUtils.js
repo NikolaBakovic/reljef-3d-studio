@@ -68,6 +68,31 @@ export function deduplicateRing(pts, eps = 1e-4) {
   return clean;
 }
 
+export function cleanPolygonRing(pts, minDist = 0.03) {
+  if (!pts || pts.length < 3) return [];
+  const deduped = deduplicateRing(pts, minDist);
+  if (deduped.length < 3) return [];
+  // Remove nearly-collinear zero-area vertices that cause triangulation cracks
+  const cleaned = [];
+  for (let i = 0; i < deduped.length; i++) {
+    const prev = deduped[(i - 1 + deduped.length) % deduped.length];
+    const curr = deduped[i];
+    const next = deduped[(i + 1) % deduped.length];
+    const v1x = curr[0] - prev[0];
+    const v1y = curr[1] - prev[1];
+    const v2x = next[0] - curr[0];
+    const v2y = next[1] - curr[1];
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    if (l1 < minDist || l2 < minDist) continue;
+    const cross = Math.abs(v1x * v2y - v1y * v2x) / (l1 * l2);
+    const dot = (v1x * v2x + v1y * v2y) / (l1 * l2);
+    if (cross < 1e-3 && dot > 0) continue;
+    cleaned.push(curr);
+  }
+  return cleaned.length >= 3 ? cleaned : deduped;
+}
+
 export function polygonSignedArea(pts) {
   let area = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -522,7 +547,13 @@ export function createSmoothRecessedTerrainAndWater({
  * - Crisp raised side parapet guardrails
  * - Solid vertical architectural piers seated down into the riverbed (100% 3D-printable without supports!)
  */
-export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfaceY, sampleLandY) {
+export function createArchitecturalBridgeGeometry(
+  pointsMm,
+  widthMm,
+  sampleSurfaceY,
+  sampleLandY,
+  isPointOnLand = () => true
+) {
   if (!pointsMm || pointsMm.length < 2) return null;
 
   // Compute cumulative arc length along the bridge polyline
@@ -532,24 +563,72 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
     cumLen.push(cumLen[i - 1] + seg);
   }
   const totalLen = cumLen[cumLen.length - 1];
-  if (totalLen < 0.4) return null;
+  if (totalLen < 0.6) return null;
 
-  const pStart = pointsMm[0];
-  const pEnd = pointsMm[pointsMm.length - 1];
-  const bankStartY = sampleLandY(pStart[0], pStart[1]);
-  const bankEndY = sampleLandY(pEnd[0], pEnd[1]);
-
-  // Subtle architectural camber (+0.45mm gentle rise at mid-span, cleanly above both banks & water)
-  const deckAtFraction = (t) => {
-    const lin = bankStartY * (1 - t) + bankEndY * t;
-    const camber = Math.sin(t * Math.PI) * Math.min(0.65, totalLen * 0.025);
-    return lin + 0.55 + camber;
+  const sampleAtDist = (dist) => {
+    const clamped = Math.max(0, Math.min(totalLen, dist));
+    let segIdx = 0;
+    while (segIdx < cumLen.length - 2 && cumLen[segIdx + 1] < clamped) segIdx++;
+    const segLen = Math.max(1e-5, cumLen[segIdx + 1] - cumLen[segIdx]);
+    const localT = (clamped - cumLen[segIdx]) / segLen;
+    const a = pointsMm[segIdx];
+    const b = pointsMm[segIdx + 1];
+    return [a[0] + (b[0] - a[0]) * localT, a[1] + (b[1] - a[1]) * localT];
   };
 
-  const deckThick = Math.max(0.65, Math.min(1.0, widthMm * 0.36));
-  const railH = Math.max(0.28, Math.min(0.45, widthMm * 0.16));
-  const railW = Math.max(0.22, Math.min(0.34, widthMm * 0.12));
-  const bridgeW = Math.max(widthMm * 1.12, 1.35);
+  const sampleBankAnchorY = (fromStart) => {
+    const p0 = fromStart ? pointsMm[0] : pointsMm[pointsMm.length - 1];
+    const p1 = fromStart ? pointsMm[1] : pointsMm[pointsMm.length - 2];
+    const dx = p0[0] - p1[0];
+    const dy = p0[1] - p1[1];
+    const len = Math.max(1e-5, Math.hypot(dx, dy));
+    const ux = dx / len;
+    const uy = dy / len;
+
+    let bestY = sampleLandY(p0[0], p0[1]);
+    for (const dOut of [0.8, 1.8, 2.5]) {
+      const px = p0[0] + ux * dOut;
+      const py = p0[1] + uy * dOut;
+      if (isPointOnLand(px, py)) {
+        bestY = Math.max(bestY, sampleLandY(px, py));
+      }
+    }
+    const maxScan = Math.min(totalLen * 0.16, 4.5);
+    for (const frac of [0.33, 0.66, 1.0]) {
+      const dist = fromStart ? maxScan * frac : totalLen - maxScan * frac;
+      const [px, py] = sampleAtDist(dist);
+      if (isPointOnLand(px, py)) {
+        bestY = Math.max(bestY, sampleLandY(px, py));
+      }
+    }
+    return bestY;
+  };
+
+  const bankStartY = sampleBankAnchorY(true);
+  const bankEndY = sampleBankAnchorY(false);
+
+  // Sample clearance along span so bridge stays cleanly above river valley walls & mid-stream obstacles
+  let extraClearance = 0;
+  for (let k = 1; k <= 7; k++) {
+    const t = k / 8;
+    const [px, py] = sampleAtDist(t * totalLen);
+    const lin = bankStartY * (1 - t) + bankEndY * t;
+    const surf = sampleSurfaceY(px, py);
+    if (surf + 0.75 > lin + 0.5) {
+      extraClearance = Math.max(extraClearance, (surf + 0.75 - (lin + 0.5)) / Math.max(0.35, Math.sin(t * Math.PI)));
+    }
+  }
+
+  const deckAtFraction = (t) => {
+    const lin = bankStartY * (1 - t) + bankEndY * t;
+    const camber = Math.sin(t * Math.PI) * (Math.min(0.45, totalLen * 0.018) + Math.min(1.6, extraClearance));
+    return lin + 0.48 + camber;
+  };
+
+  const deckThick = Math.max(0.7, Math.min(1.15, widthMm * 0.32));
+  const railH = 0.28;
+  const railW = Math.min(0.3, Math.max(0.22, widthMm * 0.1));
+  const bridgeW = Math.max(widthMm * 1.06, 1.3);
 
   const positions = [];
   const pushTri = (a, b, c) => {
@@ -591,9 +670,9 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
     pushTri(p1bl, p1tl, p1tr); pushTri(p1bl, p1tr, p1br);
   };
 
-  const pushPillar = (cx, cy, botY, topY, wAlong, wAcross, angleRad) => {
+  const pushPillar = (cx, cy, botY, topY, wAlong, wAcross, angleRad, addHaunches = false) => {
     const h = topY - botY;
-    if (h < 0.35) return;
+    if (h < 0.45) return;
     const cos = Math.cos(angleRad);
     const sin = Math.sin(angleRad);
     const hx = wAlong * 0.5;
@@ -619,9 +698,50 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
     pushTri(b3, b0, t0); pushTri(b3, t0, t3);
     pushTri(t0, t1, t2); pushTri(t0, t2, t3);
     pushTri(b0, b2, b1); pushTri(b0, b3, b2);
+
+    // Subtle 45-degree arched haunch brackets under deck (classic masonry viaduct silhouette + self-supporting overhang)
+    if (addHaunches && h > 1.2) {
+      const flareL = Math.min(1.45, Math.max(0.75, h * 0.45));
+      const flareD = Math.min(1.25, Math.max(0.65, h * 0.48));
+      const hhz = hz * 0.96;
+      const inX = Math.max(0.05, hx - 0.08);
+      for (const dir of [1, -1]) {
+        const innerX = dir * inX;
+        const outerX = dir * (hx + flareL);
+        const topHaunchY = topY + 0.14;
+        const tipBottomY = topY - flareD;
+        const pInBotL = v(innerX, tipBottomY, -hhz);
+        const pInBotR = v(innerX, tipBottomY, hhz);
+        const pInTopL = v(innerX, topHaunchY, -hhz);
+        const pInTopR = v(innerX, topHaunchY, hhz);
+        const pOutTopL = v(outerX, topHaunchY, -hhz);
+        const pOutTopR = v(outerX, topHaunchY, hhz);
+
+        // Side triangles + diagonal soffit + top cap + back cap
+        if (dir > 0) {
+          pushTri(pInBotL, pOutTopL, pInTopL);
+          pushTri(pInBotR, pInTopR, pOutTopR);
+          pushTri(pInTopL, pOutTopL, pOutTopR);
+          pushTri(pInTopL, pOutTopR, pInTopR);
+          pushTri(pInBotL, pInBotR, pOutTopR);
+          pushTri(pInBotL, pOutTopR, pOutTopL);
+          pushTri(pInBotL, pInTopL, pInTopR);
+          pushTri(pInBotL, pInTopR, pInBotR);
+        } else {
+          pushTri(pInBotL, pInTopL, pOutTopL);
+          pushTri(pInBotR, pOutTopR, pInTopR);
+          pushTri(pInTopL, pInTopR, pOutTopR);
+          pushTri(pInTopL, pOutTopR, pOutTopL);
+          pushTri(pInBotL, pOutTopL, pOutTopR);
+          pushTri(pInBotL, pOutTopR, pInBotR);
+          pushTri(pInBotL, pInBotR, pInTopR);
+          pushTri(pInBotL, pInTopR, pInTopL);
+        }
+      }
+    }
   };
 
-  // Build straight deck + crisp side parapet rails along each polyline segment
+  // Build continuous level/graded deck + subtle side parapet rails along span
   for (let i = 0; i < pointsMm.length - 1; i++) {
     const a = pointsMm[i];
     const b = pointsMm[i + 1];
@@ -630,11 +750,9 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
     const y0 = deckAtFraction(t0);
     const y1 = deckAtFraction(t1);
 
-    // Main bridge deck
     pushBoxSegment(a[0], a[1], y0, b[0], b[1], y1, bridgeW * 0.5, -deckThick, 0);
 
-    // Left & right parapet guardrails (only on wider vehicle/main bridges so narrow footbridges stay sleek)
-    if (bridgeW >= 1.85) {
+    if (bridgeW >= 1.7) {
       const dx = b[0] - a[0];
       const dy = b[1] - a[1];
       const len = Math.hypot(dx, dy);
@@ -647,14 +765,11 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
     }
   }
 
-  // Place clean architectural piers along the bridge span (fewer, cleaner piers without clutter)
-  const pierSpacing = Math.max(9.5, totalLen / 3.2);
-  const pierCount = Math.min(4, Math.max(1, Math.floor(totalLen / pierSpacing)));
-  for (let p = 0; p <= pierCount; p++) {
-    // Include abutments at ends (0 and 1) plus intermediate river piers
-    const t = pierCount === 0 ? 0.5 : p / pierCount;
+  // Place clean predictable masonry piers strictly where vertical clearance justifies them
+  const spanCount = totalLen < 12 ? 1 : Math.min(5, Math.max(1, Math.round(totalLen / 12.5)));
+  for (let p = 0; p <= spanCount; p++) {
+    const t = spanCount === 0 ? 0.5 : p / spanCount;
     const targetDist = t * totalLen;
-    // Locate segment at targetDist
     let segIdx = 0;
     while (segIdx < cumLen.length - 2 && cumLen[segIdx + 1] < targetDist) segIdx++;
     const segLen = Math.max(1e-5, cumLen[segIdx + 1] - cumLen[segIdx]);
@@ -667,11 +782,23 @@ export function createArchitecturalBridgeGeometry(pointsMm, widthMm, sampleSurfa
 
     const deckY = deckAtFraction(t);
     const groundY = sampleSurfaceY(px, py);
-    const isEndAbutment = p === 0 || p === pierCount;
-    const pierThickAlong = isEndAbutment ? Math.max(1.3, bridgeW * 0.7) : Math.max(0.9, bridgeW * 0.42);
-    const pierWidthAcross = bridgeW * (isEndAbutment ? 1.04 : 0.88);
-    // Anchor pier 0.8mm into riverbed/bank for solid 3D print attachment
-    pushPillar(px, py, Math.max(0.8, groundY - 0.8), deckY - deckThick * 0.35, pierThickAlong, pierWidthAcross, angle);
+    const clearance = deckY - groundY;
+    const isEndAbutment = p === 0 || p === spanCount;
+    if (isEndAbutment && clearance < 0.7) continue;
+    if (!isEndAbutment && clearance < 1.15) continue;
+
+    const pierThickAlong = isEndAbutment ? Math.max(1.25, bridgeW * 0.56) : Math.max(0.85, bridgeW * 0.32);
+    const pierWidthAcross = bridgeW * (isEndAbutment ? 1.02 : 0.88);
+    pushPillar(
+      px,
+      py,
+      Math.max(0.6, groundY - 1.0),
+      deckY - deckThick * 0.35,
+      pierThickAlong,
+      pierWidthAcross,
+      angle,
+      !isEndAbutment && totalLen >= 11
+    );
   }
 
   if (positions.length === 0) return null;
@@ -812,9 +939,10 @@ export function mergeBufferGeometries(geometries) {
  */
 export function createExtrudedPrismGeometry(outerMm, holesMm, bottomY, topY) {
   const height = topY - bottomY;
-  if (!outerMm || outerMm.length < 3 || height <= 0.05) return null;
+  const outerCleaned = cleanPolygonRing(outerMm, 0.03);
+  if (outerCleaned.length < 3 || height <= 0.05) return null;
 
-  let outer = outerMm;
+  let outer = outerCleaned;
   if (polygonSignedArea(outer) < 0) {
     outer = [...outer].reverse();
   }
