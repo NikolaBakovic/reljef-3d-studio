@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeBufferGeometries } from './geometryUtils.js';
-import { WORLD_LANDMARKS } from './worldLandmarks.js';
 
 /**
  * Curated high-detail, 100% watertight print-ready architectural landmark generators
@@ -611,7 +610,6 @@ export const LANDMARK_REGISTRY = [
     clearRadiusMeters: 34,
     buildMeters: buildArcDeTriompheMeters,
   },
-  ...WORLD_LANDMARKS,
 ];
 
 /**

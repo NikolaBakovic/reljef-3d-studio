@@ -1,13 +1,5 @@
 export const PRESET_LOCATIONS = [
   {
-    name: 'Porto — Most Dom Luís I & Douro',
-    title: 'PORTO',
-    subtitle: 'PORTUGAL · PONTE DOM LUÍS I',
-    lat: 41.1402,
-    lon: -8.6095,
-    sizeMeters: 750,
-  },
-  {
     name: 'Beograd — Kalemegdan (Sava & Dunav)',
     title: 'BEOGRAD',
     subtitle: 'SRBIJA · KALEMEGDAN',
@@ -22,14 +14,6 @@ export const PRESET_LOCATIONS = [
     lat: 44.8053,
     lon: 20.4466,
     sizeMeters: 750,
-  },
-  {
-    name: 'Beograd — Most na Adi & Sava',
-    title: 'BEOGRAD',
-    subtitle: 'SRBIJA · MOST NA ADI',
-    lat: 44.7950,
-    lon: 20.4263,
-    sizeMeters: 850,
   },
   {
     name: 'Beograd — Hram Svetog Save',
@@ -54,30 +38,6 @@ export const PRESET_LOCATIONS = [
     lat: 48.85826,
     lon: 2.29451,
     sizeMeters: 850,
-  },
-  {
-    name: 'London — Tower Bridge & Temza',
-    title: 'LONDON',
-    subtitle: 'UK · TOWER BRIDGE',
-    lat: 51.5056,
-    lon: -0.0753,
-    sizeMeters: 750,
-  },
-  {
-    name: 'Rim — Koloseum',
-    title: 'ROMA',
-    subtitle: 'ITALIA · COLOSSEO',
-    lat: 41.8902,
-    lon: 12.4922,
-    sizeMeters: 650,
-  },
-  {
-    name: 'Barselona — Sagrada Família',
-    title: 'BARCELONA',
-    subtitle: 'SPAIN · SAGRADA FAMÍLIA',
-    lat: 41.4036,
-    lon: 2.1743,
-    sizeMeters: 650,
   },
   {
     name: 'Venecija — Trg Svetog Marka',
