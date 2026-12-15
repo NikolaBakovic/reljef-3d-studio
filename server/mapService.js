@@ -252,6 +252,52 @@ function parseRoofDirection(raw) {
   return Number.isFinite(num) ? ((num % 360) + 360) % 360 : null;
 }
 
+function isNonSurfaceBuilding(tags = {}) {
+  if (!tags) return false;
+  if (
+    tags.location === 'underground' ||
+    tags.tunnel === 'yes' ||
+    tags.parking === 'underground' ||
+    tags.covered === 'underground'
+  ) {
+    return true;
+  }
+
+  const buildingTag = String(tags.building || '').toLowerCase();
+  if (
+    buildingTag === 'underground' ||
+    buildingTag === 'proposed' ||
+    buildingTag === 'demolished' ||
+    buildingTag === 'razed' ||
+    buildingTag === 'construction'
+  ) {
+    return true;
+  }
+  if ((tags.proposed || tags.construction) && !tags.building) {
+    return true;
+  }
+
+  const explicitHeight = parseMetersTag(tags.height) || 0;
+  const explicitLevels = parseMetersTag(tags['building:levels']) || 0;
+  const hasAboveGroundVolume = explicitHeight > 2 || explicitLevels > 0;
+
+  if (tags.layer !== undefined) {
+    const layer = parseFloat(tags.layer);
+    if (Number.isFinite(layer) && layer < 0 && !hasAboveGroundVolume) {
+      return true;
+    }
+  }
+
+  if (tags.level !== undefined && !String(tags.level).includes(';')) {
+    const level = parseFloat(tags.level);
+    if (Number.isFinite(level) && level < 0 && !hasAboveGroundVolume) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function extractBuildingMetadata(id, outer, holes, tags = {}) {
   const height = estimateBuildingHeight(tags);
   const minHeight = Math.min(parseMinHeight(tags), Math.max(0, height - 0.5));
@@ -588,6 +634,7 @@ function parseOsmElements(data, lat, lon, bounds) {
     const isBuilding = Boolean(tags.building || (tags['building:part'] && tags['building:part'] !== 'no'));
     const isWater = tags.natural === 'water' || tags.waterway === 'riverbank';
     if (!isBuilding && !isWater) continue;
+    if (isBuilding && isNonSurfaceBuilding(tags)) continue;
 
     const outerChains = [];
     const innerChains = [];
@@ -629,6 +676,7 @@ function parseOsmElements(data, lat, lon, bounds) {
     const isTower = tags.man_made === 'tower' && pts.length >= 3;
 
     if ((isBuilding || isBuildingPart || isTower) && !seenRelationWays.has(el.id)) {
+      if (isNonSurfaceBuilding(tags)) continue;
       if (pts.length >= 3) {
         rawBuildings.push(extractBuildingMetadata(`way-${el.id}`, pts, [], tags));
       }
@@ -731,14 +779,16 @@ function parseOsmElements(data, lat, lon, bounds) {
   }
 
   // OSM Simple 3D Buildings (S3DB) hierarchy resolution:
-  // If a building outline has `building:part=no` OR has >= 2 building:part children covering its footprint,
-  // suppress the outer shell so the detailed 3D building parts shine through (fixes Eiffel Tower & skyscrapers!).
+  // If a building outline has `building:part=no` OR has >= 2 ground-touching building:part children covering its footprint,
+  // suppress the outer shell so detailed 3D building parts shine through without stranding upper tiers in mid-air!
   const parts = rawBuildings.filter((b) => b.isPart);
-  const partMeta = parts.map((p) => ({
-    part: p,
-    centroid: ringCentroid(p.outer),
-    area: ringAreaAbs(p.outer),
-  }));
+  const groundPartMeta = parts
+    .filter((p) => p.minHeight <= 1.5)
+    .map((p) => ({
+      part: p,
+      centroid: ringCentroid(p.outer),
+      area: ringAreaAbs(p.outer),
+    }));
 
   const buildings = [];
   for (const b of rawBuildings) {
@@ -754,20 +804,18 @@ function parseOsmElements(data, lat, lon, bounds) {
       continue;
     }
 
-    // Check if detailed building:part pieces significantly cover this outer outline
+    // Only suppress outer outline if >= 2 ground-touching parts cover > 65% of its footprint
     const bArea = ringAreaAbs(b.outer);
-    if (bArea > 80 && partMeta.length > 0) {
+    if (bArea > 80 && groundPartMeta.length >= 2) {
       let coveredArea = 0;
       let childCount = 0;
-      for (const pm of partMeta) {
+      for (const pm of groundPartMeta) {
         if (pointInPolygon(pm.centroid, b.outer)) {
           childCount++;
           coveredArea += pm.area;
         }
       }
-      // If >= 3 parts cover > 65% of the footprint (e.g. skyscrapers/monuments with full S3DB parts), skip outer shell
-      // (Note: for Hram Svetog Save where only the central dome/drum are parts covering ~35%, keep outer cathedral base!)
-      if (childCount >= 3 && coveredArea >= bArea * 0.65) {
+      if (childCount >= 2 && coveredArea >= bArea * 0.65) {
         continue;
       }
     }
@@ -775,45 +823,127 @@ function parseOsmElements(data, lat, lon, bounds) {
     buildings.push(b);
   }
 
+  // No-floating-parts guard: if a building:part has minHeight > 0.5m, ensure a ground-level building sits underneath it;
+  // otherwise anchor it to the ground so no upper floor ever hovers disconnected in 3D print!
+  const groundSupport = buildings
+    .filter((g) => g.minHeight <= 1.5 && g.outer && g.outer.length >= 3)
+    .map((g) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of g.outer) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      return {
+        b: g,
+        minX: minX - 2,
+        maxX: maxX + 2,
+        minY: minY - 2,
+        maxY: maxY + 2,
+        centroid: ringCentroid(g.outer),
+      };
+    });
+
+  for (const b of buildings) {
+    if (b.minHeight <= 0.5) continue;
+    const [cx, cy] = ringCentroid(b.outer);
+    let hasSupport = false;
+    for (const sup of groundSupport) {
+      if (sup.b === b) continue;
+      if (cx >= sup.minX && cx <= sup.maxX && cy >= sup.minY && cy <= sup.maxY) {
+        if (
+          pointInPolygon([cx, cy], sup.b.outer) ||
+          pointInPolygon(sup.centroid, b.outer) ||
+          b.outer.some((pt) => pointInPolygon(pt, sup.b.outer))
+        ) {
+          hasSupport = true;
+          break;
+        }
+      }
+    }
+    if (!hasSupport) {
+      b.minHeight = 0;
+    }
+  }
+
   return { buildings, waterPolygons, waterLines, parks, roads, footways, pitches, railways, trees, bridges };
 }
 
-function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters = 500) {
+function makeBboxList(polys = [], pad = 0) {
+  return polys
+    .filter((p) => p?.outer && p.outer.length >= 3)
+    .map((p) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of p.outer) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      return {
+        minX: minX - pad,
+        maxX: maxX + pad,
+        minY: minY - pad,
+        maxY: maxY + pad,
+        cx: (minX + maxX) * 0.5,
+        cy: (minY + maxY) * 0.5,
+        ring: p.outer,
+      };
+    });
+}
+
+function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters = 500, osmParks = [], osmWater = []) {
   if (!mvtBuildings || mvtBuildings.length === 0) return osmBuildings;
   if (!osmBuildings || osmBuildings.length === 0) return mvtBuildings;
 
-  const osmBoxes = osmBuildings.map((b) => {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const [x, y] of b.outer) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-    return {
-      minX: minX - 2.5,
-      maxX: maxX + 2.5,
-      minY: minY - 2.5,
-      maxY: maxY + 2.5,
-      cx: (minX + maxX) * 0.5,
-      cy: (minY + maxY) * 0.5,
-      ring: b.outer,
-    };
-  });
+  const osmBoxes = makeBboxList(osmBuildings, 8.0);
+  const osmParkBoxes = makeBboxList(osmParks, 0);
+  const osmWaterBoxes = makeBboxList(osmWater, 1.5);
 
   const merged = [...osmBuildings];
   const addedCentroids = [];
   const limit = halfMeters + 35;
+  const urbanRadiusSq = 155 * 155;
 
   for (const mb of mvtBuildings) {
     if (!mb.outer || mb.outer.length < 3) continue;
     const [cx, cy] = ringCentroid(mb.outer);
     if (Math.abs(cx) > limit || Math.abs(cy) > limit) continue;
 
+    // 1. Skip MVT footprints that fall inside mapped OSM water or OSM urban parks/squares
+    let inWaterOrPark = false;
+    for (const wb of osmWaterBoxes) {
+      if (cx >= wb.minX && cx <= wb.maxX && cy >= wb.minY && cy <= wb.maxY && pointInPolygon([cx, cy], wb.ring)) {
+        inWaterOrPark = true;
+        break;
+      }
+    }
+    if (!inWaterOrPark) {
+      for (const pb of osmParkBoxes) {
+        if (cx >= pb.minX && cx <= pb.maxX && cy >= pb.minY && cy <= pb.maxY && pointInPolygon([cx, cy], pb.ring)) {
+          inWaterOrPark = true;
+          break;
+        }
+      }
+    }
+    if (inWaterOrPark) continue;
+
+    // 2. Skip if covered by or adjacent to an OSM building, OR if OSM already maps this neighborhood densely (>= 4 buildings within 155m)
     let coveredByOsm = false;
+    let nearbyOsmCount = 0;
     for (const ob of osmBoxes) {
+      const dx = cx - ob.cx;
+      const dy = cy - ob.cy;
+      if (dx * dx + dy * dy <= urbanRadiusSq) {
+        nearbyOsmCount++;
+        if (nearbyOsmCount >= 4) {
+          coveredByOsm = true;
+          break;
+        }
+      }
       if (cx >= ob.minX && cx <= ob.maxX && cy >= ob.minY && cy <= ob.maxY) {
-        if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(cx - ob.cx, cy - ob.cy) < 6) {
+        if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(dx, dy) < 8) {
           coveredByOsm = true;
           break;
         }
@@ -840,7 +970,7 @@ function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters =
 export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
   const clampedSize = Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v6:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cacheKey = `v7:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
@@ -867,7 +997,9 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900 }) {
   const buildings = mergeBuildingsHybrid(
     osmParsed?.buildings || [],
     mtVector?.mvtBuildings || [],
-    clampedSize / 2
+    clampedSize / 2,
+    osmParsed?.parks || [],
+    mtVector?.waterPolygons || osmParsed?.waterPolygons || []
   );
 
   const waterPolygons =

@@ -184,34 +184,51 @@ function buildEiffelTowerMeters() {
   addLegSegment(22, 42, 40, 33, 16.5, 13.5);
   addLegSegment(40, 58, 33, 27.5, 13.5, 11.5);
 
-  // 3. Four iconic Eiffel arches connecting the legs around y = 26..48m
-  const archSteps = 9;
-  for (let side = 0; side < 4; side++) {
-    const rot = (side * Math.PI) / 2;
-    for (let i = 0; i < archSteps; i++) {
-      const t0 = i / archSteps;
-      const t1 = (i + 1) / archSteps;
-      const tm = (t0 + t1) / 2;
-      const u = (tm - 0.5) * 62;
-      const archY = 25 + Math.sin(tm * Math.PI) * 20;
-      const seg = makeBox(9.5, 5.2, 6.2, u, archY, 34 - Math.sin(tm * Math.PI) * 4);
-      seg.rotateY(rot);
-      parts.push(seg);
-    }
+  // 3. Four smooth, solid extruded parabolic arch spandrels deeply anchored into legs & 1st deck (100% print-ready)
+  const archSpanHalf = 37;
+  const archBaseY = 22;
+  const archTopY = 58.2;
+  const archApexY = 46;
+  const archClearHalf = 29;
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-archSpanHalf, archBaseY);
+  archShape.lineTo(-30.5, archTopY);
+  archShape.lineTo(30.5, archTopY);
+  archShape.lineTo(archSpanHalf, archBaseY);
+  archShape.lineTo(archClearHalf, archBaseY);
+  const archSegs = 24;
+  for (let i = 1; i <= archSegs; i++) {
+    const t = i / archSegs;
+    const angle = t * Math.PI;
+    const ax = Math.cos(angle) * archClearHalf;
+    const ay = archBaseY + Math.sin(angle) * (archApexY - archBaseY);
+    archShape.lineTo(ax, ay);
   }
+  archShape.closePath();
+
+  const archProto = new THREE.ExtrudeGeometry(archShape, {
+    depth: 7.4,
+    bevelEnabled: false,
+    curveSegments: 1,
+    steps: 1,
+  });
+  archProto.translate(0, 0, -3.7 + 31.8);
+  for (let side = 0; side < 4; side++) {
+    const g = archProto.clone();
+    g.rotateY((side * Math.PI) / 2);
+    parts.push(g);
+  }
+  archProto.dispose();
 
   // 4. First Observation Deck (57m — wide 72m square cantilevered gallery)
   parts.push(makeBox(74, 5.5, 74, 0, 57, 0));
   parts.push(makeBox(68, 7.0, 68, 0, 62.5, 0));
   parts.push(makeBox(75, 2.6, 75, 0, 66.2, 0));
 
-  // 5. Middle curved legs (65m -> 115m in 3 steps)
-  addLegSegment(64, 83, 25, 20, 11.0, 9.2);
-  addLegSegment(81, 100, 20, 16, 9.2, 7.8);
-  addLegSegment(98, 116, 16, 13, 7.8, 6.8);
-
-  // Cross-bracing collar mid-way between 1st & 2nd floor
-  parts.push(makeBox(42, 3.0, 42, 0, 88, 0));
+  // 5. Middle curved legs (64m -> 116m in 3 reinforced steps, clean open lattice center)
+  addLegSegment(64, 83, 25, 20, 11.4, 9.6);
+  addLegSegment(81, 100, 20, 16, 9.6, 8.2);
+  addLegSegment(98, 116, 16, 13, 8.2, 7.2);
 
   // 6. Second Observation Deck (115m — 42m square double gallery)
   parts.push(makeBox(44, 5.5, 44, 0, 116, 0));
@@ -241,8 +258,8 @@ function buildEiffelTowerMeters() {
   parts.push(makeCyl(5.5, 6.8, 9.0, 16, 0, 295.5, 0));
   parts.push(makeDome(5.5, 6.2, 5.5, 0, 299.5, 0, 16));
 
-  // 9. Broadcast Antenna Spire (304m -> 330m)
-  parts.push(makeCyl(1.2, 2.4, 26, 10, 0, 317, 0));
+  // 9. Reinforced Broadcast Antenna Spire (304m -> 330m)
+  parts.push(makeCyl(1.7, 3.0, 26, 10, 0, 317, 0));
 
   const merged = mergeBufferGeometries(parts);
   // Rotate 45 deg to match real Champs de Mars orientation
@@ -278,25 +295,77 @@ function buildCrkvaSvetogMarkaMeters() {
 }
 
 /**
- * KULA BEOGRAD (Belgrade Waterfront — iconic 168m twisting tapered tower)
+ * KULA BEOGRAD (Belgrade Waterfront — iconic 168m smooth twisting hourglass tower)
  */
 function buildKulaBeogradMeters() {
   const parts = [];
   // Wide riverside podium
-  parts.push(makeBox(68, 14, 54, 0, 7, 0));
-  // Twisting tower shaft in 14 stepped slices rotating 90 degrees total
-  const slices = 14;
-  for (let i = 0; i < slices; i++) {
-    const t = i / (slices - 1);
-    const y = 14 + t * 148;
-    const h = 152 / slices + 1.2;
-    const w = 44 - Math.sin(t * Math.PI) * 11 - t * 6;
-    const d = 24 + Math.sin(t * Math.PI) * 5;
+  parts.push(makeBox(64, 14, 48, 0, 7, 0));
+
+  // Smooth watertight twisted loft across 24 vertical rings (from y=13m to 168m)
+  const rings = 24;
+  const segs = 28;
+  const ringVerts = [];
+  for (let ir = 0; ir <= rings; ir++) {
+    const t = ir / rings;
+    const y = 13 + t * 155;
+    // Narrower pinched waist around t = 0.45, gracefully flared shoulders at base & crown
+    const waist = 1 - 0.14 * Math.sin(t * Math.PI);
+    const rx = (22 - t * 3.5) * waist;
+    const rz = (12.5 + t * 1.5) * waist;
     const twist = t * (Math.PI / 2);
-    parts.push(makeBox(w, h, d, 0, y + h / 2, 0, twist));
+    const cosT = Math.cos(twist);
+    const sinT = Math.sin(twist);
+
+    const ring = [];
+    for (let is = 0; is < segs; is++) {
+      const phi = (is / segs) * Math.PI * 2;
+      const cx = Math.cos(phi);
+      const sz = Math.sin(phi);
+      // Rounded-rectangle superellipse profile (p=4)
+      const lx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.52) * rx;
+      const lz = -Math.sign(sz) * Math.pow(Math.abs(sz), 0.52) * rz;
+      const wx = lx * cosT - lz * sinT;
+      const wz = lx * sinT + lz * cosT;
+      ring.push([wx, y, wz]);
+    }
+    ringVerts.push(ring);
   }
-  // Crown bevel
-  parts.push(makeBox(26, 7, 22, 0, 164, 0, Math.PI / 2));
+
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+
+  for (let ir = 0; ir < rings; ir++) {
+    const r0 = ringVerts[ir];
+    const r1 = ringVerts[ir + 1];
+    for (let is = 0; is < segs; is++) {
+      const next = (is + 1) % segs;
+      const a = r0[is];
+      const b = r0[next];
+      const c = r1[is];
+      const d = r1[next];
+      pushTri(a, b, d);
+      pushTri(a, d, c);
+    }
+  }
+
+  // Watertight bottom & top caps
+  const botCenter = [0, 13, 0];
+  const topCenter = [0, 168, 0];
+  const botRing = ringVerts[0];
+  const topRing = ringVerts[rings];
+  for (let is = 0; is < segs; is++) {
+    const next = (is + 1) % segs;
+    pushTri(botCenter, botRing[next], botRing[is]);
+    pushTri(topCenter, topRing[is], topRing[next]);
+  }
+
+  const loft = new THREE.BufferGeometry();
+  loft.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  parts.push(loft);
+
   return mergeBufferGeometries(parts);
 }
 
@@ -400,15 +469,58 @@ function buildNoviSadCathedralMeters() {
 }
 
 /**
- * TRIUMPHAL ARCH / ARC DE TRIOMPHE (Paris)
+ * TRIUMPHAL ARCH / ARC DE TRIOMPHE (Paris — sculpted neoclassical vault monument)
  */
 function buildArcDeTriompheMeters() {
   const parts = [];
-  // Two thick side piers + central top attic leaving iconic vault opening
-  parts.push(makeBox(14, 31, 22, -15, 15.5, 0));
-  parts.push(makeBox(14, 31, 22, 15, 15.5, 0));
-  parts.push(makeBox(46, 17, 22, 0, 39.5, 0));
-  parts.push(makeBox(48, 3.2, 24, 0, 48.5, 0));
+
+  // 1. Main body with smooth semi-circular main vault opening (45m wide x 35m tall x 22m deep)
+  const archHalf = 7.4;
+  const springY = 14.5;
+  const crownY = 29.0;
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-22.5, 0);
+  bodyShape.lineTo(-22.5, 35.5);
+  bodyShape.lineTo(22.5, 35.5);
+  bodyShape.lineTo(22.5, 0);
+  bodyShape.lineTo(archHalf, 0);
+  bodyShape.lineTo(archHalf, springY);
+  const segs = 24;
+  for (let i = 1; i <= segs; i++) {
+    const angle = (i / segs) * Math.PI;
+    const ax = Math.cos(angle) * archHalf;
+    const ay = springY + Math.sin(angle) * (crownY - springY);
+    bodyShape.lineTo(ax, ay);
+  }
+  bodyShape.lineTo(-archHalf, 0);
+  bodyShape.closePath();
+
+  const mainBody = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: 22,
+    bevelEnabled: false,
+    curveSegments: 1,
+    steps: 1,
+  });
+  mainBody.translate(0, 0, -11);
+  parts.push(mainBody);
+
+  // 2. Stepped stone base plinths around the two piers
+  parts.push(makeBox(16.6, 3.2, 23.6, -14.95, 1.6, 0));
+  parts.push(makeBox(16.6, 3.2, 23.6, 14.95, 1.6, 0));
+
+  // 3. Relief pilaster pedestals flanking the main archway (front & back)
+  for (const sx of [-15.2, 15.2]) {
+    parts.push(makeBox(7.2, 11.0, 23.2, sx, 9.0, 0));
+  }
+
+  // 4. Neoclassical entablature + projecting main cornice (y = 34.5..38.5m)
+  parts.push(makeBox(46.2, 2.2, 23.2, 0, 35.2, 0));
+  parts.push(makeBox(48.0, 2.4, 24.8, 0, 37.4, 0));
+
+  // 5. Attic frieze level (y = 38.5..47.5m) & crowning cornice (to 50m)
+  parts.push(makeBox(45.2, 9.0, 22.0, 0, 43.0, 0));
+  parts.push(makeBox(47.2, 2.5, 24.0, 0, 48.6, 0));
+
   return mergeBufferGeometries(parts);
 }
 
@@ -420,28 +532,28 @@ export const LANDMARK_REGISTRY = [
   {
     id: 'hram-svetog-save',
     name: 'Hram Svetog Save',
-    lat: 44.79813,
-    lon: 20.46854,
-    rotationDeg: -31,
-    clearRadiusMeters: 52,
+    lat: 44.798051,
+    lon: 20.469200,
+    rotationDeg: 9.4,
+    clearRadiusMeters: 58,
     buildMeters: buildHramSvetogSaveMeters,
   },
   {
     id: 'crkva-svetog-marka',
     name: 'Crkva Svetog Marka',
-    lat: 44.81016,
-    lon: 20.46848,
-    rotationDeg: -36,
-    clearRadiusMeters: 34,
+    lat: 44.810532,
+    lon: 20.469027,
+    rotationDeg: -29,
+    clearRadiusMeters: 42,
     buildMeters: buildCrkvaSvetogMarkaMeters,
   },
   {
     id: 'kula-beograd',
     name: 'Kula Beograd',
-    lat: 44.80342,
-    lon: 20.44658,
-    rotationDeg: 20,
-    clearRadiusMeters: 42,
+    lat: 44.805261,
+    lon: 20.446593,
+    rotationDeg: 10,
+    clearRadiusMeters: 44,
     buildMeters: buildKulaBeogradMeters,
   },
   {
@@ -450,52 +562,52 @@ export const LANDMARK_REGISTRY = [
     lat: 44.82301,
     lon: 20.44781,
     rotationDeg: 0,
-    clearRadiusMeters: 12,
+    clearRadiusMeters: 14,
     buildMeters: buildPobednikMeters,
   },
   {
     id: 'geneks-kula',
     name: 'Geneks Kula',
-    lat: 44.82032,
-    lon: 20.40472,
-    rotationDeg: -14,
-    clearRadiusMeters: 38,
+    lat: 44.820226,
+    lon: 20.404898,
+    rotationDeg: 58,
+    clearRadiusMeters: 42,
     buildMeters: buildGeneksKulaMeters,
   },
   {
     id: 'avalski-toranj',
     name: 'Avalski Toranj',
-    lat: 44.69583,
-    lon: 20.51444,
+    lat: 44.696184,
+    lon: 20.514439,
     rotationDeg: 0,
-    clearRadiusMeters: 24,
+    clearRadiusMeters: 28,
     buildMeters: buildAvalskiToranjMeters,
   },
   {
     id: 'novi-sad-katedrala',
     name: 'Katedrala Imena Marijinog',
-    lat: 45.25505,
-    lon: 19.84531,
-    rotationDeg: 32,
-    clearRadiusMeters: 28,
+    lat: 45.255633,
+    lon: 19.845695,
+    rotationDeg: -32,
+    clearRadiusMeters: 34,
     buildMeters: buildNoviSadCathedralMeters,
   },
   {
     id: 'eiffel-tower',
     name: 'Tour Eiffel',
-    lat: 48.85837,
-    lon: 2.29448,
+    lat: 48.858264,
+    lon: 2.294512,
     rotationDeg: 0,
-    clearRadiusMeters: 74,
+    clearRadiusMeters: 82,
     buildMeters: buildEiffelTowerMeters,
   },
   {
     id: 'arc-de-triomphe',
     name: 'Arc de Triomphe',
-    lat: 48.87379,
-    lon: 2.29503,
-    rotationDeg: -26,
-    clearRadiusMeters: 28,
+    lat: 48.873746,
+    lon: 2.295029,
+    rotationDeg: 64,
+    clearRadiusMeters: 34,
     buildMeters: buildArcDeTriompheMeters,
   },
 ];

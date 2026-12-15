@@ -267,8 +267,10 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
           const feat = layer.feature(i);
           if (feat.type !== 3) continue;
           const props = feat.properties || {};
+          if (props.hide_3d === true) continue;
           const rawH = Number(props.render_height);
           const mh = Number(props.render_min_height) || 0;
+          if (mh < 0 || (Number.isFinite(rawH) && rawH <= 0)) continue;
           const polys = classifyTileRings(feat.loadGeometry(), x, y, z, layer.extent, centerLat, centerLon, bounds);
           for (let j = 0; j < polys.length; j++) {
             const outer = polys[j].outer;
