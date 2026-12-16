@@ -176,6 +176,11 @@ function createColorTerrainTexture({
   innerSizeMm,
   mmPerMeter,
   palette = COLOR_PALETTES.alpineClassic,
+  includeParks = true,
+  includeParkings = true,
+  includePlazas = true,
+  includePools = true,
+  includePlatforms = true,
   includeMainRoads = true,
   includeFootways = true,
   includePitches = true,
@@ -197,7 +202,7 @@ function createColorTerrainTexture({
   ctx.fillRect(0, 0, size, size);
 
   // Paint ESA WorldCover 10m landscape base (meadows, fields, rock, shrubs, urban ground)
-  if (landcover?.values?.length && landcover.gridSize) {
+  if (includeParks && landcover?.values?.length && landcover.gridSize) {
     const lg = landcover.gridSize;
     const lCanvas = document.createElement('canvas');
     lCanvas.width = lg;
@@ -313,128 +318,134 @@ function createColorTerrainTexture({
     }
   }
 
-  ctx.fillStyle = palette.park || '#3d8c4d';
-  for (const park of parks || []) {
-    if (!park.outer || park.outer.length < 3) continue;
-    ctx.beginPath();
-    park.outer.forEach(([x, y], idx) => {
-      const px = toCx(x * mmPerMeter);
-      const py = toCy(y * mmPerMeter);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    for (const hole of park.holes || []) {
-      if (!hole || hole.length < 3) continue;
-      hole.forEach(([x, y], idx) => {
+  if (includeParks) {
+    ctx.fillStyle = palette.park || '#3d8c4d';
+    for (const park of parks || []) {
+      if (!park.outer || park.outer.length < 3) continue;
+      ctx.beginPath();
+      park.outer.forEach(([x, y], idx) => {
         const px = toCx(x * mmPerMeter);
         const py = toCy(y * mmPerMeter);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
+      for (const hole of park.holes || []) {
+        if (!hole || hole.length < 3) continue;
+        hole.forEach(([x, y], idx) => {
+          const px = toCx(x * mmPerMeter);
+          const py = toCy(y * mmPerMeter);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      }
+      ctx.fill('evenodd');
     }
-    ctx.fill('evenodd');
-  }
 
-  // Paint real Meta/WRI 1m canopy forest floor under dense tree cover so mapped forests match terrain underneath
-  if (canopy?.values?.length && canopy.gridSize) {
-    const cg = canopy.gridSize;
-    const fCanvas = document.createElement('canvas');
-    fCanvas.width = cg;
-    fCanvas.height = cg;
-    const fCtx = fCanvas.getContext('2d');
-    if (fCtx) {
-      const fImg = fCtx.createImageData(cg, cg);
-      const fd = fImg.data;
-      const parkCol = new THREE.Color(palette.park || '#3d8c4d');
-      const pr = Math.round(parkCol.r * 255);
-      const pg = Math.round(parkCol.g * 255);
-      const pb = Math.round(parkCol.b * 255);
-      for (let r = 0; r < cg; r++) {
-        const cy = cg - 1 - r;
-        for (let c = 0; c < cg; c++) {
-          const h = canopy.values[r * cg + c] || 0;
-          const idx = (cy * cg + c) * 4;
-          if (h >= 3.5) {
-            fd[idx] = pr;
-            fd[idx + 1] = pg;
-            fd[idx + 2] = pb;
-            fd[idx + 3] = Math.round(Math.min(235, 175 + (h - 3.5) * 6));
-          } else {
-            fd[idx + 3] = 0;
+    // Paint real Meta/WRI 1m canopy forest floor under dense tree cover so mapped forests match terrain underneath
+    if (canopy?.values?.length && canopy.gridSize) {
+      const cg = canopy.gridSize;
+      const fCanvas = document.createElement('canvas');
+      fCanvas.width = cg;
+      fCanvas.height = cg;
+      const fCtx = fCanvas.getContext('2d');
+      if (fCtx) {
+        const fImg = fCtx.createImageData(cg, cg);
+        const fd = fImg.data;
+        const parkCol = new THREE.Color(palette.park || '#3d8c4d');
+        const pr = Math.round(parkCol.r * 255);
+        const pg = Math.round(parkCol.g * 255);
+        const pb = Math.round(parkCol.b * 255);
+        for (let r = 0; r < cg; r++) {
+          const cy = cg - 1 - r;
+          for (let c = 0; c < cg; c++) {
+            const h = canopy.values[r * cg + c] || 0;
+            const idx = (cy * cg + c) * 4;
+            if (h >= 3.5) {
+              fd[idx] = pr;
+              fd[idx + 1] = pg;
+              fd[idx + 2] = pb;
+              fd[idx + 3] = Math.round(Math.min(235, 175 + (h - 3.5) * 6));
+            } else {
+              fd[idx + 3] = 0;
+            }
           }
         }
+        fCtx.putImageData(fImg, 0, 0);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(fCanvas, 0, 0, size, size);
+        ctx.restore();
       }
-      fCtx.putImageData(fImg, 0, 0);
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(fCanvas, 0, 0, size, size);
-      ctx.restore();
     }
   }
 
   // Paint public squares & pedestrian stone plazas cleanly underneath roads/buildings
-  for (const pl of plazas || []) {
-    if (!pl?.outer || pl.outer.length < 3) continue;
-    const pts = pl.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
-    ctx.save();
-    ctx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-    ctx.closePath();
-    ctx.fillStyle = palette.plaza || '#dedbd2';
-    ctx.fill();
-    ctx.strokeStyle = palette.id === 'nightGold' ? 'rgba(255,255,255,0.08)' : 'rgba(60, 55, 48, 0.14)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.restore();
+  if (includePlazas) {
+    for (const pl of plazas || []) {
+      if (!pl?.outer || pl.outer.length < 3) continue;
+      const pts = pl.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+      ctx.fillStyle = palette.plaza || '#dedbd2';
+      ctx.fill();
+      ctx.strokeStyle = palette.id === 'nightGold' ? 'rgba(255,255,255,0.08)' : 'rgba(60, 55, 48, 0.14)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Paint open asphalt parking lots with subtle parking-bay lines for engineering contrast
-  for (const pk of parkings || []) {
-    if (!pk?.outer || pk.outer.length < 3) continue;
-    const pts = pk.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
-    ctx.save();
-    ctx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-    ctx.closePath();
-    ctx.fillStyle = palette.parking || '#545962';
-    ctx.fill();
-
-    let longest = 0;
-    let angle = 0;
-    let cx = 0;
-    let cy = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      cx += a[0];
-      cy += a[1];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l > longest) {
-        longest = l;
-        angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      }
-    }
-    if (longest >= 12) {
-      cx /= pts.length;
-      cy /= pts.length;
-      ctx.clip();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-      ctx.strokeStyle = 'rgba(255,255,255,0.20)';
-      ctx.lineWidth = Math.max(0.75, longest * 0.012);
-      const step = Math.max(5.5, 5.2 * mmPerMeter * (size / Math.max(innerSizeMm, 1)));
-      const span = longest * 1.4;
+  if (includeParkings) {
+    for (const pk of parkings || []) {
+      if (!pk?.outer || pk.outer.length < 3) continue;
+      const pts = pk.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
+      ctx.save();
       ctx.beginPath();
-      for (let y = -span; y <= span; y += step) {
-        ctx.moveTo(-span, y);
-        ctx.lineTo(span, y);
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+      ctx.fillStyle = palette.parking || '#545962';
+      ctx.fill();
+
+      let longest = 0;
+      let angle = 0;
+      let cx = 0;
+      let cy = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        cx += a[0];
+        cy += a[1];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l > longest) {
+          longest = l;
+          angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        }
       }
-      ctx.stroke();
+      if (longest >= 12) {
+        cx /= pts.length;
+        cy /= pts.length;
+        ctx.clip();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+        ctx.lineWidth = Math.max(0.75, longest * 0.012);
+        const step = Math.max(5.5, 5.2 * mmPerMeter * (size / Math.max(innerSizeMm, 1)));
+        const span = longest * 1.4;
+        ctx.beginPath();
+        for (let y = -span; y <= span; y += step) {
+          ctx.moveTo(-span, y);
+          ctx.lineTo(span, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Paint sports fields cleanly without intrusive neon greens; draw thin lines ONLY when user opts in & pitch is real football scale
@@ -540,53 +551,57 @@ function createColorTerrainTexture({
   }
 
   // Paint railway station platforms & fountains / swimming pools on top of roads/plazas
-  for (const pf of platforms || []) {
-    if (!pf?.points || pf.points.length < 2) continue;
-    ctx.save();
-    if (pf.isArea && pf.points.length >= 3) {
-      ctx.fillStyle = palette.footway || '#9b9d9e';
+  if (includePlatforms) {
+    for (const pf of platforms || []) {
+      if (!pf?.points || pf.points.length < 2) continue;
+      ctx.save();
+      if (pf.isArea && pf.points.length >= 3) {
+        ctx.fillStyle = palette.footway || '#9b9d9e';
+        ctx.beginPath();
+        pf.points.forEach(([x, y], idx) => {
+          const px = toCx(x * mmPerMeter);
+          const py = toCy(y * mmPerMeter);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = palette.footway || '#9b9d9e';
+        ctx.lineCap = 'butt';
+        ctx.lineWidth = Math.max(2.0, ((pf.width * mmPerMeter) / innerSizeMm) * size);
+        ctx.beginPath();
+        pf.points.forEach(([x, y], idx) => {
+          const px = toCx(x * mmPerMeter);
+          const py = toCy(y * mmPerMeter);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  if (includePools) {
+    for (const pool of pools || []) {
+      if (!pool?.outer || pool.outer.length < 3) continue;
+      ctx.save();
       ctx.beginPath();
-      pf.points.forEach(([x, y], idx) => {
+      pool.outer.forEach(([x, y], idx) => {
         const px = toCx(x * mmPerMeter);
         const py = toCy(y * mmPerMeter);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
+      ctx.fillStyle = palette.pool || '#64b5d6';
       ctx.fill();
-    } else {
-      ctx.strokeStyle = palette.footway || '#9b9d9e';
-      ctx.lineCap = 'butt';
-      ctx.lineWidth = Math.max(2.0, ((pf.width * mmPerMeter) / innerSizeMm) * size);
-      ctx.beginPath();
-      pf.points.forEach(([x, y], idx) => {
-        const px = toCx(x * mmPerMeter);
-        const py = toCy(y * mmPerMeter);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
+      ctx.strokeStyle = '#f4f1ea';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
+      ctx.restore();
     }
-    ctx.restore();
-  }
-
-  for (const pool of pools || []) {
-    if (!pool?.outer || pool.outer.length < 3) continue;
-    ctx.save();
-    ctx.beginPath();
-    pool.outer.forEach(([x, y], idx) => {
-      const px = toCx(x * mmPerMeter);
-      const py = toCy(y * mmPerMeter);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    ctx.fillStyle = palette.pool || '#64b5d6';
-    ctx.fill();
-    ctx.strokeStyle = '#f4f1ea';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1043,6 +1058,16 @@ export function buildCityModel(mapData, options) {
     heightScale = 1.2,
     terrainExaggeration = 1.1,
     // Independent granular layer toggles
+    includeBuildings = true,
+    includeParks = true,
+    includeParkings = true,
+    includePlazas = true,
+    includeWalls = true,
+    includePiers = true,
+    includePools = true,
+    includePlatforms = true,
+    includeSilos = true,
+    includeRoofColors = true,
     includeMainRoads = true,
     includeFootways = true,
     includeBridges = true,
@@ -1085,6 +1110,16 @@ export function buildCityModel(mapData, options) {
   } = options;
 
   const isMountain = mapData.mode === 'mountain' || mapMode === 'mountain';
+  const effectiveBuildings = isMountain ? false : includeBuildings;
+  const effectiveParks = isMountain ? false : includeParks;
+  const effectiveParkings = isMountain ? false : includeParkings;
+  const effectivePlazas = isMountain ? false : includePlazas;
+  const effectiveWalls = isMountain ? false : includeWalls;
+  const effectivePiers = isMountain ? false : includePiers;
+  const effectivePools = isMountain ? false : includePools;
+  const effectivePlatforms = isMountain ? false : includePlatforms;
+  const effectiveSilos = isMountain ? false : includeSilos;
+  const effectiveRoofColors = isMountain ? false : includeRoofColors;
   const effectiveMainRoads = isMountain ? showMountainRoads : includeMainRoads;
   const effectiveFootways = isMountain ? false : includeFootways;
   const effectiveBridges = isMountain ? false : includeBridges;
@@ -1173,9 +1208,14 @@ export function buildCityModel(mapData, options) {
           innerSizeMm,
           mmPerMeter,
           palette,
-          includeMainRoads,
-          includeFootways,
-          includePitches,
+          includeParks: effectiveParks,
+          includeParkings: effectiveParkings,
+          includePlazas: effectivePlazas,
+          includePools: effectivePools,
+          includePlatforms: effectivePlatforms,
+          includeMainRoads: effectiveMainRoads,
+          includeFootways: effectiveFootways,
+          includePitches: effectivePitches,
           includePitchLines,
         })
     : null;
@@ -1480,15 +1520,17 @@ export function buildCityModel(mapData, options) {
   // 3d. Architectural Additions: Piers/Quays/Dams, Railway Platforms, Fortress Walls & Pool Coping Rims
   const masonryWallGeoms = [];
   if (!isMountain) {
-    for (const pl of mapData.platforms || []) {
-      const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.65, Math.min((pl.width || 4.0) * mmPerMeter, 2.2));
-      for (const chain of clipPolyline(pl.points || [])) {
-        const g = createDrapedRibbonWallGeometry(chain, wMm, 0.45, sampleLandY, 0.9);
-        if (g) roadGeoms.push(g);
+    if (effectivePlatforms) {
+      for (const pl of mapData.platforms || []) {
+        const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.65, Math.min((pl.width || 4.0) * mmPerMeter, 2.2));
+        for (const chain of clipPolyline(pl.points || [])) {
+          const g = createDrapedRibbonWallGeometry(chain, wMm, 0.45, sampleLandY, 0.9);
+          if (g) roadGeoms.push(g);
+        }
       }
     }
 
-    if (effectiveBridges || effectiveMainRoads) {
+    if (effectivePiers) {
       for (const pr of mapData.piers || []) {
         const pts = pr.points || [];
         if (pts.length < 2) continue;
@@ -1521,32 +1563,36 @@ export function buildCityModel(mapData, options) {
       }
     }
 
-    for (const wall of mapData.walls || []) {
-      const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.6, Math.min((wall.width || 2.0) * mmPerMeter, 2.2));
-      const hMm = Math.max(0.85, Math.min((wall.height || 5.0) * mmPerMeter * heightScale, 7.5));
-      for (const chain of clipPolyline(wall.points || [])) {
-        const g = createDrapedRibbonWallGeometry(chain, wMm, hMm, sampleLandY, 1.2);
-        if (g) masonryWallGeoms.push(g);
+    if (effectiveWalls) {
+      for (const wall of mapData.walls || []) {
+        const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.6, Math.min((wall.width || 2.0) * mmPerMeter, 2.2));
+        const hMm = Math.max(0.85, Math.min((wall.height || 5.0) * mmPerMeter * heightScale, 7.5));
+        for (const chain of clipPolyline(wall.points || [])) {
+          const g = createDrapedRibbonWallGeometry(chain, wMm, hMm, sampleLandY, 1.2);
+          if (g) masonryWallGeoms.push(g);
+        }
       }
     }
 
-    for (const pool of mapData.pools || []) {
-      const ringMm = clipPolygonToSquare(
-        (pool.outer || []).map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
-        innerHalfMm - 0.85
-      );
-      if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 0.8) continue;
-      let perim = 0;
-      for (let i = 0; i < ringMm.length; i++) {
-        const a = ringMm[i];
-        const b = ringMm[(i + 1) % ringMm.length];
-        perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (effectivePools) {
+      for (const pool of mapData.pools || []) {
+        const ringMm = clipPolygonToSquare(
+          (pool.outer || []).map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+          innerHalfMm - 0.85
+        );
+        if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 0.8) continue;
+        let perim = 0;
+        for (let i = 0; i < ringMm.length; i++) {
+          const a = ringMm[i];
+          const b = ringMm[(i + 1) % ringMm.length];
+          perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        }
+        if (perim < 4.5) continue;
+        const closed = [...ringMm, ringMm[0]];
+        const rimW = nozzleMm >= 0.35 ? 0.55 : 0.42;
+        const g = createDrapedRibbonWallGeometry(closed, rimW, 0.38, sampleLandY, 0.9);
+        if (g) masonryWallGeoms.push(g);
       }
-      if (perim < 4.5) continue;
-      const closed = [...ringMm, ringMm[0]];
-      const rimW = nozzleMm >= 0.35 ? 0.55 : 0.42;
-      const g = createDrapedRibbonWallGeometry(closed, rimW, 0.38, sampleLandY, 0.9);
-      if (g) masonryWallGeoms.push(g);
     }
   }
 
@@ -1576,18 +1622,20 @@ export function buildCityModel(mapData, options) {
   const highlightGeoms = [];
   const highlightFacadePositions = [];
   const pitchBoxesMm = [];
-  for (const pitch of mapData.pitches || []) {
-    if (!pitch.outer || pitch.outer.length < 3) continue;
-    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
-    for (const [x, y] of pitch.outer) {
-      const px = x * mmPerMeter;
-      const py = y * mmPerMeter;
-      if (px < pMinX) pMinX = px;
-      if (px > pMaxX) pMaxX = px;
-      if (py < pMinY) pMinY = py;
-      if (py > pMaxY) pMaxY = py;
+  if (effectivePitches) {
+    for (const pitch of mapData.pitches || []) {
+      if (!pitch.outer || pitch.outer.length < 3) continue;
+      let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+      for (const [x, y] of pitch.outer) {
+        const px = x * mmPerMeter;
+        const py = y * mmPerMeter;
+        if (px < pMinX) pMinX = px;
+        if (px > pMaxX) pMaxX = px;
+        if (py < pMinY) pMinY = py;
+        if (py > pMaxY) pMaxY = py;
+      }
+      pitchBoxesMm.push({ minX: pMinX - 0.6, maxX: pMaxX + 0.6, minY: pMinY - 0.6, maxY: pMaxY + 0.6 });
     }
-    pitchBoxesMm.push({ minX: pMinX - 0.6, maxX: pMaxX + 0.6, minY: pMinY - 0.6, maxY: pMaxY + 0.6 });
   }
   const facadePositions = [];
   const windowGlassPositions = [];
@@ -1642,8 +1690,13 @@ export function buildCityModel(mapData, options) {
     return false;
   };
 
+  const SILO_KINDS = new Set(['silo', 'storage_tank', 'chimney', 'water_tower', 'lighthouse']);
   for (let bIdx = 0; bIdx < buildingList.length; bIdx++) {
     const b = buildingList[bIdx];
+    const bKindLower = String(b.kind || 'yes').toLowerCase();
+    const isSiloStructure =
+      SILO_KINDS.has(bKindLower) || SILO_KINDS.has(String(b.manMade || '').toLowerCase());
+    if (isSiloStructure ? !effectiveSilos : !effectiveBuildings) continue;
     const outerMm = b.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
     const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.65);
     if (clippedOuter.length < 3) continue;
@@ -1725,7 +1778,7 @@ export function buildCityModel(mapData, options) {
       denomination: b.denomination || '',
       isPart: Boolean(b.isPart),
       enhanceRoofs,
-      separateFlatRoofCap: isColorMode && (Boolean(palette.hasDistinctRoof) || Boolean(b.roofColor)),
+      separateFlatRoofCap: isColorMode && (Boolean(palette.hasDistinctRoof) || (effectiveRoofColors && Boolean(b.roofColor))),
     });
 
     if (!wallGeom && !roofGeom) continue;
@@ -1737,7 +1790,7 @@ export function buildCityModel(mapData, options) {
     } else {
       if (wallGeom) buildingGeoms.push(wallGeom);
       if (roofGeom) {
-        if (isColorMode && b.roofColor) {
+        if (isColorMode && effectiveRoofColors && b.roofColor) {
           let arr = coloredRoofMap.get(b.roofColor);
           if (!arr) {
             arr = [];
@@ -1984,7 +2037,7 @@ export function buildCityModel(mapData, options) {
       return roadBlockMask[iy * maskRes + ix] === 1;
     };
 
-    const parkingBoxesMm = (mapData.parkings || [])
+    const parkingBoxesMm = (effectiveParkings ? mapData.parkings || [] : [])
       .filter((pk) => pk?.outer && pk.outer.length >= 3)
       .map((pk) => {
         const ring = pk.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
@@ -1998,7 +2051,10 @@ export function buildCityModel(mapData, options) {
         return { minX, maxX, minY, maxY, ring };
       });
 
-    const poolAndPierBoxesMm = [...(mapData.pools || []), ...(mapData.piers || []).filter((p) => p.isArea && p.points?.length >= 3)]
+    const poolAndPierBoxesMm = [
+      ...(effectivePools ? mapData.pools || [] : []),
+      ...(effectivePiers ? (mapData.piers || []).filter((p) => p.isArea && p.points?.length >= 3) : []),
+    ]
       .map((item) => {
         const src = item.outer || item.points;
         const ring = src.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
@@ -2012,7 +2068,7 @@ export function buildCityModel(mapData, options) {
         return { minX: minX - 0.5, maxX: maxX + 0.5, minY: minY - 0.5, maxY: maxY + 0.5, ring };
       });
 
-    const plazaBoxesMm = (mapData.plazas || [])
+    const plazaBoxesMm = (effectivePlazas ? mapData.plazas || [] : [])
       .filter((pl) => pl?.outer && pl.outer.length >= 3)
       .map((pl) => {
         const ring = pl.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);

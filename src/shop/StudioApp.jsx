@@ -78,6 +78,16 @@ export default function StudioApp({ onNavigate }) {
   const [terrainExaggeration, setTerrainExaggeration] = useState(1.1);
 
   // Granular independent layer toggles & detail sliders
+  const [includeBuildings, setIncludeBuildings] = useState(true);
+  const [includeParks, setIncludeParks] = useState(true);
+  const [includeParkings, setIncludeParkings] = useState(true);
+  const [includePlazas, setIncludePlazas] = useState(true);
+  const [includeWalls, setIncludeWalls] = useState(true);
+  const [includePiers, setIncludePiers] = useState(true);
+  const [includePools, setIncludePools] = useState(true);
+  const [includePlatforms, setIncludePlatforms] = useState(true);
+  const [includeSilos, setIncludeSilos] = useState(true);
+  const [includeRoofColors, setIncludeRoofColors] = useState(true);
   const [includeMainRoads, setIncludeMainRoads] = useState(true);
   const [includeFootways, setIncludeFootways] = useState(true);
   const [includeBridges, setIncludeBridges] = useState(true);
@@ -243,6 +253,66 @@ export default function StudioApp({ onNavigate }) {
     }
   }
 
+  const layerCounts = useMemo(() => {
+    if (!mapData) return null;
+    const SILO_KINDS = new Set(['silo', 'storage_tank', 'chimney', 'water_tower', 'lighthouse']);
+    let silos = 0;
+    let roofColors = 0;
+    const allBuildings = mapData.buildings || [];
+    for (const b of allBuildings) {
+      const k = String(b.kind || '').toLowerCase();
+      const mm = String(b.manMade || '').toLowerCase();
+      if (SILO_KINDS.has(k) || SILO_KINDS.has(mm)) silos++;
+      if (b.roofColor) roofColors++;
+    }
+    const roadsList = mapData.roads || [];
+    const footwaysList = mapData.footways || [];
+    const railwaysList = mapData.railways || [];
+    const bridges =
+      roadsList.filter((x) => x.isBridge).length +
+      footwaysList.filter((x) => x.isBridge).length +
+      railwaysList.filter((x) => x.isBridge).length;
+    return {
+      buildings: allBuildings.length - silos,
+      silos,
+      roofColors,
+      roads: roadsList.filter((x) => !x.isBridge).length,
+      footways: footwaysList.filter((x) => !x.isBridge).length,
+      railways: railwaysList.filter((x) => !x.isBridge).length,
+      bridges,
+      platforms: (mapData.platforms || []).length,
+      parkings: (mapData.parkings || []).length,
+      piers: (mapData.piers || []).length,
+      plazas: (mapData.plazas || []).length,
+      walls: (mapData.walls || []).length,
+      pools: (mapData.pools || []).length,
+      pitches: (mapData.pitches || []).length,
+      parks: (mapData.parks || []).length,
+    };
+  }, [mapData]);
+
+  const fmtCount = (n) => (layerCounts && Number.isFinite(n) ? ` (${n})` : '');
+
+  function enableAllCityLayers() {
+    setIncludeBuildings(true);
+    setIncludeParks(true);
+    setIncludeParkings(true);
+    setIncludePlazas(true);
+    setIncludeWalls(true);
+    setIncludePiers(true);
+    setIncludePools(true);
+    setIncludePlatforms(true);
+    setIncludeSilos(true);
+    setIncludeRoofColors(true);
+    setIncludeMainRoads(true);
+    setIncludeFootways(true);
+    setIncludeBridges(true);
+    setIncludeRailways(true);
+    setIncludePitches(true);
+    setIncludeParkTrees(true);
+    setIncludeBoulevardTrees(true);
+  }
+
   const builtModel = useMemo(() => {
     if (!mapData) return null;
     return buildCityModel(mapData, {
@@ -254,6 +324,16 @@ export default function StudioApp({ onNavigate }) {
       frameId,
       heightScale,
       terrainExaggeration,
+      includeBuildings,
+      includeParks,
+      includeParkings,
+      includePlazas,
+      includeWalls,
+      includePiers,
+      includePools,
+      includePlatforms,
+      includeSilos,
+      includeRoofColors,
       includeMainRoads,
       includeFootways,
       includeBridges,
@@ -302,6 +382,16 @@ export default function StudioApp({ onNavigate }) {
     frameId,
     heightScale,
     terrainExaggeration,
+    includeBuildings,
+    includeParks,
+    includeParkings,
+    includePlazas,
+    includeWalls,
+    includePiers,
+    includePools,
+    includePlatforms,
+    includeSilos,
+    includeRoofColors,
     includeMainRoads,
     includeFootways,
     includeBridges,
@@ -894,32 +984,7 @@ export default function StudioApp({ onNavigate }) {
                   </div>
                   <div className="field" style={{ marginBottom: 10 }}>
                     <span className="field-label">Profil dizne (1:1 sa STL-om)</span>
-                    <div className="field" style={{ marginBottom: 10 }}>
-                    <span className="field-label">Fasadni prozori</span>
                     <div className="frame-grid">
-                      <button
-                        type="button"
-                        className={`frame-card ${includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(true);
-                          setIncludeWindowsInStl(true);
-                        }}
-                      >
-                        <span>Sa prozorima</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(false);
-                          setIncludeWindowsInStl(false);
-                        }}
-                      >
-                        <span>Bez prozora</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="frame-grid">
                       <button
                         className={`frame-card ${nozzleMm >= 0.35 ? 'active' : ''}`}
                         onClick={() => {
@@ -929,6 +994,7 @@ export default function StudioApp({ onNavigate }) {
                           setIncludeRoofDetails(false);
                           setIncludeFootways(false);
                           setIncludeRailways(false);
+                          setIncludePlatforms(false);
                         }}
                       >
                         <span>0.4 mm Standard</span>
@@ -942,6 +1008,7 @@ export default function StudioApp({ onNavigate }) {
                           setIncludeRoofDetails(true);
                           setIncludeFootways(true);
                           setIncludeRailways(true);
+                          setIncludePlatforms(true);
                           setWindowDepthMm(0.24);
                         }}
                       >
@@ -1071,32 +1138,7 @@ export default function StudioApp({ onNavigate }) {
                           onChange={(e) => setRiverDepthMm(Number(e.target.value))}
                         />
                       </div>
-                      <div className="field" style={{ marginBottom: 10 }}>
-                    <span className="field-label">Fasadni prozori</span>
-                    <div className="frame-grid">
-                      <button
-                        type="button"
-                        className={`frame-card ${includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(true);
-                          setIncludeWindowsInStl(true);
-                        }}
-                      >
-                        <span>Sa prozorima</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(false);
-                          setIncludeWindowsInStl(false);
-                        }}
-                      >
-                        <span>Bez prozora</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="frame-grid">
+                      <div className="frame-grid">
                         {Object.values(RIVER_PAPER_COLORS).map((rp) => (
                           <button
                             key={rp.id}
@@ -1204,10 +1246,18 @@ export default function StudioApp({ onNavigate }) {
                   <>
                     <div className="panel-section">
                       <div className="section-header">
-                        <span className="section-title">Slojevi saobraćaja i terena</span>
+                        <span className="section-title">Slojevi saobraćaja i infrastrukture</span>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          style={{ fontSize: 11 }}
+                          onClick={enableAllCityLayers}
+                        >
+                          Uključi sve
+                        </button>
                       </div>
                       <label className="toggle-row">
-                        <span>Glavne i sporedne ulice</span>
+                        <span>Glavne i sporedne ulice{fmtCount(layerCounts?.roads)}</span>
                         <input
                           type="checkbox"
                           checked={includeMainRoads}
@@ -1215,7 +1265,7 @@ export default function StudioApp({ onNavigate }) {
                         />
                       </label>
                       <label className="toggle-row">
-                        <span>Mostovi sa stubovima i ogradom</span>
+                        <span>Mostovi sa stubovima i ogradom{fmtCount(layerCounts?.bridges)}</span>
                         <input
                           type="checkbox"
                           checked={includeBridges}
@@ -1223,7 +1273,7 @@ export default function StudioApp({ onNavigate }) {
                         />
                       </label>
                       <label className="toggle-row">
-                        <span>Pešačke staze u parkovima i dvorištima</span>
+                        <span>Pešačke staze u parkovima i dvorištima{fmtCount(layerCounts?.footways)}</span>
                         <input
                           type="checkbox"
                           checked={includeFootways}
@@ -1231,7 +1281,77 @@ export default function StudioApp({ onNavigate }) {
                         />
                       </label>
                       <label className="toggle-row">
-                        <span>Sportski tereni (fudbal / tenis)</span>
+                        <span>Železničke pruge i tramvaj{fmtCount(layerCounts?.railways)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includeRailways}
+                          onChange={(e) => setIncludeRailways(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Železnički peroni{fmtCount(layerCounts?.platforms)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includePlatforms}
+                          onChange={(e) => setIncludePlatforms(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Otvoreni parkinzi{fmtCount(layerCounts?.parkings)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includeParkings}
+                          onChange={(e) => setIncludeParkings(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Pristaništa, kejevi i brane{fmtCount(layerCounts?.piers)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includePiers}
+                          onChange={(e) => setIncludePiers(e.target.checked)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="panel-section">
+                      <div className="section-header">
+                        <span className="section-title">Urbani i arhitektonski slojevi (OSM)</span>
+                      </div>
+                      <label className="toggle-row">
+                        <span>Javni trgovi i pešački platoi{fmtCount(layerCounts?.plazas)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includePlazas}
+                          onChange={(e) => setIncludePlazas(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Zidine tvrđava i potporni zidovi{fmtCount(layerCounts?.walls)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includeWalls}
+                          onChange={(e) => setIncludeWalls(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Bazeni i fontane{fmtCount(layerCounts?.pools)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includePools}
+                          onChange={(e) => setIncludePools(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Silosi, dimnjaci, vodotornjevi i svetionici{fmtCount(layerCounts?.silos)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includeSilos}
+                          onChange={(e) => setIncludeSilos(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Sportski tereni (fudbal / tenis){fmtCount(layerCounts?.pitches)}</span>
                         <input
                           type="checkbox"
                           checked={includePitches}
@@ -1248,22 +1368,22 @@ export default function StudioApp({ onNavigate }) {
                           />
                         </label>
                       )}
-                      <label className="toggle-row">
-                        <span>Železničke pruge i tramvaj</span>
-                        <input
-                          type="checkbox"
-                          checked={includeRailways}
-                          onChange={(e) => setIncludeRailways(e.target.checked)}
-                        />
-                      </label>
                     </div>
 
                     <div className="panel-section">
                       <div className="section-header">
-                        <span className="section-title">Drveće i zelenilo</span>
+                        <span className="section-title">Drveće, Parkovi i Zelenilo</span>
                       </div>
                       <label className="toggle-row">
-                        <span>Drveće u parkovima i dvorištima</span>
+                        <span>Parkovi i zeleno tlo (tekstura šuma i parkova){fmtCount(layerCounts?.parks)}</span>
+                        <input
+                          type="checkbox"
+                          checked={includeParks}
+                          onChange={(e) => setIncludeParks(e.target.checked)}
+                        />
+                      </label>
+                      <label className="toggle-row">
+                        <span>Drveće u parkovima i šumama</span>
                         <input
                           type="checkbox"
                           checked={includeParkTrees}
@@ -1344,32 +1464,7 @@ export default function StudioApp({ onNavigate }) {
 
                   {ledEnabled && (
                     <>
-                      <div className="field" style={{ marginBottom: 10 }}>
-                    <span className="field-label">Fasadni prozori</span>
-                    <div className="frame-grid">
-                      <button
-                        type="button"
-                        className={`frame-card ${includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(true);
-                          setIncludeWindowsInStl(true);
-                        }}
-                      >
-                        <span>Sa prozorima</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(false);
-                          setIncludeWindowsInStl(false);
-                        }}
-                      >
-                        <span>Bez prozora</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="frame-grid">
+                      <div className="frame-grid">
                         {Object.values(LED_PRESETS).map((lp) => (
                           <button
                             key={lp.id}
@@ -1419,31 +1514,6 @@ export default function StudioApp({ onNavigate }) {
                 <div className="panel-section">
                   <div className="section-header">
                     <span className="section-title">Okvir / Ram & Veličina</span>
-                  </div>
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <span className="field-label">Fasadni prozori</span>
-                    <div className="frame-grid">
-                      <button
-                        type="button"
-                        className={`frame-card ${includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(true);
-                          setIncludeWindowsInStl(true);
-                        }}
-                      >
-                        <span>Sa prozorima</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(false);
-                          setIncludeWindowsInStl(false);
-                        }}
-                      >
-                        <span>Bez prozora</span>
-                      </button>
-                    </div>
                   </div>
                   <div className="frame-grid">
                     {Object.values(FRAME_STYLES).map((f) => (
@@ -1518,6 +1588,15 @@ export default function StudioApp({ onNavigate }) {
                   </div>
 
                   <label className="toggle-row">
+                    <span>3D Zgrade i objekti{fmtCount(layerCounts?.buildings)}</span>
+                    <input
+                      type="checkbox"
+                      checked={includeBuildings}
+                      onChange={(e) => setIncludeBuildings(e.target.checked)}
+                    />
+                  </label>
+
+                  <label className="toggle-row">
                     <span>Prozori na fasadama</span>
                     <input
                       type="checkbox"
@@ -1587,6 +1666,14 @@ export default function StudioApp({ onNavigate }) {
                       type="checkbox"
                       checked={enhanceRoofs}
                       onChange={(e) => setEnhanceRoofs(e.target.checked)}
+                    />
+                  </label>
+                  <label className="toggle-row">
+                    <span>Realne boje krovova iz OSM-a{fmtCount(layerCounts?.roofColors)}</span>
+                    <input
+                      type="checkbox"
+                      checked={includeRoofColors}
+                      onChange={(e) => setIncludeRoofColors(e.target.checked)}
                     />
                   </label>
                   <label className="toggle-row">
@@ -1680,31 +1767,6 @@ export default function StudioApp({ onNavigate }) {
                     </span>
                   </div>
 
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <span className="field-label">Fasadni prozori</span>
-                    <div className="frame-grid">
-                      <button
-                        type="button"
-                        className={`frame-card ${includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(true);
-                          setIncludeWindowsInStl(true);
-                        }}
-                      >
-                        <span>Sa prozorima</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
-                        onClick={() => {
-                          setIncludeWindows(false);
-                          setIncludeWindowsInStl(false);
-                        }}
-                      >
-                        <span>Bez prozora</span>
-                      </button>
-                    </div>
-                  </div>
                   <div className="frame-grid">
                     {Object.values(LIGHTING_PRESETS).map((lp) => (
                       <button
