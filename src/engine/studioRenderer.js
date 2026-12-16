@@ -13,8 +13,9 @@ import {
 } from './lifestyleProps.js';
 
 export class StudioViewport {
-  constructor(container) {
+  constructor(container, { staticOnly = false } = {}) {
     this.container = container;
+    this.staticOnly = staticOnly;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#e2ddd4');
 
@@ -56,7 +57,9 @@ export class StudioViewport {
     this.sunLight = new THREE.DirectionalLight('#fff6e8', 2.65);
     this.sunLight.position.set(-220, 175, 195);
     this.sunLight.castShadow = true;
-    const shadowSize = Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
+    const shadowSize = staticOnly
+      ? 2048
+      : Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 900;
@@ -69,6 +72,7 @@ export class StudioViewport {
     this.sunLight.shadow.bias = -0.00018;
     this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
 
     this.fillLight = new THREE.DirectionalLight('#dce9ff', 0.24);
     this.fillLight.position.set(190, 140, -130);
@@ -184,6 +188,7 @@ export class StudioViewport {
     this.filamentId = 'matteWhite';
     this.eveningMood = false;
     this.ledEnabled = false;
+    this.ledColor = '#ffb65c';
     this.disposed = false;
 
     this.applySceneStyle('deskCoffee');
@@ -192,7 +197,9 @@ export class StudioViewport {
     this.resizeObserver.observe(container);
 
     this.animate = this.animate.bind(this);
-    this.animate();
+    if (!staticOnly) {
+      this.animate();
+    }
   }
 
   handleResize() {
@@ -271,10 +278,16 @@ export class StudioViewport {
     }
   }
 
-  applyStudioEnvironment({ filamentId = this.filamentId, eveningMood = this.eveningMood, ledEnabled = this.ledEnabled }) {
+  applyStudioEnvironment({
+    filamentId = this.filamentId,
+    eveningMood = this.eveningMood,
+    ledEnabled = this.ledEnabled,
+    ledColor = this.ledColor,
+  }) {
     this.filamentId = filamentId;
     this.eveningMood = eveningMood;
     this.ledEnabled = ledEnabled;
+    if (ledColor) this.ledColor = ledColor;
 
     const fil = FILAMENT_COLORS[filamentId] || FILAMENT_COLORS.matteWhite;
     const bgHex = eveningMood ? fil.backdropEvening : '#e2ddd4';
@@ -308,6 +321,30 @@ export class StudioViewport {
     const p = LIGHTING_PRESETS[presetId] || LIGHTING_PRESETS.gallery;
     const dim = this.eveningMood ? 0.32 : 1.0;
 
+    if (this.ledEnabled) {
+      // Sculptural grazing uplight from the bottom frame edge casting long upward shadows across every street & spire
+      this.sunLight.color.set(this.ledColor || '#ffb65c');
+      this.sunLight.intensity = 3.2;
+      this.fillLight.color.set('#304364');
+      this.fillLight.intensity = 0.22;
+      this.rimLight.color.set('#9ab8e6');
+      this.rimLight.intensity = 0.20;
+      this.ambientLight.intensity = 0.06;
+      this.hemiLight.intensity = 0.10;
+      this.scene.environmentIntensity = 0.07;
+      this.renderer.toneMappingExposure = 1.08;
+
+      if (this.staging === 'wall') {
+        this.sunLight.position.set(45, -185, 115);
+        this.sunLight.target.position.set(0, 125, 0);
+      } else {
+        this.sunLight.position.set(45, 78, 310);
+        this.sunLight.target.position.set(0, 0, 0);
+      }
+      this.sunLight.target.updateMatrixWorld();
+      return;
+    }
+
     this.sunLight.color.set(p.sunColor);
     this.sunLight.intensity = p.sunIntensity * dim;
     this.fillLight.color.set(p.fillColor);
@@ -318,6 +355,8 @@ export class StudioViewport {
     this.hemiLight.intensity = this.eveningMood ? 0.12 : 0.24;
     this.scene.environmentIntensity = this.eveningMood ? 0.08 : 0.16;
     this.renderer.toneMappingExposure = this.eveningMood ? 1.08 : p.exposure;
+    this.sunLight.target.position.set(0, this.staging === 'wall' ? 125 : 0, 0);
+    this.sunLight.target.updateMatrixWorld();
 
     const r = 340;
     const az = (azimuthDeg * Math.PI) / 180;
@@ -367,6 +406,7 @@ export class StudioViewport {
         this.controls.target.set(0, 8, 0);
       }
     }
+    this.applyLighting(this.lightingPresetId, this.sunAzimuthDeg, this.sunElevationDeg);
     this.controls.update();
   }
 
@@ -491,6 +531,54 @@ export class StudioViewport {
       this.camera.updateProjectionMatrix();
       this.renderFrame();
     }
+  }
+
+  async capturePreviewSet({ caption = '', subtitle = '', ledEnabled = false, ledColor = '#ffb65c' } = {}) {
+    const w = this.outerWidthMm || 200;
+    const scale = w / 200;
+    const shots = [];
+
+    this.applyStudioEnvironment({
+      filamentId: this.filamentId,
+      eveningMood: ledEnabled,
+      ledEnabled,
+      ledColor,
+    });
+
+    // Shot 1: Hero 3/4 Tabletop View
+    this.applySceneStyle('deskCoffee');
+    this.applyStaging('tabletop', false);
+    this.camera.position.set(178 * scale, 162 * scale, 232 * scale);
+    this.controls.target.set(0, 8 * scale, 0);
+    this.controls.update();
+    const s1 = await this.captureStudioRender({ width: 1080, height: 810, caption, subtitle });
+    shots.push({ id: 'hero', label: 'Studio 3/4 prikaz', dataUrl: s1.dataUrl });
+
+    // Shot 2: Architectural Macro Detail Close-Up
+    this.applyStaging('tabletop', false);
+    this.camera.position.set(108 * scale, 62 * scale, 128 * scale);
+    this.controls.target.set(0, 12 * scale, -4 * scale);
+    this.controls.update();
+    const s2 = await this.captureStudioRender({ width: 1080, height: 810 });
+    shots.push({ id: 'detail', label: 'Arhitektonski detalj izbliza', dataUrl: s2.dataUrl });
+
+    // Shot 3: Gallery Wall (or Evening Sculptural LED Wall)
+    this.applySceneStyle('galleryWall');
+    this.applyStaging('wall', false);
+    this.camera.position.set(86 * scale, 136 * scale, 365 * scale);
+    this.controls.target.set(0, 125, 0);
+    this.controls.update();
+    const s3 = await this.captureStudioRender({ width: 1080, height: 810 });
+    shots.push({
+      id: 'wall',
+      label: ledEnabled ? 'Na zidu — LED osvetljenje odozdo' : 'Galerijski prikaz na zidu',
+      dataUrl: s3.dataUrl,
+    });
+
+    // Reset to tabletop hero view cleanly
+    this.applySceneStyle('deskCoffee');
+    this.applyStaging('tabletop', true);
+    return shots;
   }
 
   animate() {

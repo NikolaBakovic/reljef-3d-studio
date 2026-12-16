@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
 import { getSmtpConfig, sendModelEmail } from './emailService.js';
+import { createDodoCheckoutSession, isDodoConfigured } from './dodoService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,7 +45,48 @@ app.get('/api/config/email-status', (_req, res) => {
     host: cfg.configured ? cfg.host : null,
     from: cfg.from,
     mapTilerConfigured: hasMapTilerKey(),
+    dodoConfigured: isDodoConfigured(),
   });
+});
+
+app.get('/api/config/shop-status', (_req, res) => {
+  res.json({
+    dodoConfigured: isDodoConfigured(),
+    environment: process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode' ? 'live_mode' : 'test_mode',
+  });
+});
+
+app.post('/api/checkout/dodo', async (req, res) => {
+  try {
+    const { items = [], customer = {}, shipping = {}, totalRsd = 0, totalEur = 0, returnUrl = '' } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Korpa je prazna.' });
+    }
+    if (!customer.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(customer.email).trim())) {
+      return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
+    }
+    if (!customer.name || String(customer.name).trim().length < 2) {
+      return res.status(400).json({ error: 'Unesite ime i prezime.' });
+    }
+    const result = await createDodoCheckoutSession({
+      items,
+      customer,
+      shipping,
+      totalRsd,
+      totalEur,
+      returnUrl,
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Dodo checkout error:', err);
+    res.status(502).json({ error: err.message || 'Plaćanje nije moglo da se pokrene.' });
+  }
+});
+
+app.post('/api/webhooks/dodo', (req, res) => {
+  const event = req.body || {};
+  console.log('Dodo webhook event received:', event.type || event.event_type || 'unknown');
+  res.json({ received: true });
 });
 
 // Safe server-side MapTiler 2D basemap tile proxy (keeps API key strictly on server)

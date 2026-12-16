@@ -18,15 +18,36 @@ export default function MapSelector({
   markerPos,
   placingMarker,
   onPlaceMarker,
+  highlightPos,
+  highlightColor = '#d4a24c',
+  placingHighlight,
+  onPlaceHighlight,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const rectRef = useRef(null);
   const centerDotRef = useRef(null);
   const pinMarkerRef = useRef(null);
+  const highlightRingRef = useRef(null);
 
-  const propsRef = useRef({ center, sizeMeters, placingMarker, onSelectCenter, onPlaceMarker });
-  propsRef.current = { center, sizeMeters, placingMarker, onSelectCenter, onPlaceMarker };
+  const propsRef = useRef({
+    center,
+    sizeMeters,
+    placingMarker,
+    onSelectCenter,
+    onPlaceMarker,
+    placingHighlight,
+    onPlaceHighlight,
+  });
+  propsRef.current = {
+    center,
+    sizeMeters,
+    placingMarker,
+    onSelectCenter,
+    onPlaceMarker,
+    placingHighlight,
+    onPlaceHighlight,
+  };
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -75,6 +96,17 @@ export default function MapSelector({
     map.on('click', (e) => {
       const { lat, lng } = e.latlng;
       const cur = propsRef.current;
+
+      if (cur.placingHighlight && cur.onPlaceHighlight) {
+        const mPerDegLat = 111320;
+        const mPerDegLon = Math.max(111320 * Math.cos((cur.center.lat * Math.PI) / 180), 1000);
+        const u = ((lng - cur.center.lon) * mPerDegLon) / cur.sizeMeters;
+        const v = ((lat - cur.center.lat) * mPerDegLat) / cur.sizeMeters;
+        const clampedU = Math.max(-0.46, Math.min(0.46, u));
+        const clampedV = Math.max(-0.46, Math.min(0.46, v));
+        cur.onPlaceHighlight({ u: clampedU, v: clampedV });
+        return;
+      }
 
       if (cur.placingMarker) {
         const half = cur.sizeMeters / 2;
@@ -135,6 +167,11 @@ export default function MapSelector({
       pinMarkerRef.current = null;
     }
 
+    if (highlightRingRef.current) {
+      map.removeLayer(highlightRingRef.current);
+      highlightRingRef.current = null;
+    }
+
     if (markerPos) {
       const mPerDegLat = 111320;
       const mPerDegLon = Math.max(111320 * Math.cos((center.lat * Math.PI) / 180), 1000);
@@ -149,16 +186,32 @@ export default function MapSelector({
         fillOpacity: 1,
       }).addTo(map);
     }
-  }, [markerPos, center.lat, center.lon, sizeMeters]);
+
+    if (highlightPos && Number.isFinite(highlightPos.u) && Number.isFinite(highlightPos.v)) {
+      const mPerDegLat = 111320;
+      const mPerDegLon = Math.max(111320 * Math.cos((center.lat * Math.PI) / 180), 1000);
+      const hLat = center.lat + (highlightPos.v * sizeMeters) / mPerDegLat;
+      const hLon = center.lon + (highlightPos.u * sizeMeters) / mPerDegLon;
+      highlightRingRef.current = L.circleMarker([hLat, hLon], {
+        radius: 10,
+        color: '#161513',
+        weight: 2.2,
+        fillColor: highlightColor || '#d4a24c',
+        fillOpacity: 0.92,
+      }).addTo(map);
+    }
+  }, [markerPos, highlightPos, highlightColor, center.lat, center.lon, sizeMeters]);
 
   return (
     <div className="stage-pane">
       <div className="floating-top-bar">
         <div className="floating-pill">
           <span>
-            {placingMarker
-              ? 'Klikni unutar okvira da postaviš 3D marker (pin)'
-              : 'Klikni bilo gde na mapi sveta da izabereš centar 3D modela'}
+            {placingHighlight
+              ? 'Klikni tačno na zgradu koju želiš u posebnoj boji'
+              : placingMarker
+                ? 'Klikni unutar okvira da postaviš 3D marker (pin)'
+                : 'Klikni bilo gde na mapi da pomeriš okvir reljefa'}
           </span>
         </div>
         <div className="floating-pill">

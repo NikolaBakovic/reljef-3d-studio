@@ -779,6 +779,7 @@ export function buildCityModel(mapData, options) {
     plaqueTitle = '',
     plaqueSubtitle = '',
     markerPos = null,
+    highlightBuilding = null,
     ledEnabled = false,
     ledPresetId = 'warm',
     ledIntensity = 1.2,
@@ -1163,6 +1164,8 @@ export function buildCityModel(mapData, options) {
   // 4. Buildings + Procedural 3D Recessed Window Grids + Roof Parapets + Rooftop HVAC Units!
   const buildingGeoms = [];
   const roofGeoms = [];
+  const highlightGeoms = [];
+  const highlightFacadePositions = [];
   const pitchBoxesMm = [];
   for (const pitch of mapData.pitches || []) {
     if (!pitch.outer || pitch.outer.length < 3) continue;
@@ -1183,6 +1186,34 @@ export function buildCityModel(mapData, options) {
   let renderedBuildings = 0;
   let maxTopY = baseThicknessMm;
 
+  const buildingList = isMountain ? [] : mapData.buildings || [];
+  let highlightIdx = -1;
+  if (
+    !isMountain &&
+    highlightBuilding &&
+    Number.isFinite(highlightBuilding.u) &&
+    Number.isFinite(highlightBuilding.v)
+  ) {
+    const hxMm = highlightBuilding.u * innerSizeMm;
+    const hyMm = highlightBuilding.v * innerSizeMm;
+    let bestDist = 14;
+    for (let idx = 0; idx < buildingList.length; idx++) {
+      const outerMm = buildingList[idx].outer?.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+      if (!outerMm || outerMm.length < 3) continue;
+      if (pointInRing(hxMm, hyMm, outerMm)) {
+        highlightIdx = idx;
+        break;
+      }
+      const cxM = outerMm.reduce((s, p) => s + p[0], 0) / outerMm.length;
+      const cyM = outerMm.reduce((s, p) => s + p[1], 0) / outerMm.length;
+      const dist = Math.hypot(cxM - hxMm, cyM - hyMm);
+      if (dist < bestDist) {
+        bestDist = dist;
+        highlightIdx = idx;
+      }
+    }
+  }
+
   const isInsideLandmarkClearZone = (cxMeters, cyMeters) => {
     for (const lm of activeLandmarks) {
       const dx = cxMeters - lm.xMeters;
@@ -1202,7 +1233,8 @@ export function buildCityModel(mapData, options) {
     return false;
   };
 
-  for (const b of isMountain ? [] : mapData.buildings || []) {
+  for (let bIdx = 0; bIdx < buildingList.length; bIdx++) {
+    const b = buildingList[bIdx];
     const outerMm = b.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
     const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.5);
     if (clippedOuter.length < 3) continue;
@@ -1289,8 +1321,14 @@ export function buildCityModel(mapData, options) {
 
     if (!wallGeom && !roofGeom) continue;
     renderedBuildings++;
-    if (wallGeom) buildingGeoms.push(wallGeom);
-    if (roofGeom) roofGeoms.push(roofGeom);
+    const isHighlighted = bIdx === highlightIdx;
+    if (isHighlighted) {
+      if (wallGeom) highlightGeoms.push(wallGeom);
+      if (roofGeom) highlightGeoms.push(roofGeom);
+    } else {
+      if (wallGeom) buildingGeoms.push(wallGeom);
+      if (roofGeom) roofGeoms.push(roofGeom);
+    }
 
     // Keep religious shrines, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
     const bKind = String(b.kind || 'yes').toLowerCase();
@@ -1314,7 +1352,7 @@ export function buildCityModel(mapData, options) {
     const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
     if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({
-        facadePositions,
+        facadePositions: isHighlighted ? highlightFacadePositions : facadePositions,
         windowGlassPositions,
         outerMm: clippedOuter,
         groundY: maxGround,
@@ -1379,6 +1417,29 @@ export function buildCityModel(mapData, options) {
     roofMesh.receiveShadow = true;
     visualGroup.add(roofMesh);
     printGeometries.push(mergedRoofs.clone());
+  }
+
+  const mergedHighlights = mergeBufferGeometries(highlightGeoms);
+  if (mergedHighlights) {
+    const hlMat = new THREE.MeshStandardMaterial({
+      color: highlightBuilding?.color || '#d4a24c',
+      roughness: 0.36,
+      metalness: 0.22,
+    });
+    const hlMesh = new THREE.Mesh(mergedHighlights, hlMat);
+    hlMesh.castShadow = true;
+    hlMesh.receiveShadow = true;
+    visualGroup.add(hlMesh);
+    printGeometries.push(mergedHighlights.clone());
+
+    const hlFacadeGeom = positionsToBufferGeometry(highlightFacadePositions);
+    if (hlFacadeGeom) {
+      const hlFacadeMesh = new THREE.Mesh(hlFacadeGeom, hlMat);
+      hlFacadeMesh.castShadow = true;
+      hlFacadeMesh.receiveShadow = true;
+      visualGroup.add(hlFacadeMesh);
+      if (includeWindowsInStl) printGeometries.push(hlFacadeGeom.clone());
+    }
   }
 
   // Add procedural 3D facade window piers/spandrels/parapets/HVAC (both render & optional STL!)
@@ -1698,31 +1759,39 @@ export function buildCityModel(mapData, options) {
     }
   }
 
-  // 8. LED Strip Backlighting Rig (VISUAL ONLY — NOT IN STL!)
+  // 8. Sculptural Bottom-Edge Grazing LED Strip Rig (VISUAL ONLY — NOT IN STL!)
   if (ledEnabled) {
     const outerW = printSizeMm;
     const outerD = totalDepthZ;
 
     const haloTex = createLedHaloTexture(ledPreset.color);
     if (haloTex) {
-      const haloGeom = new THREE.PlaneGeometry(outerW * 1.65, outerD * 1.65);
+      const haloGeom = new THREE.PlaneGeometry(outerW * 1.68, outerD * 1.68);
       haloGeom.rotateX(-Math.PI / 2);
       const haloMat = new THREE.MeshBasicMaterial({
         map: haloTex,
         transparent: true,
-        opacity: Math.min(0.95, 0.55 * ledIntensity),
+        opacity: Math.min(0.95, 0.62 * ledIntensity),
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const haloMesh = new THREE.Mesh(haloGeom, haloMat);
-      haloMesh.position.y = -0.05;
+      haloMesh.position.y = -0.04;
       visualGroup.add(haloMesh);
     }
 
     const ledStripMat = new THREE.MeshBasicMaterial({ color: ledPreset.color });
-    const stripThick = 2.2;
-    const stripOffX = outerW / 2 - 2.5;
-    const stripOffZ = outerD / 2 - 2.5;
+    // Recessed grazing LED bar inside southern bottom frame lip illuminating relief upward
+    const innerLipBar = new THREE.Mesh(
+      new THREE.BoxGeometry(innerSizeMm - 1.5, 1.5, 1.4),
+      ledStripMat
+    );
+    innerLipBar.position.set(0, baseThicknessMm + 2.3, innerHalfMm - 0.55 - plaqueOffsetZ);
+    visualGroup.add(innerLipBar);
+
+    const stripThick = 2.0;
+    const stripOffX = outerW / 2 - 2.4;
+    const stripOffZ = outerD / 2 - 2.4;
 
     for (const [w, d, x, z] of [
       [outerW - 4, stripThick, 0, -stripOffZ],
@@ -1730,21 +1799,15 @@ export function buildCityModel(mapData, options) {
       [stripThick, outerD - 4, -stripOffX, 0],
       [stripThick, outerD - 4, stripOffX, 0],
     ]) {
-      const sm = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), ledStripMat);
-      sm.position.set(x, 0.7, z);
+      const sm = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), ledStripMat);
+      sm.position.set(x, 0.65, z);
       visualGroup.add(sm);
     }
 
-    const edgePower = 38 * ledIntensity;
-    const edgeDist = outerW * 1.15;
-    for (const [lx, lz] of [
-      [0, -outerD / 2 - 8],
-      [0, outerD / 2 + 8],
-      [-outerW / 2 - 8, 0],
-      [outerW / 2 + 8, 0],
-    ]) {
-      const pt = new THREE.PointLight(ledPreset.color, edgePower, edgeDist, 1.7);
-      pt.position.set(lx, 5, lz);
+    const bottomFillPower = 44 * ledIntensity;
+    for (const lx of [-innerSizeMm * 0.26, innerSizeMm * 0.26]) {
+      const pt = new THREE.PointLight(ledPreset.color, bottomFillPower, outerW * 0.95, 1.65);
+      pt.position.set(lx, baseThicknessMm + 5.2, innerHalfMm + 5 - plaqueOffsetZ);
       visualGroup.add(pt);
     }
   }
@@ -1791,6 +1854,7 @@ export function buildCityModel(mapData, options) {
       waterCutoutPercent: waterPercent,
       paperCutSizeMm: Math.round(innerSizeMm),
       landmarks: landmarkNames,
+      highlightedBuildingFound: highlightGeoms.length > 0,
       triangleCount,
       dimensionsMm,
       scaleText: `1 : ${realScaleDenominator.toLocaleString('sr-RS')}`,

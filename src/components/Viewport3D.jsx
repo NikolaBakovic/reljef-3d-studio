@@ -9,6 +9,7 @@ const Viewport3D = forwardRef(function Viewport3D(
     filamentId,
     eveningMood,
     ledEnabled,
+    ledColor,
     sceneStyle,
     lightingId,
     sunAzimuth,
@@ -52,9 +53,9 @@ const Viewport3D = forwardRef(function Viewport3D(
 
   useEffect(() => {
     if (studioRef.current) {
-      studioRef.current.applyStudioEnvironment({ filamentId, eveningMood, ledEnabled });
+      studioRef.current.applyStudioEnvironment({ filamentId, eveningMood, ledEnabled, ledColor });
     }
-  }, [filamentId, eveningMood, ledEnabled]);
+  }, [filamentId, eveningMood, ledEnabled, ledColor]);
 
   useEffect(() => {
     if (studioRef.current) {
