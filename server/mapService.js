@@ -302,6 +302,48 @@ function isNonSurfaceBuilding(tags = {}) {
   return false;
 }
 
+function normalizeOsmRoofColor(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (!s || s === 'white' || s === 'ivory' || s === 'cream' || s === '#ffffff') return null;
+  const named = {
+    red: '#c45b43',
+    terracotta: '#c76b48',
+    brick: '#b85d43',
+    orange: '#c97848',
+    brown: '#8b6248',
+    darkbrown: '#6e4c38',
+    copper: '#4f8472',
+    green: '#4b7d65',
+    darkgreen: '#37614c',
+    turquoise: '#4d877a',
+    teal: '#467c78',
+    blue: '#587490',
+    darkblue: '#44596e',
+    slate: '#5e6b78',
+    grey: '#7c8187',
+    gray: '#7c8187',
+    darkgrey: '#585c61',
+    darkgray: '#585c61',
+    black: '#3e4247',
+    gold: '#c9a24b',
+    yellow: '#d1b062',
+    ochre: '#c49b56',
+  };
+  if (named[s]) return named[s];
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+  return null;
+}
+
+function makeCircleRing(cx, cy, radiusM, segs = 12) {
+  const ring = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    ring.push([cx + Math.cos(a) * radiusM, cy + Math.sin(a) * radiusM]);
+  }
+  return ring;
+}
+
 function extractBuildingMetadata(id, outer, holes, tags = {}) {
   const height = estimateBuildingHeight(tags);
   const minHeight = Math.min(parseMinHeight(tags), Math.max(0, height - 0.5));
@@ -326,6 +368,7 @@ function extractBuildingMetadata(id, outer, holes, tags = {}) {
     height,
     minHeight,
     roofShape: rawRoofShape || null,
+    roofColor: normalizeOsmRoofColor(tags['roof:colour']),
     roofHeight,
     roofDirection: parseRoofDirection(tags['roof:direction']),
     roofOrientation: (tags['roof:orientation'] || '').toLowerCase() || null,
@@ -402,14 +445,20 @@ async function fetchOsmData(bounds) {
   way["building"](${bbox});
   way["building:part"](${bbox});
   relation["building"](${bbox});
-  way["man_made"~"^(tower|bridge|pier)$"](${bbox});
+  way["man_made"~"^(tower|bridge|pier|quay|silo|storage_tank|chimney|water_tower|lighthouse)$"](${bbox});
   way["natural"="water"](${bbox});
-  way["waterway"~"^(riverbank|river|canal|dock)$"](${bbox});
-  way["leisure"~"^(park|garden|pitch)$"](${bbox});
-  way["amenity"="parking"](${bbox});
-  way["landuse"~"^(grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
+  way["waterway"~"^(riverbank|river|canal|dock|dam|weir)$"](${bbox});
+  way["leisure"~"^(park|garden|pitch|swimming_pool)$"](${bbox});
+  way["amenity"~"^(parking|fountain)$"](${bbox});
+  way["place"="square"](${bbox});
+  way["landuse"~"^(plaza|grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
+  way["barrier"~"^(city_wall|retaining_wall)$"](${bbox});
+  way["historic"="castle_wall"](${bbox});
+  way["railway"~"^(rail|tram|light_rail|platform)$"](${bbox});
   way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|residential|pedestrian|unclassified|living_street)$"](${bbox});
   node["natural"="tree"](${bbox});
+  node["amenity"="fountain"](${bbox});
+  node["man_made"~"^(chimney|lighthouse|water_tower)$"](${bbox});
 );
 out tags geom(${bbox});
 `.trim();
@@ -595,6 +644,11 @@ function parseOsmElements(data, lat, lon, bounds) {
   const waterLines = [];
   const parks = [];
   const parkings = [];
+  const plazas = [];
+  const walls = [];
+  const piers = [];
+  const pools = [];
+  const platforms = [];
   const roads = [];
   const footways = [];
   const pitches = [];
@@ -609,6 +663,24 @@ function parseOsmElements(data, lat, lon, bounds) {
       if (el.tags?.natural === 'tree') {
         const h = parseMetersTag(el.tags.height) || 8.5;
         trees.push({ x: pt[0], y: pt[1], height: Math.min(Math.max(h, 4), 22) });
+      } else if (el.tags?.amenity === 'fountain') {
+        pools.push({ outer: makeCircleRing(pt[0], pt[1], 4.2, 12), kind: 'fountain' });
+      } else if (
+        el.tags?.man_made === 'chimney' ||
+        el.tags?.man_made === 'lighthouse' ||
+        el.tags?.man_made === 'water_tower'
+      ) {
+        const mmKind = el.tags.man_made;
+        const rM = mmKind === 'chimney' ? 2.4 : 4.2;
+        const hM = parseMetersTag(el.tags.height) || (mmKind === 'chimney' ? 36 : mmKind === 'lighthouse' ? 26 : 22);
+        rawBuildings.push(
+          extractBuildingMetadata(`node-${el.id}`, makeCircleRing(pt[0], pt[1], rM, 12), [], {
+            ...el.tags,
+            height: String(hM),
+            building: mmKind,
+            'roof:shape': mmKind === 'water_tower' ? 'dome' : 'flat',
+          })
+        );
       }
     } else if (el.type === 'way') {
       wayMap.set(el.id, el);
@@ -685,14 +757,95 @@ function parseOsmElements(data, lat, lon, bounds) {
 
     const isBuildingPart = Boolean(tags['building:part'] && tags['building:part'] !== 'no');
     const isBuilding = Boolean(tags.building && tags.building !== 'no');
-    const isTower = tags.man_made === 'tower' && pts.length >= 3;
+    const manMadeType = String(tags.man_made || '').toLowerCase();
+    const isVerticalManMade =
+      pts.length >= 3 &&
+      (manMadeType === 'tower' ||
+        manMadeType === 'silo' ||
+        manMadeType === 'storage_tank' ||
+        manMadeType === 'chimney' ||
+        manMadeType === 'water_tower' ||
+        manMadeType === 'lighthouse');
 
-    if ((isBuilding || isBuildingPart || isTower) && !seenRelationWays.has(el.id)) {
+    if ((isBuilding || isBuildingPart || isVerticalManMade) && !seenRelationWays.has(el.id)) {
       if (isNonSurfaceBuilding(tags)) continue;
       if (pts.length >= 3) {
-        rawBuildings.push(extractBuildingMetadata(`way-${el.id}`, pts, [], tags));
+        const extraTags =
+          isVerticalManMade && !isBuilding
+            ? {
+                ...tags,
+                height:
+                  tags.height ||
+                  String(
+                    manMadeType === 'chimney'
+                      ? 34
+                      : manMadeType === 'lighthouse' || manMadeType === 'water_tower'
+                        ? 22
+                        : 16
+                  ),
+                building: manMadeType,
+                'roof:shape':
+                  tags['roof:shape'] || (manMadeType === 'silo' || manMadeType === 'storage_tank' ? 'dome' : 'flat'),
+              }
+            : tags;
+        rawBuildings.push(extractBuildingMetadata(`way-${el.id}`, pts, [], extraTags));
       }
       continue;
+    }
+
+    if (tags.barrier === 'city_wall' || tags.barrier === 'retaining_wall' || tags.historic === 'castle_wall') {
+      const isFort = tags.barrier === 'city_wall' || tags.historic === 'castle_wall';
+      walls.push({
+        points: pts,
+        height: parseMetersTag(tags.height) || (isFort ? 8.0 : 3.6),
+        width: parseMetersTag(tags.width) || (isFort ? 2.6 : 1.4),
+        kind: isFort ? 'castle_wall' : 'retaining_wall',
+      });
+      continue;
+    }
+
+    if (tags.man_made === 'pier' || tags.man_made === 'quay' || tags.waterway === 'dam' || tags.waterway === 'weir') {
+      const pFirst = pts[0];
+      const pLast = pts[pts.length - 1];
+      const isClosed =
+        pts.length >= 3 && (tags.area === 'yes' || Math.hypot(pFirst[0] - pLast[0], pFirst[1] - pLast[1]) < 2.5);
+      piers.push({
+        points: pts,
+        isArea: isClosed,
+        width: parseMetersTag(tags.width) || (tags.waterway === 'dam' ? 5.5 : 3.0),
+        kind: tags.waterway || tags.man_made,
+      });
+      continue;
+    }
+
+    if ((tags.leisure === 'swimming_pool' || tags.amenity === 'fountain') && pts.length >= 3) {
+      pools.push({ outer: pts, kind: tags.amenity === 'fountain' ? 'fountain' : 'pool' });
+      continue;
+    }
+
+    if (tags.railway === 'platform') {
+      const pFirst = pts[0];
+      const pLast = pts[pts.length - 1];
+      const isClosed =
+        pts.length >= 3 && (tags.area === 'yes' || Math.hypot(pFirst[0] - pLast[0], pFirst[1] - pLast[1]) < 2.5);
+      platforms.push({ points: pts, isArea: isClosed, width: 4.0 });
+      continue;
+    }
+
+    if (tags.place === 'square' || tags.landuse === 'plaza') {
+      if (pts.length >= 3) plazas.push({ outer: pts });
+      continue;
+    }
+
+    if (tags.highway === 'pedestrian') {
+      const pFirst = pts[0];
+      const pLast = pts[pts.length - 1];
+      const isClosed =
+        pts.length >= 3 && (tags.area === 'yes' || Math.hypot(pFirst[0] - pLast[0], pFirst[1] - pLast[1]) < 2.5);
+      if (isClosed && ringAreaAbs(pts) >= 120) {
+        plazas.push({ outer: pts });
+        continue;
+      }
     }
 
     if (tags.man_made === 'bridge' && pts.length >= 3) {
@@ -898,7 +1051,7 @@ function parseOsmElements(data, lat, lon, bounds) {
     }
   }
 
-  return { buildings, waterPolygons, waterLines, parks, parkings, roads, footways, pitches, railways, trees, bridges };
+  return { buildings, waterPolygons, waterLines, parks, parkings, plazas, walls, piers, pools, platforms, roads, footways, pitches, railways, trees, bridges };
 }
 
 function makeBboxList(polys = [], pad = 0) {
@@ -1037,7 +1190,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     ? Math.min(Math.max(Number(sizeMeters) || 10000, 2000), 40000)
     : Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v9:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cacheKey = `v10:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
@@ -1183,6 +1336,11 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
 
   const footways = osmParsed?.footways || [];
   const parkings = osmParsed?.parkings || [];
+  const plazas = osmParsed?.plazas || [];
+  const walls = osmParsed?.walls || [];
+  const piers = osmParsed?.piers || [];
+  const pools = osmParsed?.pools || [];
+  const platforms = osmParsed?.platforms || [];
   const pitches = osmParsed?.pitches || [];
   const railways = osmParsed?.railways || [];
   const trees = osmParsed?.trees || [];
@@ -1225,6 +1383,11 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       waterFeatures: waterPolygons.length + waterLines.length,
       parks: parks.length,
       parkings: parkings.length,
+      plazas: plazas.length,
+      walls: walls.length,
+      piers: piers.length,
+      pools: pools.length,
+      platforms: platforms.length,
       trees: trees.length,
       treeCoverPercent: canopy?.treeCoverPercent ?? null,
       canopySource: canopy?.source || 'osm-fallback',
@@ -1237,6 +1400,11 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     waterLines,
     parks,
     parkings,
+    plazas,
+    walls,
+    piers,
+    pools,
+    platforms,
     roads,
     footways,
     pitches,

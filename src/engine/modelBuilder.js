@@ -165,6 +165,9 @@ function createColorTerrainTexture({
   canopy = null,
   landcover = null,
   parkings = [],
+  plazas = [],
+  pools = [],
+  platforms = [],
   pitches,
   roads,
   footways,
@@ -372,6 +375,22 @@ function createColorTerrainTexture({
     }
   }
 
+  // Paint public squares & pedestrian stone plazas cleanly underneath roads/buildings
+  for (const pl of plazas || []) {
+    if (!pl?.outer || pl.outer.length < 3) continue;
+    const pts = pl.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = palette.plaza || '#dedbd2';
+    ctx.fill();
+    ctx.strokeStyle = palette.id === 'nightGold' ? 'rgba(255,255,255,0.08)' : 'rgba(60, 55, 48, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Paint open asphalt parking lots with subtle parking-bay lines for engineering contrast
   for (const pk of parkings || []) {
     if (!pk?.outer || pk.outer.length < 3) continue;
@@ -518,6 +537,56 @@ function createColorTerrainTexture({
       });
       ctx.stroke();
     }
+  }
+
+  // Paint railway station platforms & fountains / swimming pools on top of roads/plazas
+  for (const pf of platforms || []) {
+    if (!pf?.points || pf.points.length < 2) continue;
+    ctx.save();
+    if (pf.isArea && pf.points.length >= 3) {
+      ctx.fillStyle = palette.footway || '#9b9d9e';
+      ctx.beginPath();
+      pf.points.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = palette.footway || '#9b9d9e';
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = Math.max(2.0, ((pf.width * mmPerMeter) / innerSizeMm) * size);
+      ctx.beginPath();
+      pf.points.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const pool of pools || []) {
+    if (!pool?.outer || pool.outer.length < 3) continue;
+    ctx.save();
+    ctx.beginPath();
+    pool.outer.forEach(([x, y], idx) => {
+      const px = toCx(x * mmPerMeter);
+      const py = toCy(y * mmPerMeter);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fillStyle = palette.pool || '#64b5d6';
+    ctx.fill();
+    ctx.strokeStyle = '#f4f1ea';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -738,6 +807,67 @@ function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm,
   }
 
   return parts;
+}
+
+function createDrapedRibbonWallGeometry(pointsMm, widthMm, heightAboveY, sampleY, baseEmbedMm = 1.1) {
+  if (!pointsMm || pointsMm.length < 2) return null;
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const halfW = widthMm * 0.5;
+
+  for (let i = 0; i < pointsMm.length - 1; i++) {
+    const p0 = pointsMm[i];
+    const p1 = pointsMm[i + 1];
+    const segLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (segLen < 0.08) continue;
+    const steps = Math.max(1, Math.min(16, Math.ceil(segLen / 1.8)));
+    const ux = (p1[0] - p0[0]) / segLen;
+    const uy = (p1[1] - p0[1]) / segLen;
+    const nx = -uy * halfW;
+    const ny = ux * halfW;
+
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const ax = p0[0] + (p1[0] - p0[0]) * t0;
+      const ay = p0[1] + (p1[1] - p0[1]) * t0;
+      const bx = p0[0] + (p1[0] - p0[0]) * t1;
+      const by = p0[1] + (p1[1] - p0[1]) * t1;
+
+      const yA = sampleY(ax, ay);
+      const yB = sampleY(bx, by);
+      const botA = Math.max(0.45, yA - baseEmbedMm);
+      const botB = Math.max(0.45, yB - baseEmbedMm);
+      const topA = yA + heightAboveY;
+      const topB = yB + heightAboveY;
+
+      const p0Lb = [ax + nx, botA, -(ay + ny)];
+      const p0Rb = [ax - nx, botA, -(ay - ny)];
+      const p0Lt = [ax + nx, topA, -(ay + ny)];
+      const p0Rt = [ax - nx, topA, -(ay - ny)];
+
+      const p1Lb = [bx + nx, botB, -(by + ny)];
+      const p1Rb = [bx - nx, botB, -(by - ny)];
+      const p1Lt = [bx + nx, topB, -(by + ny)];
+      const p1Rt = [bx - nx, topB, -(by - ny)];
+
+      // Outward CCW faces
+      pushTri(p0Rt, p1Rt, p1Lt); pushTri(p0Rt, p1Lt, p0Lt); // Top (+Y)
+      pushTri(p0Rb, p1Rb, p1Rt); pushTri(p0Rb, p1Rt, p0Rt); // Right
+      pushTri(p1Lb, p0Lb, p0Lt); pushTri(p1Lb, p0Lt, p1Lt); // Left
+      pushTri(p0Lb, p0Rb, p0Rt); pushTri(p0Lb, p0Rt, p0Lt); // Start cap
+      pushTri(p1Rb, p1Lb, p1Lt); pushTri(p1Rb, p1Lt, p1Rt); // End cap
+      pushTri(p0Rb, p0Lb, p1Lb); pushTri(p0Rb, p1Lb, p1Rb); // Bottom (-Y)
+    }
+  }
+
+  if (positions.length === 0) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /**
@@ -1032,6 +1162,9 @@ export function buildCityModel(mapData, options) {
           canopy: mapData.canopy || null,
           landcover: mapData.landcover || null,
           parkings: mapData.parkings || [],
+          plazas: mapData.plazas || [],
+          pools: mapData.pools || [],
+          platforms: mapData.platforms || [],
           pitches: mapData.pitches,
           roads: mapData.roads,
           footways: mapData.footways,
@@ -1151,6 +1284,7 @@ export function buildCityModel(mapData, options) {
     });
 
   const terrainMesh = new THREE.Mesh(terrainGeometry, [terrainMaterial, skirtMaterial]);
+  terrainMesh.name = 'ReljefTerrainMesh';
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = true;
   visualGroup.add(terrainMesh);
@@ -1169,6 +1303,7 @@ export function buildCityModel(mapData, options) {
       emissiveIntensity: ledEnabled ? 0.55 * ledIntensity : 0,
     });
     const waterMesh = new THREE.Mesh(waterGeometry, waterMat);
+    waterMesh.name = 'ReljefWaterMesh';
     waterMesh.receiveShadow = true;
     visualGroup.add(waterMesh);
   }
@@ -1342,6 +1477,79 @@ export function buildCityModel(mapData, options) {
     if (bg) bridgeGeoms.push(bg);
   }
 
+  // 3d. Architectural Additions: Piers/Quays/Dams, Railway Platforms, Fortress Walls & Pool Coping Rims
+  const masonryWallGeoms = [];
+  if (!isMountain) {
+    for (const pl of mapData.platforms || []) {
+      const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.65, Math.min((pl.width || 4.0) * mmPerMeter, 2.2));
+      for (const chain of clipPolyline(pl.points || [])) {
+        const g = createDrapedRibbonWallGeometry(chain, wMm, 0.45, sampleLandY, 0.9);
+        if (g) roadGeoms.push(g);
+      }
+    }
+
+    if (effectiveBridges || effectiveMainRoads) {
+      for (const pr of mapData.piers || []) {
+        const pts = pr.points || [];
+        if (pts.length < 2) continue;
+        if (pr.isArea && pts.length >= 3) {
+          const polyMm = clipPolygonToSquare(
+            pts.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+            innerHalfMm - 0.85
+          );
+          if (polyMm.length < 3 || Math.abs(polygonSignedArea(polyMm)) < 0.6) continue;
+          const shape = new THREE.Shape();
+          polyMm.forEach(([px, py], i) => {
+            if (i === 0) shape.moveTo(px, py);
+            else shape.lineTo(px, py);
+          });
+          shape.closePath();
+          let avgY = 0;
+          for (const [px, py] of polyMm) avgY += sampleSurfaceY(px, py);
+          avgY /= polyMm.length;
+          const extr = new THREE.ExtrudeGeometry(shape, { depth: 1.65, bevelEnabled: false });
+          extr.rotateX(-Math.PI / 2);
+          extr.translate(0, Math.max(0.5, avgY - 1.1), 0);
+          bridgeGeoms.push(extr);
+        } else {
+          const wMm = Math.max(nozzleMm >= 0.35 ? 0.95 : 0.72, Math.min((pr.width || 3.0) * mmPerMeter, 2.6));
+          for (const chain of clipPolyline(pts)) {
+            const g = createDrapedRibbonWallGeometry(chain, wMm, 0.58, sampleSurfaceY, 1.15);
+            if (g) bridgeGeoms.push(g);
+          }
+        }
+      }
+    }
+
+    for (const wall of mapData.walls || []) {
+      const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.6, Math.min((wall.width || 2.0) * mmPerMeter, 2.2));
+      const hMm = Math.max(0.85, Math.min((wall.height || 5.0) * mmPerMeter * heightScale, 7.5));
+      for (const chain of clipPolyline(wall.points || [])) {
+        const g = createDrapedRibbonWallGeometry(chain, wMm, hMm, sampleLandY, 1.2);
+        if (g) masonryWallGeoms.push(g);
+      }
+    }
+
+    for (const pool of mapData.pools || []) {
+      const ringMm = clipPolygonToSquare(
+        (pool.outer || []).map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+        innerHalfMm - 0.85
+      );
+      if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 0.8) continue;
+      let perim = 0;
+      for (let i = 0; i < ringMm.length; i++) {
+        const a = ringMm[i];
+        const b = ringMm[(i + 1) % ringMm.length];
+        perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+      if (perim < 4.5) continue;
+      const closed = [...ringMm, ringMm[0]];
+      const rimW = nozzleMm >= 0.35 ? 0.55 : 0.42;
+      const g = createDrapedRibbonWallGeometry(closed, rimW, 0.38, sampleLandY, 0.9);
+      if (g) masonryWallGeoms.push(g);
+    }
+  }
+
   const mergedRoads = mergeBufferGeometries(roadGeoms);
   if (mergedRoads) {
     const roadMesh = new THREE.Mesh(mergedRoads, roadMaterial);
@@ -1362,8 +1570,9 @@ export function buildCityModel(mapData, options) {
   }
 
   // 4. Buildings + Procedural 3D Recessed Window Grids + Roof Parapets + Rooftop HVAC Units!
-  const buildingGeoms = [];
+  const buildingGeoms = [...masonryWallGeoms];
   const roofGeoms = [];
+  const coloredRoofMap = new Map();
   const highlightGeoms = [];
   const highlightFacadePositions = [];
   const pitchBoxesMm = [];
@@ -1516,7 +1725,7 @@ export function buildCityModel(mapData, options) {
       denomination: b.denomination || '',
       isPart: Boolean(b.isPart),
       enhanceRoofs,
-      separateFlatRoofCap: isColorMode && Boolean(palette.hasDistinctRoof),
+      separateFlatRoofCap: isColorMode && (Boolean(palette.hasDistinctRoof) || Boolean(b.roofColor)),
     });
 
     if (!wallGeom && !roofGeom) continue;
@@ -1527,7 +1736,18 @@ export function buildCityModel(mapData, options) {
       if (roofGeom) highlightGeoms.push(roofGeom);
     } else {
       if (wallGeom) buildingGeoms.push(wallGeom);
-      if (roofGeom) roofGeoms.push(roofGeom);
+      if (roofGeom) {
+        if (isColorMode && b.roofColor) {
+          let arr = coloredRoofMap.get(b.roofColor);
+          if (!arr) {
+            arr = [];
+            coloredRoofMap.set(b.roofColor, arr);
+          }
+          arr.push(roofGeom);
+        } else {
+          roofGeoms.push(roofGeom);
+        }
+      }
     }
 
     // Keep religious shrines, stadiums, arenas, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
@@ -1629,6 +1849,24 @@ export function buildCityModel(mapData, options) {
     roofMesh.receiveShadow = true;
     visualGroup.add(roofMesh);
     printGeometries.push(mergedRoofs.clone());
+  }
+
+  for (const [roofHex, geoms] of coloredRoofMap.entries()) {
+    const mergedColoredRoof = mergeBufferGeometries(geoms);
+    if (!mergedColoredRoof) continue;
+    applyFdmLayerUVs(mergedColoredRoof, layerHeightMm);
+    const colRoofMat = new THREE.MeshStandardMaterial({
+      color: roofHex,
+      roughness: 0.60,
+      metalness: 0.04,
+      bumpMap: layerBumpTex,
+      bumpScale: layerBumpScale,
+    });
+    const colRoofMesh = new THREE.Mesh(mergedColoredRoof, colRoofMat);
+    colRoofMesh.castShadow = true;
+    colRoofMesh.receiveShadow = true;
+    visualGroup.add(colRoofMesh);
+    printGeometries.push(mergedColoredRoof.clone());
   }
 
   const mergedHighlights = mergeBufferGeometries(highlightGeoms);
@@ -1760,6 +1998,43 @@ export function buildCityModel(mapData, options) {
         return { minX, maxX, minY, maxY, ring };
       });
 
+    const poolAndPierBoxesMm = [...(mapData.pools || []), ...(mapData.piers || []).filter((p) => p.isArea && p.points?.length >= 3)]
+      .map((item) => {
+        const src = item.outer || item.points;
+        const ring = src.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [x, y] of ring) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return { minX: minX - 0.5, maxX: maxX + 0.5, minY: minY - 0.5, maxY: maxY + 0.5, ring };
+      });
+
+    const plazaBoxesMm = (mapData.plazas || [])
+      .filter((pl) => pl?.outer && pl.outer.length >= 3)
+      .map((pl) => {
+        const ring = pl.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [x, y] of ring) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return { minX, maxX, minY, maxY, ring };
+      });
+
+    const isInsidePlaza = (x, y) => {
+      for (const pb of plazaBoxesMm) {
+        if (x >= pb.minX && x <= pb.maxX && y >= pb.minY && y <= pb.maxY && pointInRing(x, y, pb.ring)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     const hitsAnyBuildingOrPitch = (x, y) => {
       for (const bf of buildingFootprintsMm) {
         if (x >= bf.minX && x <= bf.maxX && y >= bf.minY && y <= bf.maxY) {
@@ -1773,6 +2048,11 @@ export function buildCityModel(mapData, options) {
       }
       for (const pkb of parkingBoxesMm) {
         if (x >= pkb.minX && x <= pkb.maxX && y >= pkb.minY && y <= pkb.maxY && pointInRing(x, y, pkb.ring)) {
+          return true;
+        }
+      }
+      for (const pp of poolAndPierBoxesMm) {
+        if (x >= pp.minX && x <= pp.maxX && y >= pp.minY && y <= pp.maxY && pointInRing(x, y, pp.ring)) {
           return true;
         }
       }
@@ -1895,6 +2175,7 @@ export function buildCityModel(mapData, options) {
             const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.34 * stepMm;
             const hMeters = sampleCanopyMeters(tx, ty);
             if (hMeters < 3.2) continue;
+            if (isInsidePlaza(tx, ty) && hMeters < 5.5) continue;
 
             const spacingMult = hMeters >= 8 ? 0.8 : 1.05;
             if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
@@ -1958,6 +2239,7 @@ export function buildCityModel(mapData, options) {
     const mergedDark = mergeBufferGeometries(treeGeomsDark);
     if (mergedDark) {
       const m = new THREE.Mesh(mergedDark, treeMaterialDark);
+      m.name = 'ReljefTreeMesh';
       m.castShadow = true;
       m.receiveShadow = true;
       visualGroup.add(m);
@@ -1966,6 +2248,7 @@ export function buildCityModel(mapData, options) {
     const mergedLight = mergeBufferGeometries(treeGeomsLight);
     if (mergedLight) {
       const m = new THREE.Mesh(mergedLight, treeMaterialLight);
+      m.name = 'ReljefTreeMesh';
       m.castShadow = true;
       m.receiveShadow = true;
       visualGroup.add(m);
@@ -2092,6 +2375,7 @@ export function buildCityModel(mapData, options) {
     });
     for (const fg of frameGeoms) {
       const m = new THREE.Mesh(fg, frameMat);
+      m.name = 'ReljefFrameMesh';
       m.castShadow = true;
       m.receiveShadow = true;
       visualGroup.add(m);
