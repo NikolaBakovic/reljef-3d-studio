@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
-import { Camera } from 'lucide-react';
+import { Camera, Play, Square } from 'lucide-react';
 import { StudioViewport } from '../engine/studioRenderer.js';
 
 const Viewport3D = forwardRef(function Viewport3D(
@@ -17,6 +17,8 @@ const Viewport3D = forwardRef(function Viewport3D(
     staging,
     onChangeCameraView,
     onQuickRender,
+    assemblyState = null,
+    onToggleAssembly,
     isLoading,
     loadingMessage,
   },
@@ -77,6 +79,12 @@ const Viewport3D = forwardRef(function Viewport3D(
       if (!studioRef.current) return Promise.reject(new Error('3D viewport nije spreman'));
       return studioRef.current.captureStudioRender(opts);
     },
+    startAssemblyAnimation(opts) {
+      return studioRef.current ? studioRef.current.startAssemblyAnimation(opts) : false;
+    },
+    stopAssemblyAnimation() {
+      studioRef.current?.stopAssemblyAnimation();
+    },
   }));
 
   return (
@@ -106,11 +114,63 @@ const Viewport3D = forwardRef(function Viewport3D(
           </button>
         </div>
 
-        <button className="btn btn-primary btn-sm" style={{ pointerEvents: 'auto' }} onClick={onQuickRender}>
-          <Camera size={14} />
-          Napravi Studio Render
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+          {onToggleAssembly && (
+            <button
+              className={`btn btn-sm ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
+              onClick={onToggleAssembly}
+              title="Pusti 360° animaciju sastavljanja slojeva"
+            >
+              {assemblyState?.playing ? <Square size={13} /> : <Play size={13} />}
+              {assemblyState?.playing ? 'Zaustavi' : 'Animiraj Sastavljanje'}
+            </button>
+          )}
+          <button className="btn btn-primary btn-sm" onClick={onQuickRender}>
+            <Camera size={14} />
+            Napravi Studio Render
+          </button>
+        </div>
       </div>
+
+      {assemblyState?.playing && (
+        <div className="assembly-hud">
+          <div className="assembly-hud-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {assemblyState.recording && (
+                <span className="rec-badge">
+                  <span className="rec-dot" />
+                  REC
+                </span>
+              )}
+              <span>
+                Faza {assemblyState.stageIndex}/{assemblyState.totalStages} ·{' '}
+                <strong>{assemblyState.stageLabel}</strong>
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 11, opacity: 0.78 }}>
+                {Math.round((assemblyState.progress || 0) * 100)}%
+              </span>
+              {onToggleAssembly && (
+                <button
+                  type="button"
+                  className="cam-btn"
+                  style={{ padding: '3px 9px', background: 'rgba(24,23,21,0.08)' }}
+                  onClick={onToggleAssembly}
+                >
+                  Zaustavi
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="assembly-progress-track">
+            <div
+              className="assembly-progress-fill"
+              style={{ width: `${Math.round((assemblyState.progress || 0) * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       <div ref={hostRef} className="viewport-container" />
 

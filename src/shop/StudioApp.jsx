@@ -13,11 +13,14 @@ import {
   Moon,
   Mountain,
   Palette,
+  Play,
   Search,
   Send,
   Settings2,
   Sparkles,
+  Square,
   Sun,
+  Video,
 } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
 import Viewport3D from '../components/Viewport3D.jsx';
@@ -146,6 +149,8 @@ export default function StudioApp({ onNavigate }) {
   const [lastRender, setLastRender] = useState(null);
   const [showRenderModal, setShowRenderModal] = useState(false);
   const [capturingRender, setCapturingRender] = useState(false);
+  const [assemblyState, setAssemblyState] = useState(null);
+  const canRecordVideo = typeof MediaRecorder !== 'undefined';
 
   // Email & STL delivery state
   const [email, setEmail] = useState('');
@@ -563,6 +568,26 @@ export default function StudioApp({ onNavigate }) {
     }
   }
 
+  async function handleStartAssembly({ recordVideo = false } = {}) {
+    if (!builtModel || !viewportRef.current) return;
+    if (viewMode === 'map') {
+      setViewMode('3d');
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const slug = (plaqueTitle || 'reljef-3d').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    viewportRef.current?.startAssemblyAnimation({
+      recordVideo,
+      filename: `${slug}-sastavljanje-3d.webm`,
+      onUpdate: (st) => setAssemblyState(st),
+      onComplete: () => setAssemblyState(null),
+    });
+  }
+
+  function handleStopAssembly() {
+    viewportRef.current?.stopAssemblyAnimation();
+    setAssemblyState(null);
+  }
+
   function handleDownloadPng() {
     if (!lastRender) return;
     const slug = (plaqueTitle || 'render').toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -716,6 +741,19 @@ export default function StudioApp({ onNavigate }) {
           >
             <Lightbulb size={14} />
             LED {ledEnabled ? 'ON' : 'OFF'}
+          </button>
+          <button
+            className={`btn btn-sm ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
+            disabled={!builtModel}
+            onClick={() =>
+              assemblyState?.playing
+                ? handleStopAssembly()
+                : handleStartAssembly({ recordVideo: false })
+            }
+            title="Pusti 360° animaciju sastavljanja modela po slojevima"
+          >
+            {assemblyState?.playing ? <Square size={14} /> : <Play size={14} />}
+            {assemblyState?.playing ? 'Zaustavi' : 'Animacija'}
           </button>
           <button
             className="btn btn-secondary btn-sm"
@@ -1876,6 +1914,39 @@ export default function StudioApp({ onNavigate }) {
                         : 'Generiši HD Studio Render (1920×1440)'}
                   </button>
 
+                  <div className="field" style={{ marginTop: 10 }}>
+                    <span className="field-label">Animacija Sastavljanja (360°)</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
+                        disabled={!builtModel || capturingRender}
+                        onClick={() =>
+                          assemblyState?.playing
+                            ? handleStopAssembly()
+                            : handleStartAssembly({ recordVideo: false })
+                        }
+                      >
+                        {assemblyState?.playing ? <Square size={13} /> : <Play size={13} />}
+                        {assemblyState?.playing ? 'Zaustavi' : 'Pusti Animaciju'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={!builtModel || capturingRender || Boolean(assemblyState?.playing) || !canRecordVideo}
+                        onClick={() => handleStartAssembly({ recordVideo: true })}
+                        title={
+                          canRecordVideo
+                            ? 'Snimi kompletnu 360° animaciju u .webm video fajl'
+                            : 'Browser ne podržava MediaRecorder snimanje'
+                        }
+                      >
+                        <Video size={13} />
+                        Snimi Video (.webm)
+                      </button>
+                    </div>
+                  </div>
+
                   {lastRender && (
                     <div className="render-thumb-box">
                       <img
@@ -2075,6 +2146,12 @@ export default function StudioApp({ onNavigate }) {
               staging={staging}
               onChangeCameraView={handleChangeCameraView}
               onQuickRender={() => handleCaptureRender(true)}
+              assemblyState={assemblyState}
+              onToggleAssembly={() =>
+                assemblyState?.playing
+                  ? handleStopAssembly()
+                  : handleStartAssembly({ recordVideo: false })
+              }
               isLoading={loadingMap}
               loadingMessage="Preuzimamo 3D geometriju mesta i teren..."
             />

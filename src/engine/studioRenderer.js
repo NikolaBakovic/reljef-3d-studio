@@ -12,6 +12,7 @@ import {
   createOakDeskTexture,
   createPlasterWallTexture,
 } from './lifestyleProps.js';
+import { AssemblyAnimator } from './assemblyAnimator.js';
 
 export class StudioViewport {
   constructor(container, { staticOnly = false } = {}) {
@@ -193,6 +194,7 @@ export class StudioViewport {
     this.disposed = false;
 
     this.applySceneStyle('cleanDesk');
+    this.assemblyAnimator = new AssemblyAnimator(this);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -217,6 +219,7 @@ export class StudioViewport {
   }
 
   setModel(visualGroup, outerWidthMm = 200, outerDepthMm = 220) {
+    this.assemblyAnimator?.stop();
     if (this.currentModel) {
       this.modelPivot.remove(this.currentModel);
       this.disposeObject(this.currentModel);
@@ -422,6 +425,7 @@ export class StudioViewport {
   }
 
   setCameraView(view) {
+    this.assemblyAnimator?.stop();
     if (view === 'hero') {
       this.applyStaging('tabletop', true);
     } else if (view === 'wall') {
@@ -692,10 +696,22 @@ export class StudioViewport {
     return shots;
   }
 
+  startAssemblyAnimation(opts = {}) {
+    return this.assemblyAnimator ? this.assemblyAnimator.start(opts) : false;
+  }
+
+  stopAssemblyAnimation() {
+    this.assemblyAnimator?.stop();
+  }
+
   animate() {
     if (this.disposed) return;
     requestAnimationFrame(this.animate);
-    this.controls.update();
+    if (this.assemblyAnimator?.isPlaying()) {
+      this.assemblyAnimator.tick(performance.now());
+    } else {
+      this.controls.update();
+    }
     this.renderFrame();
   }
 
@@ -713,6 +729,7 @@ export class StudioViewport {
   }
 
   dispose() {
+    this.assemblyAnimator?.stop();
     this.disposed = true;
     this.resizeObserver.disconnect();
     this.controls.dispose();

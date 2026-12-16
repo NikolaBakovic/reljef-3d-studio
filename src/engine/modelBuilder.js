@@ -1327,6 +1327,7 @@ export function buildCityModel(mapData, options) {
   terrainMesh.name = 'ReljefTerrainMesh';
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = true;
+  terrainMesh.userData = { animStage: 'terrain', animStyle: 'growY', animSubDelay: 0 };
   visualGroup.add(terrainMesh);
   printGeometries.push(terrainGeometry.clone());
 
@@ -1345,12 +1346,14 @@ export function buildCityModel(mapData, options) {
     const waterMesh = new THREE.Mesh(waterGeometry, waterMat);
     waterMesh.name = 'ReljefWaterMesh';
     waterMesh.receiveShadow = true;
+    waterMesh.userData = { animStage: 'water', animStyle: 'growY', animSubDelay: 0 };
     visualGroup.add(waterMesh);
   }
 
   if (ledEnabled && hasRecessedWater) {
     const riverGlowLight = new THREE.PointLight(riverPaper.glowColor, 16 * ledIntensity, innerSizeMm * 0.9, 1.8);
     riverGlowLight.position.set(0, baseThicknessMm + 6, 0);
+    riverGlowLight.userData = { animStage: 'finishing', animStyle: 'ledFade', animSubDelay: 0 };
     visualGroup.add(riverGlowLight);
   }
 
@@ -1518,14 +1521,17 @@ export function buildCityModel(mapData, options) {
   }
 
   // 3d. Architectural Additions: Piers/Quays/Dams, Railway Platforms, Fortress Walls & Pool Coping Rims
-  const masonryWallGeoms = [];
+  const platformGeoms = [];
+  const pierGeoms = [];
+  const fortressWallGeoms = [];
+  const poolRimGeoms = [];
   if (!isMountain) {
     if (effectivePlatforms) {
       for (const pl of mapData.platforms || []) {
         const wMm = Math.max(nozzleMm >= 0.35 ? 0.85 : 0.65, Math.min((pl.width || 4.0) * mmPerMeter, 2.2));
         for (const chain of clipPolyline(pl.points || [])) {
           const g = createDrapedRibbonWallGeometry(chain, wMm, 0.45, sampleLandY, 0.9);
-          if (g) roadGeoms.push(g);
+          if (g) platformGeoms.push(g);
         }
       }
     }
@@ -1552,12 +1558,12 @@ export function buildCityModel(mapData, options) {
           const extr = new THREE.ExtrudeGeometry(shape, { depth: 1.65, bevelEnabled: false });
           extr.rotateX(-Math.PI / 2);
           extr.translate(0, Math.max(0.5, avgY - 1.1), 0);
-          bridgeGeoms.push(extr);
+          pierGeoms.push(extr);
         } else {
           const wMm = Math.max(nozzleMm >= 0.35 ? 0.95 : 0.72, Math.min((pr.width || 3.0) * mmPerMeter, 2.6));
           for (const chain of clipPolyline(pts)) {
             const g = createDrapedRibbonWallGeometry(chain, wMm, 0.58, sampleSurfaceY, 1.15);
-            if (g) bridgeGeoms.push(g);
+            if (g) pierGeoms.push(g);
           }
         }
       }
@@ -1569,7 +1575,7 @@ export function buildCityModel(mapData, options) {
         const hMm = Math.max(0.85, Math.min((wall.height || 5.0) * mmPerMeter * heightScale, 7.5));
         for (const chain of clipPolyline(wall.points || [])) {
           const g = createDrapedRibbonWallGeometry(chain, wMm, hMm, sampleLandY, 1.2);
-          if (g) masonryWallGeoms.push(g);
+          if (g) fortressWallGeoms.push(g);
         }
       }
     }
@@ -1591,7 +1597,7 @@ export function buildCityModel(mapData, options) {
         const closed = [...ringMm, ringMm[0]];
         const rimW = nozzleMm >= 0.35 ? 0.55 : 0.42;
         const g = createDrapedRibbonWallGeometry(closed, rimW, 0.38, sampleLandY, 0.9);
-        if (g) masonryWallGeoms.push(g);
+        if (g) poolRimGeoms.push(g);
       }
     }
   }
@@ -1601,8 +1607,19 @@ export function buildCityModel(mapData, options) {
     const roadMesh = new THREE.Mesh(mergedRoads, roadMaterial);
     roadMesh.receiveShadow = true;
     roadMesh.castShadow = true;
+    roadMesh.userData = { animStage: 'roads', animStyle: 'growY', animSubDelay: 0 };
     visualGroup.add(roadMesh);
     printGeometries.push(mergedRoads.clone());
+  }
+
+  const mergedPlatforms = mergeBufferGeometries(platformGeoms);
+  if (mergedPlatforms) {
+    const platformMesh = new THREE.Mesh(mergedPlatforms, roadMaterial);
+    platformMesh.receiveShadow = true;
+    platformMesh.castShadow = true;
+    platformMesh.userData = { animStage: 'roads', animStyle: 'growY', animSubDelay: 0.28 };
+    visualGroup.add(platformMesh);
+    printGeometries.push(mergedPlatforms.clone());
   }
 
   const mergedBridges = mergeBufferGeometries(bridgeGeoms);
@@ -1611,16 +1628,57 @@ export function buildCityModel(mapData, options) {
     const bridgeMesh = new THREE.Mesh(mergedBridges, bridgeMaterial);
     bridgeMesh.receiveShadow = true;
     bridgeMesh.castShadow = true;
+    bridgeMesh.userData = { animStage: 'bridges', animStyle: 'growY', animSubDelay: 0 };
     visualGroup.add(bridgeMesh);
     printGeometries.push(mergedBridges.clone());
   }
 
+  const mergedPiers = mergeBufferGeometries(pierGeoms);
+  if (mergedPiers) {
+    applyFdmLayerUVs(mergedPiers, layerHeightMm);
+    const pierMesh = new THREE.Mesh(mergedPiers, bridgeMaterial);
+    pierMesh.receiveShadow = true;
+    pierMesh.castShadow = true;
+    pierMesh.userData = { animStage: 'bridges', animStyle: 'growY', animSubDelay: 0.25 };
+    visualGroup.add(pierMesh);
+    printGeometries.push(mergedPiers.clone());
+  }
+
+  const mergedFortressWalls = mergeBufferGeometries(fortressWallGeoms);
+  if (mergedFortressWalls) {
+    applyFdmLayerUVs(mergedFortressWalls, layerHeightMm);
+    const fortressWallMesh = new THREE.Mesh(mergedFortressWalls, plaMaterial);
+    fortressWallMesh.receiveShadow = true;
+    fortressWallMesh.castShadow = true;
+    fortressWallMesh.userData = { animStage: 'walls', animStyle: 'growY', animSubDelay: 0 };
+    visualGroup.add(fortressWallMesh);
+    printGeometries.push(mergedFortressWalls.clone());
+  }
+
+  const mergedPoolRims = mergeBufferGeometries(poolRimGeoms);
+  if (mergedPoolRims) {
+    applyFdmLayerUVs(mergedPoolRims, layerHeightMm);
+    const poolRimMesh = new THREE.Mesh(mergedPoolRims, plaMaterial);
+    poolRimMesh.receiveShadow = true;
+    poolRimMesh.castShadow = true;
+    poolRimMesh.userData = { animStage: 'walls', animStyle: 'growY', animSubDelay: 0.22 };
+    visualGroup.add(poolRimMesh);
+    printGeometries.push(mergedPoolRims.clone());
+  }
+
   // 4. Buildings + Procedural 3D Recessed Window Grids + Roof Parapets + Rooftop HVAC Units!
-  const buildingGeoms = [...masonryWallGeoms];
-  const roofGeoms = [];
+  const BUILDING_RINGS = 5;
+  const buildingRings = Array.from({ length: BUILDING_RINGS }, () => []);
+  const roofRings = Array.from({ length: BUILDING_RINGS }, () => []);
+  const facadeRings = Array.from({ length: BUILDING_RINGS }, () => []);
+  const glassRings = Array.from({ length: BUILDING_RINGS }, () => []);
   const coloredRoofMap = new Map();
+  const siloGeoms = [];
+  const siloColoredRoofMap = new Map();
+  const landmarkGeoms = [];
   const highlightGeoms = [];
   const highlightFacadePositions = [];
+  let highlightRingIdx = 0;
   const pitchBoxesMm = [];
   if (effectivePitches) {
     for (const pitch of mapData.pitches || []) {
@@ -1637,8 +1695,6 @@ export function buildCityModel(mapData, options) {
       pitchBoxesMm.push({ minX: pMinX - 0.6, maxX: pMaxX + 0.6, minY: pMinY - 0.6, maxY: pMaxY + 0.6 });
     }
   }
-  const facadePositions = [];
-  const windowGlassPositions = [];
   const buildingFootprintsMm = []; // Used to keep boulevard trees strictly outside buildings!
   let renderedBuildings = 0;
   let maxTopY = baseThicknessMm;
@@ -1783,22 +1839,42 @@ export function buildCityModel(mapData, options) {
 
     if (!wallGeom && !roofGeom) continue;
     renderedBuildings++;
+    const ringIdx = Math.min(
+      BUILDING_RINGS - 1,
+      Math.max(0, Math.floor((Math.hypot(cxMm, cyMm) / (innerHalfMm * 1.42)) * BUILDING_RINGS))
+    );
     const isHighlighted = bIdx === highlightIdx;
     if (isHighlighted) {
+      highlightRingIdx = ringIdx;
       if (wallGeom) highlightGeoms.push(wallGeom);
       if (roofGeom) highlightGeoms.push(roofGeom);
-    } else {
-      if (wallGeom) buildingGeoms.push(wallGeom);
+    } else if (isSiloStructure) {
+      if (wallGeom) siloGeoms.push(wallGeom);
       if (roofGeom) {
         if (isColorMode && effectiveRoofColors && b.roofColor) {
-          let arr = coloredRoofMap.get(b.roofColor);
+          let arr = siloColoredRoofMap.get(b.roofColor);
           if (!arr) {
             arr = [];
-            coloredRoofMap.set(b.roofColor, arr);
+            siloColoredRoofMap.set(b.roofColor, arr);
           }
           arr.push(roofGeom);
         } else {
-          roofGeoms.push(roofGeom);
+          siloGeoms.push(roofGeom);
+        }
+      }
+    } else {
+      if (wallGeom) buildingRings[ringIdx].push(wallGeom);
+      if (roofGeom) {
+        if (isColorMode && effectiveRoofColors && b.roofColor) {
+          const key = `${ringIdx}|${b.roofColor}`;
+          let entry = coloredRoofMap.get(key);
+          if (!entry) {
+            entry = { hex: b.roofColor, ringIdx, geoms: [] };
+            coloredRoofMap.set(key, entry);
+          }
+          entry.geoms.push(roofGeom);
+        } else {
+          roofRings[ringIdx].push(roofGeom);
         }
       }
     }
@@ -1832,8 +1908,8 @@ export function buildCityModel(mapData, options) {
     const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
     if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({
-        facadePositions: isHighlighted ? highlightFacadePositions : facadePositions,
-        windowGlassPositions,
+        facadePositions: isHighlighted ? highlightFacadePositions : facadeRings[ringIdx],
+        windowGlassPositions: glassRings[ringIdx],
         outerMm: clippedOuter,
         groundY: maxGround,
         eaveY: roofPlan.actualEaveY,
@@ -1879,37 +1955,64 @@ export function buildCityModel(mapData, options) {
       maxTopY = Math.max(maxTopY, rawGeom.boundingBox.max.y);
     }
 
-    buildingGeoms.push(rawGeom);
+    landmarkGeoms.push(rawGeom);
     renderedBuildings++;
     landmarkNames.push(lm.name);
   }
 
-  const mergedBuildings = mergeBufferGeometries(buildingGeoms);
-  if (mergedBuildings) {
-    applyFdmLayerUVs(mergedBuildings, layerHeightMm);
-    const mesh = new THREE.Mesh(mergedBuildings, plaMaterial);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    visualGroup.add(mesh);
-    printGeometries.push(mergedBuildings.clone());
+  for (let r = 0; r < BUILDING_RINGS; r++) {
+    const subDelay = (r / BUILDING_RINGS) * 0.56;
+
+    const mergedBld = mergeBufferGeometries(buildingRings[r]);
+    if (mergedBld) {
+      applyFdmLayerUVs(mergedBld, layerHeightMm);
+      const mesh = new THREE.Mesh(mergedBld, plaMaterial);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: subDelay };
+      visualGroup.add(mesh);
+      printGeometries.push(mergedBld.clone());
+    }
+
+    const mergedRf = mergeBufferGeometries(roofRings[r]);
+    if (mergedRf) {
+      applyFdmLayerUVs(mergedRf, layerHeightMm);
+      const roofMesh = new THREE.Mesh(mergedRf, roofMaterial);
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      roofMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: subDelay };
+      visualGroup.add(roofMesh);
+      printGeometries.push(mergedRf.clone());
+    }
+
+    const facadeGeom = positionsToBufferGeometry(facadeRings[r]);
+    if (facadeGeom) {
+      applyFdmLayerUVs(facadeGeom, layerHeightMm);
+      const facadeMesh = new THREE.Mesh(facadeGeom, plaMaterial);
+      facadeMesh.castShadow = true;
+      facadeMesh.receiveShadow = true;
+      facadeMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: subDelay };
+      visualGroup.add(facadeMesh);
+      if (includeWindowsInStl) {
+        printGeometries.push(facadeGeom.clone());
+      }
+    }
+
+    const winGlassGeom = positionsToBufferGeometry(glassRings[r]);
+    if (winGlassGeom) {
+      const winMesh = new THREE.Mesh(winGlassGeom, windowGlassMaterial);
+      winMesh.receiveShadow = true;
+      winMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: subDelay };
+      visualGroup.add(winMesh);
+    }
   }
 
-  const mergedRoofs = mergeBufferGeometries(roofGeoms);
-  if (mergedRoofs) {
-    applyFdmLayerUVs(mergedRoofs, layerHeightMm);
-    const roofMesh = new THREE.Mesh(mergedRoofs, roofMaterial);
-    roofMesh.castShadow = true;
-    roofMesh.receiveShadow = true;
-    visualGroup.add(roofMesh);
-    printGeometries.push(mergedRoofs.clone());
-  }
-
-  for (const [roofHex, geoms] of coloredRoofMap.entries()) {
+  for (const { hex, ringIdx, geoms } of coloredRoofMap.values()) {
     const mergedColoredRoof = mergeBufferGeometries(geoms);
     if (!mergedColoredRoof) continue;
     applyFdmLayerUVs(mergedColoredRoof, layerHeightMm);
     const colRoofMat = new THREE.MeshStandardMaterial({
-      color: roofHex,
+      color: hex,
       roughness: 0.60,
       metalness: 0.04,
       bumpMap: layerBumpTex,
@@ -1918,12 +2021,14 @@ export function buildCityModel(mapData, options) {
     const colRoofMesh = new THREE.Mesh(mergedColoredRoof, colRoofMat);
     colRoofMesh.castShadow = true;
     colRoofMesh.receiveShadow = true;
+    colRoofMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: (ringIdx / BUILDING_RINGS) * 0.56 };
     visualGroup.add(colRoofMesh);
     printGeometries.push(mergedColoredRoof.clone());
   }
 
   const mergedHighlights = mergeBufferGeometries(highlightGeoms);
   if (mergedHighlights) {
+    const hlSubDelay = (highlightRingIdx / BUILDING_RINGS) * 0.56;
     applyFdmLayerUVs(mergedHighlights, layerHeightMm);
     const hlMat = new THREE.MeshStandardMaterial({
       color: highlightBuilding?.color || '#d4a24c',
@@ -1935,6 +2040,7 @@ export function buildCityModel(mapData, options) {
     const hlMesh = new THREE.Mesh(mergedHighlights, hlMat);
     hlMesh.castShadow = true;
     hlMesh.receiveShadow = true;
+    hlMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: hlSubDelay };
     visualGroup.add(hlMesh);
     printGeometries.push(mergedHighlights.clone());
 
@@ -1944,30 +2050,51 @@ export function buildCityModel(mapData, options) {
       const hlFacadeMesh = new THREE.Mesh(hlFacadeGeom, hlMat);
       hlFacadeMesh.castShadow = true;
       hlFacadeMesh.receiveShadow = true;
+      hlFacadeMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: hlSubDelay };
       visualGroup.add(hlFacadeMesh);
       if (includeWindowsInStl) printGeometries.push(hlFacadeGeom.clone());
     }
   }
 
-  // Add procedural 3D facade window piers/spandrels/parapets/HVAC (both render & optional STL!)
-  const facadeGeom = positionsToBufferGeometry(facadePositions);
-  if (facadeGeom) {
-    applyFdmLayerUVs(facadeGeom, layerHeightMm);
-    const facadeMesh = new THREE.Mesh(facadeGeom, plaMaterial);
-    facadeMesh.castShadow = true;
-    facadeMesh.receiveShadow = true;
-    visualGroup.add(facadeMesh);
-    if (includeWindowsInStl) {
-      printGeometries.push(facadeGeom.clone());
-    }
+  const mergedSilos = mergeBufferGeometries(siloGeoms);
+  if (mergedSilos) {
+    applyFdmLayerUVs(mergedSilos, layerHeightMm);
+    const siloMesh = new THREE.Mesh(mergedSilos, plaMaterial);
+    siloMesh.castShadow = true;
+    siloMesh.receiveShadow = true;
+    siloMesh.userData = { animStage: 'walls', animStyle: 'growY', animSubDelay: 0.35 };
+    visualGroup.add(siloMesh);
+    printGeometries.push(mergedSilos.clone());
   }
 
-  // Add visual-only subtle recessed window depth panes (NEVER included in STL!)
-  const winGlassGeom = positionsToBufferGeometry(windowGlassPositions);
-  if (winGlassGeom) {
-    const winMesh = new THREE.Mesh(winGlassGeom, windowGlassMaterial);
-    winMesh.receiveShadow = true;
-    visualGroup.add(winMesh);
+  for (const [roofHex, geoms] of siloColoredRoofMap.entries()) {
+    const mergedSiloRoof = mergeBufferGeometries(geoms);
+    if (!mergedSiloRoof) continue;
+    applyFdmLayerUVs(mergedSiloRoof, layerHeightMm);
+    const colRoofMat = new THREE.MeshStandardMaterial({
+      color: roofHex,
+      roughness: 0.60,
+      metalness: 0.04,
+      bumpMap: layerBumpTex,
+      bumpScale: layerBumpScale,
+    });
+    const siloRoofMesh = new THREE.Mesh(mergedSiloRoof, colRoofMat);
+    siloRoofMesh.castShadow = true;
+    siloRoofMesh.receiveShadow = true;
+    siloRoofMesh.userData = { animStage: 'walls', animStyle: 'growY', animSubDelay: 0.35 };
+    visualGroup.add(siloRoofMesh);
+    printGeometries.push(mergedSiloRoof.clone());
+  }
+
+  const mergedLandmarks = mergeBufferGeometries(landmarkGeoms);
+  if (mergedLandmarks) {
+    applyFdmLayerUVs(mergedLandmarks, layerHeightMm);
+    const lmMesh = new THREE.Mesh(mergedLandmarks, plaMaterial);
+    lmMesh.castShadow = true;
+    lmMesh.receiveShadow = true;
+    lmMesh.userData = { animStage: 'landmarks', animStyle: 'growY', animSubDelay: 0 };
+    visualGroup.add(lmMesh);
+    printGeometries.push(mergedLandmarks.clone());
   }
 
   // 5. Configurable Multi-Scale 3D Trees (Meta 1m Canopy Height primary + OSM fallback)
@@ -1975,8 +2102,9 @@ export function buildCityModel(mapData, options) {
   const effectiveDensity = Math.max(0, Math.min(2.2, Number(treeDensity) ?? 1.0));
   const effectiveTreeScale = Math.max(0.5, Math.min(1.8, Number(treeScale) || 1.0));
   if ((effectiveParkTrees || effectiveBoulevardTrees) && effectiveDensity > 0.05) {
-    const treeGeomsDark = [];
-    const treeGeomsLight = [];
+    const TREE_RINGS = 3;
+    const treeDarkRings = Array.from({ length: TREE_RINGS }, () => []);
+    const treeLightRings = Array.from({ length: TREE_RINGS }, () => []);
     const treePositionsMm = [];
     const hasCanopy = Boolean(mapData.canopy?.values?.length && mapData.canopy?.gridSize);
     const minSpacingMm = Math.max(1.1, (innerSizeMm * 0.0086) / Math.sqrt(Math.max(0.25, effectiveDensity)));
@@ -2151,8 +2279,12 @@ export function buildCityModel(mapData, options) {
         variant,
         simpleTreeDomes
       );
-      if (variant > 0.45) treeGeomsDark.push(...parts);
-      else treeGeomsLight.push(...parts);
+      const tRing = Math.min(
+        TREE_RINGS - 1,
+        Math.max(0, Math.floor((Math.hypot(txMm, tyNorthMm) / (innerHalfMm * 1.42)) * TREE_RINGS))
+      );
+      if (variant > 0.45) treeDarkRings[tRing].push(...parts);
+      else treeLightRings[tRing].push(...parts);
       const pt = [txMm, tyNorthMm];
       treePositionsMm.push(pt);
       const key = `${Math.floor(txMm / bucketCellMm)},${Math.floor(tyNorthMm / bucketCellMm)}`;
@@ -2292,23 +2424,27 @@ export function buildCityModel(mapData, options) {
     }
 
     renderedTrees = treePositionsMm.length;
-    const mergedDark = mergeBufferGeometries(treeGeomsDark);
-    if (mergedDark) {
-      const m = new THREE.Mesh(mergedDark, treeMaterialDark);
-      m.name = 'ReljefTreeMesh';
-      m.castShadow = true;
-      m.receiveShadow = true;
-      visualGroup.add(m);
-      printGeometries.push(mergedDark.clone());
-    }
-    const mergedLight = mergeBufferGeometries(treeGeomsLight);
-    if (mergedLight) {
-      const m = new THREE.Mesh(mergedLight, treeMaterialLight);
-      m.name = 'ReljefTreeMesh';
-      m.castShadow = true;
-      m.receiveShadow = true;
-      visualGroup.add(m);
-      printGeometries.push(mergedLight.clone());
+    for (let r = 0; r < TREE_RINGS; r++) {
+      const mergedDark = mergeBufferGeometries(treeDarkRings[r]);
+      if (mergedDark) {
+        const m = new THREE.Mesh(mergedDark, treeMaterialDark);
+        m.name = 'ReljefTreeMesh';
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.userData = { animStage: 'trees', animStyle: 'popY', animSubDelay: (r / TREE_RINGS) * 0.45 };
+        visualGroup.add(m);
+        printGeometries.push(mergedDark.clone());
+      }
+      const mergedLight = mergeBufferGeometries(treeLightRings[r]);
+      if (mergedLight) {
+        const m = new THREE.Mesh(mergedLight, treeMaterialLight);
+        m.name = 'ReljefTreeMesh';
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.userData = { animStage: 'trees', animStyle: 'popY', animSubDelay: (r / TREE_RINGS) * 0.45 + 0.08 };
+        visualGroup.add(m);
+        printGeometries.push(mergedLight.clone());
+      }
     }
   }
 
@@ -2335,6 +2471,7 @@ export function buildCityModel(mapData, options) {
       });
       const pinMesh = new THREE.Mesh(mergedPin, pinMat);
       pinMesh.castShadow = true;
+      pinMesh.userData = { animStage: 'finishing', animStyle: 'popY', animSubDelay: 0.15 };
       visualGroup.add(pinMesh);
       printGeometries.push(mergedPin.clone());
       maxTopY = Math.max(maxTopY, gy + pinHeight + headRadius);
@@ -2371,6 +2508,7 @@ export function buildCityModel(mapData, options) {
     );
     plaqueBaseMesh.receiveShadow = true;
     plaqueBaseMesh.castShadow = true;
+    plaqueBaseMesh.userData = { animStage: 'finishing', animStyle: 'growY', animSubDelay: 0 };
     visualGroup.add(plaqueBaseMesh);
     if (includeFrameInStl) {
       printGeometries.push(plaqueBase.clone());
@@ -2399,6 +2537,7 @@ export function buildCityModel(mapData, options) {
       );
       plaqueTopMesh.position.set(0, baseThicknessMm + 0.08, innerHalfMm + plaqueStripMm / 2 - plaqueOffsetZ);
       plaqueTopMesh.receiveShadow = true;
+      plaqueTopMesh.userData = { animStage: 'finishing', animStyle: 'plaqueTop', animSubDelay: 0 };
       visualGroup.add(plaqueTopMesh);
     }
   }
@@ -2429,16 +2568,17 @@ export function buildCityModel(mapData, options) {
       roughness: frameStyle.roughness,
       metalness: frameStyle.metalness,
     });
-    for (const fg of frameGeoms) {
+    frameGeoms.forEach((fg, idx) => {
       const m = new THREE.Mesh(fg, frameMat);
       m.name = 'ReljefFrameMesh';
       m.castShadow = true;
       m.receiveShadow = true;
+      m.userData = { animStage: 'frame', animStyle: 'drop', animSubDelay: idx * 0.08 };
       visualGroup.add(m);
       if (includeFrameInStl) {
         printGeometries.push(fg.clone());
       }
-    }
+    });
   }
 
   // 8. Sculptural Bottom-Edge Grazing LED Strip Rig (VISUAL ONLY — NOT IN STL!)
@@ -2459,16 +2599,18 @@ export function buildCityModel(mapData, options) {
       });
       const haloMesh = new THREE.Mesh(haloGeom, haloMat);
       haloMesh.position.y = -0.04;
+      haloMesh.userData = { animStage: 'finishing', animStyle: 'ledFade', animSubDelay: 0.1 };
       visualGroup.add(haloMesh);
     }
 
-    const ledStripMat = new THREE.MeshBasicMaterial({ color: ledPreset.color });
+    const ledStripMat = new THREE.MeshBasicMaterial({ color: ledPreset.color, transparent: true, opacity: 1 });
     // Recessed grazing LED bar inside southern bottom frame lip illuminating relief upward
     const innerLipBar = new THREE.Mesh(
       new THREE.BoxGeometry(innerSizeMm - 1.5, 1.5, 1.4),
       ledStripMat
     );
     innerLipBar.position.set(0, baseThicknessMm + 2.3, innerHalfMm - 0.55 - plaqueOffsetZ);
+    innerLipBar.userData = { animStage: 'finishing', animStyle: 'ledFade', animSubDelay: 0.1 };
     visualGroup.add(innerLipBar);
 
     const stripThick = 2.0;
@@ -2483,6 +2625,7 @@ export function buildCityModel(mapData, options) {
     ]) {
       const sm = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), ledStripMat);
       sm.position.set(x, 0.65, z);
+      sm.userData = { animStage: 'finishing', animStyle: 'ledFade', animSubDelay: 0.1 };
       visualGroup.add(sm);
     }
 
@@ -2490,6 +2633,7 @@ export function buildCityModel(mapData, options) {
     for (const lx of [-innerSizeMm * 0.26, innerSizeMm * 0.26]) {
       const pt = new THREE.PointLight(ledPreset.color, bottomFillPower, outerW * 0.95, 1.65);
       pt.position.set(lx, baseThicknessMm + 5.2, innerHalfMm + 5 - plaqueOffsetZ);
+      pt.userData = { animStage: 'finishing', animStyle: 'ledFade', animSubDelay: 0.1 };
       visualGroup.add(pt);
     }
   }
