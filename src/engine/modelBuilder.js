@@ -1689,7 +1689,7 @@ export function buildCityModel(mapData, options) {
     const treePositionsMm = [];
     const hasCanopy = Boolean(mapData.canopy?.values?.length && mapData.canopy?.gridSize);
     const minSpacingMm = Math.max(1.1, (innerSizeMm * 0.0086) / Math.sqrt(Math.max(0.25, effectiveDensity)));
-    const maxTrees = Math.round((hasCanopy ? 3200 : 1150) * effectiveDensity);
+    const maxTrees = Math.round((hasCanopy ? 4800 : 1150) * effectiveDensity);
 
     // Rasterize road, footpath & railway clearance mask (256x256) so trees never sit on paved streets or plazas
     const maskRes = 256;
@@ -1863,29 +1863,48 @@ export function buildCityModel(mapData, options) {
     }
 
     if (hasCanopy && effectiveParkTrees) {
-      // Meta/WRI 1m global canopy placement over jittered hexagonal grid (dense forest carpets + isolated courtyard trees, zero plazas/concrete overlap)
-      const baseStep = simpleTreeDomes ? Math.max(1.42, innerSizeMm * 0.0086) : Math.max(1.18, innerSizeMm * 0.0074);
-      const stepMm = baseStep / Math.sqrt(Math.max(0.3, effectiveDensity));
-      const rowStepMm = stepMm * 0.866;
+      // Auto-fit hexagonal canopy spacing to true forested area + interleaved row order so S & N halves both get full coverage
+      let canopyCells = 0;
+      for (const v of mapData.canopy.values) {
+        if (v >= 3.2) canopyCells++;
+      }
+      const coverFrac = Math.max(0.06, canopyCells / mapData.canopy.values.length);
       const lim = innerHalfMm - 2.3;
-      let rowIdx = 0;
+      const forestAreaMm2 = 2 * lim * (2 * lim) * coverFrac;
+      const remainingBudget = Math.max(400, maxTrees - treePositionsMm.length);
 
-      for (let gyNorth = -lim; gyNorth <= lim && treePositionsMm.length < maxTrees; gyNorth += rowStepMm) {
-        const stagger = (rowIdx++ % 2) * (stepMm * 0.5);
-        for (let gx = -lim + stagger; gx <= lim && treePositionsMm.length < maxTrees; gx += stepMm) {
-          const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.34 * stepMm;
-          const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.34 * stepMm;
-          const hMeters = sampleCanopyMeters(tx, ty);
-          if (hMeters < 3.2) continue;
+      const baseStep =
+        (simpleTreeDomes ? Math.max(1.42, innerSizeMm * 0.0086) : Math.max(1.18, innerSizeMm * 0.0074)) /
+        Math.sqrt(Math.max(0.3, effectiveDensity));
+      const requiredStep = Math.sqrt(forestAreaMm2 / (remainingBudget * 0.84));
+      const stepMm = Math.max(baseStep, requiredStep);
+      const rBoost = stepMm > baseStep ? Math.min(1.42, Math.pow(stepMm / baseStep, 0.85)) : 1.0;
 
-          const spacingMult = hMeters >= 8 ? 0.80 : 1.05;
-          if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
+      const rowStepMm = stepMm * 0.866;
+      const rowYs = [];
+      for (let gyNorth = -lim; gyNorth <= lim; gyNorth += rowStepMm) {
+        rowYs.push(gyNorth);
+      }
 
-          const normH = Math.min(1, Math.max(0, (hMeters - 3) / 18));
-          const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
-          const hMm = 1.15 + normH * 1.95 + variant * 0.28;
-          const rMm = Math.max(simpleTreeDomes ? 0.85 : 0.68, 0.62 + normH * 0.72);
-          pushTree(tx, ty, sampleLandY(tx, ty), rMm, hMm, variant);
+      for (let pass = 0; pass < 4 && treePositionsMm.length < maxTrees; pass++) {
+        for (let rowIdx = pass; rowIdx < rowYs.length && treePositionsMm.length < maxTrees; rowIdx += 4) {
+          const gyNorth = rowYs[rowIdx];
+          const stagger = (rowIdx % 2) * (stepMm * 0.5);
+          for (let gx = -lim + stagger; gx <= lim && treePositionsMm.length < maxTrees; gx += stepMm) {
+            const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.34 * stepMm;
+            const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.34 * stepMm;
+            const hMeters = sampleCanopyMeters(tx, ty);
+            if (hMeters < 3.2) continue;
+
+            const spacingMult = hMeters >= 8 ? 0.8 : 1.05;
+            if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
+
+            const normH = Math.min(1, Math.max(0, (hMeters - 3) / 18));
+            const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
+            const hMm = 1.15 + normH * 1.95 + variant * 0.28;
+            const rMm = Math.max(simpleTreeDomes ? 0.85 : 0.68, 0.62 + normH * 0.72) * rBoost;
+            pushTree(tx, ty, sampleLandY(tx, ty), rMm, hMm, variant);
+          }
         }
       }
     } else {
