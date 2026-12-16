@@ -162,6 +162,7 @@ function pointInRing(x, y, ring) {
  */
 function createColorTerrainTexture({
   parks,
+  canopy = null,
   pitches,
   roads,
   footways,
@@ -273,6 +274,44 @@ function createColorTerrainTexture({
       ctx.closePath();
     }
     ctx.fill('evenodd');
+  }
+
+  // Paint real Meta/WRI 1m canopy forest floor under dense tree cover so mapped forests match terrain underneath
+  if (canopy?.values?.length && canopy.gridSize) {
+    const cg = canopy.gridSize;
+    const fCanvas = document.createElement('canvas');
+    fCanvas.width = cg;
+    fCanvas.height = cg;
+    const fCtx = fCanvas.getContext('2d');
+    if (fCtx) {
+      const fImg = fCtx.createImageData(cg, cg);
+      const fd = fImg.data;
+      const parkCol = new THREE.Color(palette.park || '#3d8c4d');
+      const pr = Math.round(parkCol.r * 255);
+      const pg = Math.round(parkCol.g * 255);
+      const pb = Math.round(parkCol.b * 255);
+      for (let r = 0; r < cg; r++) {
+        const cy = cg - 1 - r;
+        for (let c = 0; c < cg; c++) {
+          const h = canopy.values[r * cg + c] || 0;
+          const idx = (cy * cg + c) * 4;
+          if (h >= 3.5) {
+            fd[idx] = pr;
+            fd[idx + 1] = pg;
+            fd[idx + 2] = pb;
+            fd[idx + 3] = Math.round(Math.min(235, 175 + (h - 3.5) * 6));
+          } else {
+            fd[idx + 3] = 0;
+          }
+        }
+      }
+      fCtx.putImageData(fImg, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(fCanvas, 0, 0, size, size);
+      ctx.restore();
+    }
   }
 
   // Paint sports fields cleanly without intrusive neon greens; draw thin lines ONLY when user opts in & pitch is real football scale
@@ -554,8 +593,8 @@ function createMountainReliefTexture({
  * Sculpted miniature botanical bush/tree dome nestled snugly into the lawn (rich 2–3 lobe organic clusters).
  */
 function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0, simpleDome = false) {
-  const stemH = Math.max(0.22, heightMm * 0.16);
-  const canopyR = Math.max(simpleDome ? 0.85 : 0.72, radiusMm * 1.05);
+  const stemH = simpleDome ? Math.max(0.1, heightMm * 0.08) : Math.max(0.22, heightMm * 0.16);
+  const canopyR = Math.max(simpleDome ? 0.88 : 0.72, radiusMm * (simpleDome ? 1.08 : 1.05));
   const canopyH = Math.max(0.95, heightMm * 0.68);
 
   const trunk = new THREE.CylinderGeometry(canopyR * 0.32, canopyR * 0.44, stemH + 0.65, 6);
@@ -871,6 +910,7 @@ export function buildCityModel(mapData, options) {
         })
       : createColorTerrainTexture({
           parks: mapData.parks,
+          canopy: mapData.canopy || null,
           pitches: mapData.pitches,
           roads: mapData.roads,
           footways: mapData.footways,
@@ -1505,7 +1545,7 @@ export function buildCityModel(mapData, options) {
     visualGroup.add(winMesh);
   }
 
-  // 5. Configurable Multi-Scale 3D Trees (lush botanical clusters in parks & avenues)
+  // 5. Configurable Multi-Scale 3D Trees (Meta 1m Canopy Height primary + OSM fallback)
   let renderedTrees = 0;
   const effectiveDensity = Math.max(0, Math.min(2.2, Number(treeDensity) ?? 1.0));
   const effectiveTreeScale = Math.max(0.5, Math.min(1.8, Number(treeScale) || 1.0));
@@ -1513,8 +1553,64 @@ export function buildCityModel(mapData, options) {
     const treeGeomsDark = [];
     const treeGeomsLight = [];
     const treePositionsMm = [];
-    const minSpacingMm = Math.max(1.15, (innerSizeMm * 0.0092) / Math.sqrt(Math.max(0.25, effectiveDensity)));
-    const maxTrees = Math.round(1150 * effectiveDensity);
+    const hasCanopy = Boolean(mapData.canopy?.values?.length && mapData.canopy?.gridSize);
+    const minSpacingMm = Math.max(1.1, (innerSizeMm * 0.0086) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+    const maxTrees = Math.round((hasCanopy ? 3200 : 1150) * effectiveDensity);
+
+    // Rasterize road, footpath & railway clearance mask (256x256) so trees never sit on paved streets or plazas
+    const maskRes = 256;
+    const roadBlockMask = new Uint8Array(maskRes * maskRes);
+    const maskCellMm = innerSizeMm / maskRes;
+    const markRoadSegment = (axMm, ayMm, bxMm, byMm, halfW) => {
+      const clearR = halfW + 0.55;
+      const rCells = Math.ceil(clearR / maskCellMm);
+      const len = Math.hypot(bxMm - axMm, byMm - ayMm);
+      const steps = Math.max(1, Math.ceil(len / (maskCellMm * 0.45)));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const px = axMm + (bxMm - axMm) * t;
+        const py = ayMm + (byMm - ayMm) * t;
+        const cx = Math.floor(((px + innerHalfMm) / innerSizeMm) * maskRes);
+        const cy = Math.floor(((py + innerHalfMm) / innerSizeMm) * maskRes);
+        for (let dy = -rCells; dy <= rCells; dy++) {
+          const yy = cy + dy;
+          if (yy < 0 || yy >= maskRes) continue;
+          for (let dx = -rCells; dx <= rCells; dx++) {
+            const xx = cx + dx;
+            if (xx < 0 || xx >= maskRes) continue;
+            if ((dx * maskCellMm) ** 2 + (dy * maskCellMm) ** 2 <= clearR * clearR) {
+              roadBlockMask[yy * maskRes + xx] = 1;
+            }
+          }
+        }
+      }
+    };
+    const rasterizeLineCollection = (items = [], fallbackWidthM = 4, minHalfMm = 0.45, scaleW = 0.55) => {
+      for (const item of items) {
+        const pts = item?.points;
+        if (!pts || pts.length < 2) continue;
+        const hw = Math.max(minHalfMm, (item.width || fallbackWidthM) * mmPerMeter * scaleW);
+        for (let i = 0; i < pts.length - 1; i++) {
+          markRoadSegment(
+            pts[i][0] * mmPerMeter,
+            pts[i][1] * mmPerMeter,
+            pts[i + 1][0] * mmPerMeter,
+            pts[i + 1][1] * mmPerMeter,
+            hw
+          );
+        }
+      }
+    };
+    if (effectiveMainRoads) rasterizeLineCollection(mapData.roads, 6, 0.72, 0.55);
+    if (effectiveFootways) rasterizeLineCollection(mapData.footways, 2.2, 0.45, 0.6);
+    if (effectiveRailways) rasterizeLineCollection(mapData.railways, 3.8, 0.6, 0.58);
+
+    const isBlockedByRoad = (txMm, tyNorthMm) => {
+      const ix = Math.floor(((txMm + innerHalfMm) / innerSizeMm) * maskRes);
+      const iy = Math.floor(((tyNorthMm + innerHalfMm) / innerSizeMm) * maskRes);
+      if (ix < 0 || ix >= maskRes || iy < 0 || iy >= maskRes) return true;
+      return roadBlockMask[iy * maskRes + ix] === 1;
+    };
 
     const hitsAnyBuildingOrPitch = (x, y) => {
       for (const bf of buildingFootprintsMm) {
@@ -1530,14 +1626,28 @@ export function buildCityModel(mapData, options) {
       return false;
     };
 
+    // Spatial hash bucket for O(1) tree spacing queries up to 3,200+ trees
+    const bucketCellMm = Math.max(1.8, minSpacingMm * 1.4);
+    const treeBuckets = new Map();
     const canPlaceTree = (txMm, tyNorthMm, customMinSpacing = minSpacingMm) => {
-      if (Math.abs(txMm) > innerHalfMm - 2.6 || Math.abs(tyNorthMm) > innerHalfMm - 2.6) return false;
+      if (Math.abs(txMm) > innerHalfMm - 2.3 || Math.abs(tyNorthMm) > innerHalfMm - 2.3) return false;
       if (!isPointOnLand(txMm, tyNorthMm)) return false;
+      if (isBlockedByRoad(txMm, tyNorthMm)) return false;
       if (isInsideLandmarkClearZone(txMm / mmPerMeter, tyNorthMm / mmPerMeter)) return false;
       if (hitsAnyBuildingOrPitch(txMm, tyNorthMm)) return false;
+
       const sq = customMinSpacing * customMinSpacing;
-      for (const p of treePositionsMm) {
-        if ((p[0] - txMm) ** 2 + (p[1] - tyNorthMm) ** 2 < sq) return false;
+      const bx = Math.floor(txMm / bucketCellMm);
+      const by = Math.floor(tyNorthMm / bucketCellMm);
+      const rSpan = Math.ceil(customMinSpacing / bucketCellMm);
+      for (let dy = -rSpan; dy <= rSpan; dy++) {
+        for (let dx = -rSpan; dx <= rSpan; dx++) {
+          const list = treeBuckets.get(`${bx + dx},${by + dy}`);
+          if (!list) continue;
+          for (const p of list) {
+            if ((p[0] - txMm) ** 2 + (p[1] - tyNorthMm) ** 2 < sq) return false;
+          }
+        }
       }
       return true;
     };
@@ -1554,7 +1664,36 @@ export function buildCityModel(mapData, options) {
       );
       if (variant > 0.45) treeGeomsDark.push(...parts);
       else treeGeomsLight.push(...parts);
-      treePositionsMm.push([txMm, tyNorthMm]);
+      const pt = [txMm, tyNorthMm];
+      treePositionsMm.push(pt);
+      const key = `${Math.floor(txMm / bucketCellMm)},${Math.floor(tyNorthMm / bucketCellMm)}`;
+      let list = treeBuckets.get(key);
+      if (!list) {
+        list = [];
+        treeBuckets.set(key, list);
+      }
+      list.push(pt);
+    };
+
+    const sampleCanopyMeters = (xMm, yNorthMm) => {
+      const can = mapData.canopy;
+      if (!can?.values?.length || !can.gridSize) return 0;
+      const n = can.gridSize;
+      const u = Math.min(Math.max((xMm + innerHalfMm) / innerSizeMm, 0), 1);
+      const v = Math.min(Math.max((yNorthMm + innerHalfMm) / innerSizeMm, 0), 1);
+      const gx = u * (n - 1);
+      const gy = v * (n - 1);
+      const c0 = Math.floor(gx);
+      const r0 = Math.floor(gy);
+      const c1 = Math.min(c0 + 1, n - 1);
+      const r1 = Math.min(r0 + 1, n - 1);
+      const fx = gx - c0;
+      const fy = gy - r0;
+      const v00 = can.values[r0 * n + c0] || 0;
+      const v10 = can.values[r0 * n + c1] || 0;
+      const v01 = can.values[r1 * n + c0] || 0;
+      const v11 = can.values[r1 * n + c1] || 0;
+      return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
     };
 
     if (effectiveParkTrees) {
@@ -1565,92 +1704,79 @@ export function buildCityModel(mapData, options) {
         if (!canPlaceTree(txMm, tyNorthMm)) continue;
         const gy = sampleLandY(txMm, tyNorthMm);
         const variant = Math.abs(Math.sin(txMm * 7.1 + tyNorthMm * 11.3));
-        const hMm = Math.max(1.35, Math.min(t.height * mmPerMeter * Math.min(heightScale, 1.3), 3.6));
+        const hMm = Math.max(1.25, Math.min(t.height * mmPerMeter * Math.min(heightScale, 1.3), 3.4));
         pushTree(txMm, tyNorthMm, gy, Math.max(0.72, hMm * 0.48), hMm, variant);
       }
     }
 
-    if (effectiveBoulevardTrees) {
-      const maxBoul = Math.round(maxTrees * 0.42);
-      for (const [bx, by] of boulevardTreeSeeds) {
-        if (treePositionsMm.length >= maxBoul) break;
-        if (!canPlaceTree(bx, by, minSpacingMm * 1.05)) continue;
-        const gy = sampleLandY(bx, by);
-        const variant = Math.abs(Math.sin(bx * 9.3 + by * 5.7));
-        const hMm = 1.65 + variant * 1.0;
-        pushTree(bx, by, gy, hMm * 0.48, hMm, variant);
-      }
-    }
+    if (hasCanopy && effectiveParkTrees) {
+      // Meta/WRI 1m global canopy placement over jittered hexagonal grid (dense forest carpets + isolated courtyard trees, zero plazas/concrete overlap)
+      const baseStep = simpleTreeDomes ? Math.max(1.42, innerSizeMm * 0.0086) : Math.max(1.18, innerSizeMm * 0.0074);
+      const stepMm = baseStep / Math.sqrt(Math.max(0.3, effectiveDensity));
+      const rowStepMm = stepMm * 0.866;
+      const lim = innerHalfMm - 2.3;
+      let rowIdx = 0;
 
-    if (effectiveParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
-      const stepMm = Math.max(1.85, (innerSizeMm * 0.0145) / Math.sqrt(Math.max(0.25, effectiveDensity)));
-      const groveThreshold = 0.25 - effectiveDensity * 0.65;
-      for (const park of mapData.parks) {
-        if (!park.isWooded || treePositionsMm.length >= maxTrees) continue;
-        const ringMm = clipPolygonToSquare(
-          park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
-          innerHalfMm - 2.2
-        );
-        if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 5) continue;
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (const [x, y] of ringMm) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+      for (let gyNorth = -lim; gyNorth <= lim && treePositionsMm.length < maxTrees; gyNorth += rowStepMm) {
+        const stagger = (rowIdx++ % 2) * (stepMm * 0.5);
+        for (let gx = -lim + stagger; gx <= lim && treePositionsMm.length < maxTrees; gx += stepMm) {
+          const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.34 * stepMm;
+          const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.34 * stepMm;
+          const hMeters = sampleCanopyMeters(tx, ty);
+          if (hMeters < 3.2) continue;
+
+          const spacingMult = hMeters >= 8 ? 0.80 : 1.05;
+          if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
+
+          const normH = Math.min(1, Math.max(0, (hMeters - 3) / 18));
+          const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
+          const hMm = 1.15 + normH * 1.95 + variant * 0.28;
+          const rMm = Math.max(simpleTreeDomes ? 0.85 : 0.68, 0.62 + normH * 0.72);
+          pushTree(tx, ty, sampleLandY(tx, ty), rMm, hMm, variant);
         }
-        for (let gx = minX + stepMm * 0.4; gx < maxX; gx += stepMm) {
-          for (let gyNorth = minY + stepMm * 0.4; gyNorth < maxY; gyNorth += stepMm) {
-            if (treePositionsMm.length >= maxTrees) break;
-            const grove = Math.sin(gx * 0.14 + gyNorth * 0.11) + Math.cos(gx * 0.09 - gyNorth * 0.17);
-            if (grove < groveThreshold) continue;
-            const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.36 * stepMm;
-            const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.36 * stepMm;
-            if (!pointInRing(tx, ty, ringMm)) continue;
-            if (!canPlaceTree(tx, ty)) continue;
-            const groundY = sampleLandY(tx, ty);
-            const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
-            const hMm = 1.5 + variant * 1.4;
-            pushTree(tx, ty, groundY, hMm * 0.5, hMm, variant);
+      }
+    } else {
+      // OSM fallback when raster canopy is unavailable
+      if (effectiveBoulevardTrees) {
+        const maxBoul = Math.round(maxTrees * 0.42);
+        for (const [bx, by] of boulevardTreeSeeds) {
+          if (treePositionsMm.length >= maxBoul) break;
+          if (!canPlaceTree(bx, by, minSpacingMm * 1.05)) continue;
+          const gy = sampleLandY(bx, by);
+          const variant = Math.abs(Math.sin(bx * 9.3 + by * 5.7));
+          const hMm = 1.65 + variant * 1.0;
+          pushTree(bx, by, gy, hMm * 0.48, hMm, variant);
+        }
+      }
+
+      if (effectiveParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
+        const stepMm = Math.max(1.55, (innerSizeMm * 0.0115) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+        for (const park of mapData.parks) {
+          if (!park.isWooded || treePositionsMm.length >= maxTrees) continue;
+          const ringMm = clipPolygonToSquare(
+            park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
+            innerHalfMm - 2.2
+          );
+          if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 5) continue;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const [x, y] of ringMm) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
-        }
-      }
-
-      // Enrich urban parks (e.g., Champ de Mars / city squares) with lush perimeter hedges & corner botanical pockets
-      const hedgeStepMm = Math.max(1.55, minSpacingMm * 1.15);
-      for (const park of mapData.parks) {
-        if (park.isWooded || treePositionsMm.length >= maxTrees) continue;
-        const ringMm = clipPolygonToSquare(
-          park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
-          innerHalfMm - 2.4
-        );
-        if (ringMm.length < 3 || Math.abs(polygonSignedArea(ringMm)) < 16) continue;
-        const cxP = ringMm.reduce((s, p) => s + p[0], 0) / ringMm.length;
-        const cyP = ringMm.reduce((s, p) => s + p[1], 0) / ringMm.length;
-        for (let i = 0; i < ringMm.length && treePositionsMm.length < maxTrees; i++) {
-          const p0 = ringMm[i];
-          const p1 = ringMm[(i + 1) % ringMm.length];
-          const segLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-          if (segLen < 2.2) continue;
-          const cnt = Math.min(18, Math.floor(segLen / hedgeStepMm));
-          for (let k = 1; k <= cnt && treePositionsMm.length < maxTrees; k++) {
-            const t = k / (cnt + 1);
-            const bx = p0[0] + (p1[0] - p0[0]) * t;
-            const by = p0[1] + (p1[1] - p0[1]) * t;
-            // Tuck 1.05mm inward toward park interior
-            const toCx = cxP - bx;
-            const toCy = cyP - by;
-            const dC = Math.hypot(toCx, toCy) || 1;
-            const tx = bx + (toCx / dC) * Math.min(1.15, dC * 0.25);
-            const ty = by + (toCy / dC) * Math.min(1.15, dC * 0.25);
-            const clu = Math.sin(tx * 0.22 + ty * 0.19);
-            if (clu < -0.25) continue;
-            if (!pointInRing(tx, ty, ringMm)) continue;
-            if (!canPlaceTree(tx, ty, minSpacingMm * 0.92)) continue;
-            const groundY = sampleLandY(tx, ty);
-            const variant = Math.abs(Math.sin(tx * 8.3 + ty * 4.7));
-            const hMm = 1.25 + variant * 0.95;
-            pushTree(tx, ty, groundY, hMm * 0.52, hMm, variant);
+          for (let gx = minX + stepMm * 0.4; gx < maxX; gx += stepMm) {
+            for (let gyNorth = minY + stepMm * 0.4; gyNorth < maxY; gyNorth += stepMm) {
+              if (treePositionsMm.length >= maxTrees) break;
+              const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.36 * stepMm;
+              const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.36 * stepMm;
+              if (!pointInRing(tx, ty, ringMm)) continue;
+              if (!canPlaceTree(tx, ty)) continue;
+              const groundY = sampleLandY(tx, ty);
+              const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
+              const hMm = 1.5 + variant * 1.4;
+              pushTree(tx, ty, groundY, hMm * 0.5, hMm, variant);
+            }
           }
         }
       }

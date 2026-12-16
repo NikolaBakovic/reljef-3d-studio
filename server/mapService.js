@@ -3,6 +3,7 @@ import {
   fetchMapTilerVectorData,
   hasMapTilerKey,
 } from './maptilerService.js';
+import { fetchCanopyGrid } from './canopyService.js';
 
 // Fast Hybrid Map Engine: MapTiler Vector Tiles v3 + Terrain-RGB + OSM Simple 3D Buildings (S3DB)
 // Combines 100%-closed MapTiler rivers/roads/parks/elevation with individual OSM 3D building parts & roofs.
@@ -770,9 +771,7 @@ function parseOsmElements(data, lat, lon, bounds) {
           isWooded:
             tags.landuse === 'forest' ||
             tags.natural === 'wood' ||
-            tags.leisure === 'park' ||
-            tags.leisure === 'garden' ||
-            tags.landuse === 'grass',
+            tags.natural === 'scrub',
         });
       }
     }
@@ -1046,10 +1045,11 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     return { ...result, fromCache: false };
   }
 
-  const [mtVector, mtElevation, osmRaw, placeInfo] = await Promise.all([
+  const [mtVector, mtElevation, osmRaw, canopy, placeInfo] = await Promise.all([
     useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
     useMapTiler ? fetchMapTilerElevationGrid(bounds, 64, clampedSize).catch((e) => { console.warn('MapTiler elevation failed:', e.message); return null; }) : Promise.resolve(null),
     fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using MapTiler fallback):', e.message); return null; }),
+    fetchCanopyGrid(bounds, 80).catch((e) => { console.warn('Canopy fetch failed:', e.message); return null; }),
     reverseGeocode(lat, lon).catch(() => null),
   ]);
 
@@ -1107,6 +1107,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     },
     placeInfo,
     elevation,
+    canopy,
     stats: {
       source: mtVector ? 'MapTiler v3 + Terrain-RGB + OSM 3D' : 'OpenStreetMap + Open-Meteo',
       buildings: buildings.length,
@@ -1117,6 +1118,8 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       waterFeatures: waterPolygons.length + waterLines.length,
       parks: parks.length,
       trees: trees.length,
+      treeCoverPercent: canopy?.treeCoverPercent ?? null,
+      canopySource: canopy?.source || 'osm-fallback',
       elevationRangeMeters: Math.round(elevation.reliefMeters),
       elevationGrid: `${elevation.gridSize}×${elevation.gridSize}`,
     },

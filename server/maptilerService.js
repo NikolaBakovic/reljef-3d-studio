@@ -245,9 +245,7 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
                 cls === 'wood' ||
                 cls === 'forest' ||
                 cls === 'tree' ||
-                cls === 'scrub' ||
-                cls === 'park' ||
-                layerName === 'park',
+                cls === 'scrub',
             });
           }
         }
