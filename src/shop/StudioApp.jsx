@@ -98,6 +98,7 @@ export default function StudioApp({ onNavigate }) {
   const [windowScale, setWindowScale] = useState(1.0);
   const [windowDepthMm, setWindowDepthMm] = useState(0.16);
   const [includeRoofDetails, setIncludeRoofDetails] = useState(true);
+  const [nozzleMm, setNozzleMm] = useState(0.2);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
   const [includePlaque, setIncludePlaque] = useState(false);
@@ -269,6 +270,10 @@ export default function StudioApp({ onNavigate }) {
       windowScale,
       windowDepthMm,
       includeRoofDetails,
+      nozzleMm,
+      bridgeGuardrails: nozzleMm < 0.35,
+      minBuildingAreaMm2: nozzleMm >= 0.35 ? 0.65 : 0.22,
+      simpleTreeDomes: nozzleMm >= 0.35,
       enhanceRoofs,
       enhanceLandmarks,
       includePlaque,
@@ -313,6 +318,7 @@ export default function StudioApp({ onNavigate }) {
     windowScale,
     windowDepthMm,
     includeRoofDetails,
+    nozzleMm,
     enhanceRoofs,
     enhanceLandmarks,
     includePlaque,
@@ -877,6 +883,38 @@ export default function StudioApp({ onNavigate }) {
                       <Palette size={13} />
                       Stil Rendera & Boja 3D Filamenta
                     </span>
+                  </div>
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Profil dizne (1:1 sa STL-om)</span>
+                    <div className="frame-grid">
+                      <button
+                        className={`frame-card ${nozzleMm >= 0.35 ? 'active' : ''}`}
+                        onClick={() => {
+                          setNozzleMm(0.4);
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                          setIncludeRoofDetails(false);
+                          setIncludeFootways(false);
+                          setIncludeRailways(false);
+                        }}
+                      >
+                        <span>0.4 mm Standard</span>
+                      </button>
+                      <button
+                        className={`frame-card ${nozzleMm < 0.35 ? 'active' : ''}`}
+                        onClick={() => {
+                          setNozzleMm(0.2);
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                          setIncludeRoofDetails(true);
+                          setIncludeFootways(true);
+                          setIncludeRailways(true);
+                          setWindowDepthMm(0.24);
+                        }}
+                      >
+                        <span>0.2 mm HD</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="frame-grid">
                     <button

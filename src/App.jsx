@@ -33,6 +33,7 @@ function CaptureStage() {
     const frameId = params.get('frame') || 'black';
     const ledEnabled = params.get('led') === '1';
     const ledPresetId = params.get('ledPreset') || 'warm';
+    const detailTier = params.get('detail') === 'standard' ? 'standard' : 'hd';
     const view = params.get('view') || 'hero';
     const title = params.get('title') || '';
     const subtitle = params.get('subtitle') || '';
@@ -50,7 +51,7 @@ function CaptureStage() {
         const lms = findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters);
         if (lms.some((l) => l.stlUrl)) await loadLandmarkGeometries(lms);
 
-        const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm: 240, detailTier: 'hd' });
+        const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm: 240, detailTier });
         const ledHex = LED_PRESETS[ledPresetId]?.color || '#ffbe6b';
         const built = buildCityModel(mapData, {
           printSizeMm: 200,
@@ -72,14 +73,19 @@ function CaptureStage() {
           includeParkTrees: true,
           includeBoulevardTrees: true,
           treeDensity: tuned.treeDensity,
+          treeScale: tuned.treeScale,
           includeWindows: tuned.includeWindows,
-          includeWindowsInStl: true,
+          includeWindowsInStl: tuned.includeWindowsInStl,
           windowMinHeightM: tuned.windowMinHeightM,
           windowScale: tuned.windowScale,
           windowDepthMm: tuned.windowDepthMm,
-          includeRoofDetails: true,
+          includeRoofDetails: tuned.includeRoofDetails,
           enhanceRoofs: true,
           enhanceLandmarks: true,
+          nozzleMm: tuned.nozzleMm,
+          bridgeGuardrails: tuned.bridgeGuardrails,
+          minBuildingAreaMm2: tuned.minBuildingAreaMm2,
+          simpleTreeDomes: tuned.simpleTreeDomes,
           includePlaque: false,
           ledEnabled,
           ledPresetId,
@@ -100,6 +106,11 @@ function CaptureStage() {
           studio.applyStaging('wall', false);
           studio.camera.position.set(86, 136, 365);
           studio.controls.target.set(0, 125, 0);
+        } else if (view === 'detail') {
+          studio.applySceneStyle('deskCoffee');
+          studio.applyStaging('tabletop', false);
+          studio.camera.position.set(96, 56, 114);
+          studio.controls.target.set(0, 11, -2);
         } else {
           studio.applySceneStyle('deskCoffee');
           studio.applyStaging('tabletop', false);

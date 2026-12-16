@@ -258,36 +258,52 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
             <div className="spec-box">
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 8 }}>
-                KVALITET ŠTAMPE & KONTROLA
+                1:1 REALNOST ŠTAMPE · DVA PROFILA DIZNE
               </div>
-              <h3 className="serif" style={{ fontSize: 28, margin: '0 0 18px' }}>
-                Standard 0.4 mm ili Arhitektonski HD 0.2 mm
+              <h3 className="serif" style={{ fontSize: 28, margin: '0 0 12px' }}>
+                Render pokazuje tačno ono što štampač može fizički da izvede
               </h3>
-              <div className="spec-row">
-                <div>
-                  <strong>Standard · 0.4 mm dizna</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                    Čiste zapremine zgrada, ulice, mostovi i tereni. Idealan izbor za veće celine (900+ m) i
-                    jednobojne reljefe.
+              <p style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
+                Kod <strong>0.4 mm</strong> dizne ne crtamo lažne prozore i tanke staze koji bi se na plastici istopili —
+                render već unapred prikazuje čistu minimalističku formu. Kod <strong>0.2 mm HD</strong> dobijaš prave
+                reljefne prozore, vence i staze.
+              </p>
+
+              <div className="option-grid-2" style={{ gap: 12, marginBottom: 16 }}>
+                <div style={{ border: '1px solid var(--shop-line)', background: 'var(--shop-bg)' }}>
+                  <img
+                    src="/renders/compare-04mm.png"
+                    alt="0.4 mm Standard štampa — čiste glatke fasade bez lažnih detalja"
+                    style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', display: 'block' }}
+                  />
+                  <div style={{ padding: '10px 12px' }}>
+                    <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>
+                      STANDARD · 0.4 MM (Uključeno)
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--shop-ink-soft)', marginTop: 3 }}>
+                      Glatke fasade bez prozora, staza i ograda — čiste arhitektonske mase.
+                    </div>
                   </div>
                 </div>
-                <span className="mono" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                  Uključeno
-                </span>
-              </div>
-              <div className="spec-row">
-                <div>
-                  <strong>Arhitektonski HD · 0.2 mm mikro-dizna</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                    Slojevi od 0.08 mm: vidljivi prozorski okviri, kupole, čipka Ajfelovog tornja i ograde mostova bez
-                    vidljivih linija štampe.
+
+                <div style={{ border: '1px solid var(--shop-ink)', background: '#fff' }}>
+                  <img
+                    src="/renders/compare-02mm.png"
+                    alt="0.2 mm Arhitektonski HD — fizički prozori, venci i staze"
+                    style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', display: 'block' }}
+                  />
+                  <div style={{ padding: '10px 12px' }}>
+                    <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: 'var(--shop-terracotta)' }}>
+                      ARHITEKTONSKI HD · 0.2 MM (+1.900 – 5.400 RSD)
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--shop-ink-soft)', marginTop: 3 }}>
+                      Fizički prozori, krovni parapeti, staze, ograde mostova i mikro-krošnje.
+                    </div>
                   </div>
                 </div>
-                <span className="mono" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                  +1.900 – 5.400 RSD
-                </span>
               </div>
-              <div style={{ marginTop: 22 }}>
+
+              <div>
                 <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
                   <Sparkles size={14} />
                   Otvori konfigurator i generiši 3 pregleda

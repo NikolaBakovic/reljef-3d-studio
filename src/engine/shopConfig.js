@@ -164,14 +164,16 @@ export const DETAIL_TIERS = [
   {
     id: 'standard',
     name: 'Standard · 0.4 mm',
-    nozzle: '0.4 mm · sloj 0.16 mm',
-    description: 'Čiste mase zgrada, ulice, mostovi i parkovi. Idealno za šire gradske celine i brzu izradu.',
+    nozzle: '0.4 mm · glatke fasade',
+    description:
+      'Minimalistički arhitektonski stil: čiste mase zgrada bez prozora, sitnih staza i ograda. Render 1:1 odgovara otisku 0.4 mm dizne.',
   },
   {
     id: 'hd',
     name: 'Arhitektonski HD · 0.2 mm',
-    nozzle: '0.2 mm · sloj 0.08 mm',
-    description: 'Mikronski prozorski otvori, rešetke tornjeva, fini parapeti i ograde mostova kao maketa muzeja.',
+    nozzle: '0.2 mm · mikro-detalji',
+    description:
+      'Fizički reljefni prozori na fasadama, krovni venci, pešačke staze, ograde mostova i mikro-krošnje (identično renderu).',
   },
 ];
 
@@ -261,22 +263,21 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
       : 10;
 
   const isHd = detailTier === 'hd';
-  // Enable physical window grids when a floor bay (~3.5m) is large enough for the selected nozzle
+  const nozzleMm = isHd ? 0.2 : 0.4;
+  // Enable physical window grids ONLY in HD 0.2mm mode when a floor bay (~3.5m) is wide enough to print cleanly
   const floorStepMm = 3.55 * mmPerMeter;
-  const minPrintableFloorMm = isHd ? 0.55 : 0.95;
-  const includeWindows = floorStepMm >= minPrintableFloorMm;
+  const includeWindows = isHd && floorStepMm >= 0.52;
 
-  // Taller height exaggeration when viewing wide urban extents so silhouettes stay sculptural
   const heightScale = sizeMeters >= 1100 ? 1.32 : sizeMeters >= 750 ? 1.2 : 1.12;
   const terrainExaggeration = 1.15;
 
-  // Window scale slightly larger in dense mid-size districts so bays read crisply in 0.2mm / 0.4mm
   const windowScale = mmPerMeter < 0.24 ? 1.25 : mmPerMeter < 0.34 ? 1.1 : 1.0;
-  const windowDepthMm = isHd ? 0.18 : 0.14;
+  const windowDepthMm = isHd ? 0.24 : 0.14;
   const windowMinHeightM = avgHeightM < 8.5 ? 6.5 : 9.5;
-  const treeDensity = buildings.length > 750 ? 0.9 : 1.08;
+  const treeDensity = isHd ? (buildings.length > 750 ? 0.9 : 1.08) : 0.72;
 
   return {
+    nozzleMm,
     mmPerMeter: Number(mmPerMeter.toFixed(3)),
     scaleText: `1 : ${scaleDenominator.toLocaleString('sr-RS')}`,
     includeWindows,
@@ -284,17 +285,20 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
     windowScale,
     windowDepthMm,
     windowMinHeightM,
-    includeRoofDetails: true,
+    includeRoofDetails: isHd,
     enhanceRoofs: true,
     enhanceLandmarks: true,
+    bridgeGuardrails: isHd,
+    minBuildingAreaMm2: isHd ? 0.22 : 0.65,
+    simpleTreeDomes: !isHd,
     heightScale,
     terrainExaggeration,
     treeDensity,
-    treeScale: 1.0,
+    treeScale: isHd ? 1.0 : 1.12,
     includeMainRoads: true,
-    includeFootways: sizeMeters <= 1250,
+    includeFootways: isHd && sizeMeters <= 1250,
     includeBridges: true,
-    includeRailways: true,
+    includeRailways: isHd,
     includePitches: true,
     includePitchLines: false,
     cutoutRivers: true,

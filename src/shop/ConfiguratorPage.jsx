@@ -182,6 +182,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         includeRoofDetails: tuned.includeRoofDetails,
         enhanceRoofs: true,
         enhanceLandmarks: true,
+        nozzleMm: tuned.nozzleMm,
+        bridgeGuardrails: tuned.bridgeGuardrails,
+        minBuildingAreaMm2: tuned.minBuildingAreaMm2,
+        simpleTreeDomes: tuned.simpleTreeDomes,
         includePlaque,
         plaqueTitle,
         plaqueSubtitle,
@@ -216,6 +220,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         buildings: built.metrics.renderedBuildings,
         trees: built.metrics.renderedTrees,
         scaleText: tuned.scaleText,
+        nozzleMm: tuned.nozzleMm,
         includeWindows: tuned.includeWindows,
         highlightedFound: built.metrics.highlightedBuildingFound,
       });
@@ -391,7 +396,11 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--shop-ink-soft)', marginTop: 2 }}>
                     Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata ·{' '}
-                    {previewSpec?.includeWindows ? 'Prozori na fasadama aktivni' : 'Čiste siluete za ovu razmeru'}
+                    {previewSpec?.nozzleMm === 0.4
+                      ? '0.4 mm Standard — čiste glatke fasade bez prozora (1:1 kao na štampi)'
+                      : previewSpec?.includeWindows
+                        ? '0.2 mm HD — fizički prozori, venci, staze i ograde mostova'
+                        : '0.2 mm HD — preširok kadar za pojedinačne prozore'}
                   </div>
                 </div>
                 {isStale && (

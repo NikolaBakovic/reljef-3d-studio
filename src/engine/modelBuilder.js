@@ -552,12 +552,12 @@ function createMountainReliefTexture({
 /**
  * Sculpted miniature botanical bush/tree dome nestled snugly into the lawn (rich 2–3 lobe organic clusters).
  */
-function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0) {
+function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm, variant = 0, simpleDome = false) {
   const stemH = Math.max(0.22, heightMm * 0.16);
-  const canopyR = Math.max(0.72, radiusMm * 1.05);
-  const canopyH = Math.max(0.9, heightMm * 0.68);
+  const canopyR = Math.max(simpleDome ? 0.85 : 0.72, radiusMm * 1.05);
+  const canopyH = Math.max(0.95, heightMm * 0.68);
 
-  const trunk = new THREE.CylinderGeometry(canopyR * 0.28, canopyR * 0.4, stemH + 0.65, 6);
+  const trunk = new THREE.CylinderGeometry(canopyR * 0.32, canopyR * 0.44, stemH + 0.65, 6);
   trunk.translate(xMm, groundY + (stemH - 0.65) / 2, -yNorthMm);
 
   const crown = new THREE.IcosahedronGeometry(1, 1);
@@ -566,7 +566,7 @@ function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm,
   crown.translate(xMm, groundY + stemH + sy * 0.46, -yNorthMm);
 
   const parts = [trunk, crown];
-  if (variant > 0.32 && canopyR > 0.72) {
+  if (!simpleDome && variant > 0.32 && canopyR > 0.72) {
     const lobe = new THREE.IcosahedronGeometry(1, 1);
     const lr = canopyR * 0.74;
     const ly = sy * 0.72;
@@ -579,7 +579,7 @@ function createMiniatureTreeGeometry(xMm, yNorthMm, groundY, radiusMm, heightMm,
     );
     parts.push(lobe);
   }
-  if (variant > 0.66 && canopyR > 0.78) {
+  if (!simpleDome && variant > 0.66 && canopyR > 0.78) {
     const lobe2 = new THREE.IcosahedronGeometry(1, 1);
     const lr2 = canopyR * 0.64;
     const ly2 = sy * 0.64;
@@ -774,6 +774,10 @@ export function buildCityModel(mapData, options) {
     includeRoofDetails = true,
     enhanceRoofs = true,
     enhanceLandmarks = true,
+    nozzleMm = 0.2,
+    bridgeGuardrails = true,
+    minBuildingAreaMm2 = 0.2,
+    simpleTreeDomes = false,
     includePlaque = false,
     includeFrameInStl = false,
     plaqueTitle = '',
@@ -892,12 +896,12 @@ export function buildCityModel(mapData, options) {
     ? new THREE.MeshStandardMaterial({ color: palette.road, roughness: 0.72, metalness: 0.01 })
     : plaMaterial;
 
-  // Soft warm-gray architectural shadow inside window recesses (NEVER harsh black pepper dots!)
+  // Subtle natural recessed PLA crevice shadow instead of fake dark painted dots
   const windowShadeColor = isColorMode
-    ? palette.windowShade
+    ? '#d2cdc3'
     : filamentId === 'charcoal' || filamentId === 'matteBlack'
       ? '#16171a'
-      : '#bdb8ae';
+      : '#d5d0c6';
   const windowGlassMaterial = new THREE.MeshStandardMaterial({
     color: windowShadeColor,
     roughness: 0.90,
@@ -1030,11 +1034,12 @@ export function buildCityModel(mapData, options) {
     return chains;
   };
 
+  const minMainRoadWidth = nozzleMm >= 0.38 ? 0.95 : 0.75;
   // 3a. Main & Secondary Roads + Collect Bridge Ways for Consolidation
   for (const road of mapData.roads || []) {
     const widthMm = isMountain
       ? Math.max(0.55, Math.min(road.width * mmPerMeter * 2.2, 1.2))
-      : Math.max(0.75, Math.min(road.width * mmPerMeter, 4.4));
+      : Math.max(minMainRoadWidth, Math.min(road.width * mmPerMeter, 4.4));
 
     if (road.isBridge) {
       if (!effectiveBridges) continue;
@@ -1139,7 +1144,14 @@ export function buildCityModel(mapData, options) {
     ? consolidateBridgeChains(rawBridgeItems, sampleSurfaceY, sampleLandY, isPointOnLand)
     : [];
   for (const br of consolidatedBridges) {
-    const bg = createArchitecturalBridgeGeometry(br.chain, br.widthMm, sampleSurfaceY, sampleLandY, isPointOnLand);
+    const bg = createArchitecturalBridgeGeometry(
+      br.chain,
+      br.widthMm,
+      sampleSurfaceY,
+      sampleLandY,
+      isPointOnLand,
+      bridgeGuardrails
+    );
     if (bg) bridgeGeoms.push(bg);
   }
 
@@ -1239,7 +1251,7 @@ export function buildCityModel(mapData, options) {
     const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.5);
     if (clippedOuter.length < 3) continue;
     const areaMm2 = Math.abs(polygonSignedArea(clippedOuter));
-    if (areaMm2 < 0.2) continue;
+    if (areaMm2 < minBuildingAreaMm2) continue;
 
     const cxMm = clippedOuter.reduce((s, p) => s + p[0], 0) / clippedOuter.length;
     const cyMm = clippedOuter.reduce((s, p) => s + p[1], 0) / clippedOuter.length;
@@ -1506,7 +1518,8 @@ export function buildCityModel(mapData, options) {
         gy,
         rMm * effectiveTreeScale,
         hMm * effectiveTreeScale,
-        variant
+        variant,
+        simpleTreeDomes
       );
       if (variant > 0.45) treeGeomsDark.push(...parts);
       else treeGeomsLight.push(...parts);

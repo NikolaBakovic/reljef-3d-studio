@@ -132,13 +132,13 @@ export function appendBuildingFacadeDetails({
     const midYNorth = (p0[1] + p1[1]) * 0.5;
 
     // 1. Sleek continuous Roofline Cornice/Parapet Rim around ALL perimeter edges (>= 0.30mm)
-    // so roofs never look like open-ended bathtubs when a facade segment is short!
+    // sized >= 0.22mm so 0.2mm HD nozzles slice & print every parapet cleanly without gaps!
     if (includeRoofDetails && hasFlatRoof) {
-      const parapetDepth = Math.min(0.12, reliefDepth);
+      const parapetDepth = Math.max(0.22, Math.min(0.28, reliefDepth));
       const parapetTotalDepth = parapetDepth + embedDepth;
       const parapetOutward = (parapetDepth - embedDepth) * 0.5;
-      const parapetH = Math.min(0.28, corniceH * 0.7);
-      const parapetCenterY = eaveY + 0.03;
+      const parapetH = Math.min(0.32, corniceH * 0.78);
+      const parapetCenterY = eaveY + 0.04;
       pushOrientedBox(
         facadePositions,
         midX + nx * parapetOutward,

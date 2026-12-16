@@ -552,7 +552,8 @@ export function createArchitecturalBridgeGeometry(
   widthMm,
   sampleSurfaceY,
   sampleLandY,
-  isPointOnLand = () => true
+  isPointOnLand = () => true,
+  includeGuardrails = true
 ) {
   if (!pointsMm || pointsMm.length < 2) return null;
 
@@ -752,7 +753,7 @@ export function createArchitecturalBridgeGeometry(
 
     pushBoxSegment(a[0], a[1], y0, b[0], b[1], y1, bridgeW * 0.5, -deckThick, 0);
 
-    if (bridgeW >= 1.7) {
+    if (includeGuardrails && bridgeW >= 1.7) {
       const dx = b[0] - a[0];
       const dy = b[1] - a[1];
       const len = Math.hypot(dx, dy);
