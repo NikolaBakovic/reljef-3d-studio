@@ -35,6 +35,8 @@ function CaptureStage() {
     const ledPresetId = params.get('ledPreset') || 'warm';
     const detailTier = params.get('detail') === 'standard' ? 'standard' : 'hd';
     const view = params.get('view') || 'hero';
+    const rt = params.get('rt') === '1';
+    const windowsOverride = params.get('windows');
     const title = params.get('title') || '';
     const subtitle = params.get('subtitle') || '';
 
@@ -74,8 +76,8 @@ function CaptureStage() {
           includeBoulevardTrees: true,
           treeDensity: tuned.treeDensity,
           treeScale: tuned.treeScale,
-          includeWindows: tuned.includeWindows,
-          includeWindowsInStl: tuned.includeWindowsInStl,
+          includeWindows: windowsOverride !== null ? windowsOverride === '1' : tuned.includeWindows,
+          includeWindowsInStl: windowsOverride !== null ? windowsOverride === '1' : tuned.includeWindowsInStl,
           windowMinHeightM: tuned.windowMinHeightM,
           windowScale: tuned.windowScale,
           windowDepthMm: tuned.windowDepthMm,
@@ -107,21 +109,29 @@ function CaptureStage() {
           studio.camera.position.set(86, 136, 365);
           studio.controls.target.set(0, 125, 0);
         } else if (view === 'detail') {
-          studio.applySceneStyle('deskCoffee');
+          studio.applySceneStyle('cleanDesk');
           studio.applyStaging('tabletop', false);
           if (studio.lifestyleProps) studio.lifestyleProps.visible = false;
           studio.camera.position.set(96, 56, 114);
           studio.controls.target.set(0, 11, -2);
         } else {
-          studio.applySceneStyle('deskCoffee');
+          studio.applySceneStyle('cleanDesk');
           studio.applyStaging('tabletop', false);
-          if (studio.lifestyleProps) studio.lifestyleProps.visible = true;
+          if (studio.lifestyleProps) studio.lifestyleProps.visible = false;
           studio.camera.position.set(174, 158, 226);
           studio.controls.target.set(0, 8, 0);
         }
         studio.controls.update();
         await new Promise((r) => setTimeout(r, 20));
-        const cap = await studio.captureStudioRender({ width: 960, height: 720, supersample: 1.25, caption: title, subtitle });
+        const cap = await studio.captureStudioRender({
+          width: 960,
+          height: 720,
+          supersample: 1.25,
+          useRayTracing: rt,
+          rtSamples: 20,
+          caption: title,
+          subtitle,
+        });
         window.__CAPTURE_DATA_URL = cap.dataUrl;
       } catch (err) {
         window.__CAPTURE_ERROR = err.message || String(err);

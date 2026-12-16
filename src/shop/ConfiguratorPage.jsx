@@ -224,8 +224,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled,
         ledColor: ledHex,
+        useRayTracing: true,
+        rtSamples: 24,
         onProgress: (step, total, label) => {
-          setProgressText(`4/5 · Supersampled studijsko renderovanje (${step}/${total}): ${label}`);
+          setProgressText(`4/5 · Studio renderovanje (${step}/${total}): ${label}`);
         },
       });
 
@@ -248,6 +250,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         dimensionsMm: built.metrics.dimensionsMm,
         includeWindows: tuned.includeWindows,
         highlightedFound: built.metrics.highlightedBuildingFound,
+        renderEngine: shots[0]?.renderEngine || 'webgl-gtao',
       });
     } catch (err) {
       setError(err.message || 'Greška pri generisanju studijskih pregleda.');
@@ -403,7 +406,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               <input
                 type="range"
                 min="450"
-                max="1400"
+                max="2200"
                 step="50"
                 value={sizeMeters}
                 onChange={(e) => setSizeMeters(Number(e.target.value))}
@@ -432,7 +435,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                     <div className="mono" style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 4 }}>
                       STL mreža: {previewSpec.triangleCount.toLocaleString('sr-RS')} trouglova · Procena štampe: ~
                       {previewSpec.estimatedPrintHours} h · ~{previewSpec.estimatedFilamentGrams} g Mat PLA · Sloj{' '}
-                      {previewSpec.layerHeightMm || 0.16} mm
+                      {previewSpec.layerHeightMm || 0.16} mm ·{' '}
+                      {previewSpec.renderEngine === 'gpu-pathtracer' ? 'GPU Ray-Tracing' : 'Studio Supersampled'}
                     </div>
                   )}
                 </div>

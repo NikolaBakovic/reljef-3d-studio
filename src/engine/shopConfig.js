@@ -257,18 +257,31 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
   const scaleDenominator = Math.round((sizeMeters * 1000) / innerMm);
 
   const buildings = mapData?.buildings || [];
-  const avgHeightM =
-    buildings.length > 0
-      ? buildings.reduce((s, b) => s + (Number(b.height) || 9), 0) / buildings.length
-      : 10;
+  let maxHeightM = 12;
+  let sumHeightM = 0;
+  for (const b of buildings) {
+    const h = Number(b.height) || 9;
+    sumHeightM += h;
+    if (h > maxHeightM) maxHeightM = h;
+  }
+  const avgHeightM = buildings.length > 0 ? sumHeightM / buildings.length : 10;
 
   const isHd = detailTier === 'hd';
   const nozzleMm = isHd ? 0.2 : 0.4;
-  // Enable physical window grids ONLY in HD 0.2mm mode when a floor bay (~3.5m) is wide enough to print cleanly
+  // Enable physical window grids ONLY in HD 0.2mm mode on closer city zooms where windows print cleanly instead of looking dotty
   const floorStepMm = 3.55 * mmPerMeter;
-  const includeWindows = isHd && floorStepMm >= 0.52;
+  const includeWindows = isHd && sizeMeters < 1250 && floorStepMm >= 0.62;
 
-  const heightScale = sizeMeters >= 1100 ? 1.32 : sizeMeters >= 750 ? 1.2 : 1.12;
+  const heightScale =
+    maxHeightM >= 85
+      ? sizeMeters >= 1400
+        ? 0.96
+        : 1.02
+      : sizeMeters >= 1300
+        ? 1.12
+        : sizeMeters >= 850
+          ? 1.08
+          : 1.05;
   const terrainExaggeration = 1.15;
 
   const windowScale = mmPerMeter < 0.24 ? 1.25 : mmPerMeter < 0.34 ? 1.1 : 1.0;

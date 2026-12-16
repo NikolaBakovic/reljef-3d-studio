@@ -587,7 +587,8 @@ export function createArchitecturalBridgeGeometry(
   sampleSurfaceY,
   sampleLandY,
   isPointOnLand = () => true,
-  includeGuardrails = true
+  includeGuardrails = true,
+  layerLevel = 1
 ) {
   if (!pointsMm || pointsMm.length < 2) return null;
 
@@ -654,10 +655,11 @@ export function createArchitecturalBridgeGeometry(
     }
   }
 
+  const extraLayerLift = Math.max(0, Math.min(2, (Number(layerLevel) || 1) - 1)) * 1.15;
   const deckAtFraction = (t) => {
     const lin = bankStartY * (1 - t) + bankEndY * t;
-    const camber = Math.sin(t * Math.PI) * (Math.min(0.45, totalLen * 0.018) + Math.min(1.6, extraClearance));
-    return lin + 0.48 + camber;
+    const camber = Math.sin(t * Math.PI) * (Math.min(0.45, totalLen * 0.018) + Math.min(1.6, extraLayerLift > 0 ? Math.max(0.4, extraClearance) : extraClearance));
+    return lin + 0.52 + extraLayerLift + camber;
   };
 
   const deckThick = Math.max(0.7, Math.min(1.15, widthMm * 0.32));

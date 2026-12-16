@@ -344,8 +344,14 @@ function roadWidthMeters(highway) {
     case 'motorway':
     case 'trunk':
       return 14;
+    case 'motorway_link':
+    case 'trunk_link':
+      return 7.2;
     case 'primary':
       return 11;
+    case 'primary_link':
+    case 'secondary_link':
+      return 6.2;
     case 'secondary':
       return 9;
     case 'tertiary':
@@ -397,8 +403,9 @@ async function fetchOsmData(bounds) {
   way["natural"="water"](${bbox});
   way["waterway"~"^(riverbank|river|canal|dock)$"](${bbox});
   way["leisure"~"^(park|garden|pitch)$"](${bbox});
+  way["amenity"="parking"](${bbox});
   way["landuse"~"^(grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
-  way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|pedestrian|unclassified|living_street)$"](${bbox});
+  way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|residential|pedestrian|unclassified|living_street)$"](${bbox});
   node["natural"="tree"](${bbox});
 );
 out tags geom(${bbox});
@@ -584,6 +591,7 @@ function parseOsmElements(data, lat, lon, bounds) {
   const waterPolygons = [];
   const waterLines = [];
   const parks = [];
+  const parkings = [];
   const roads = [];
   const footways = [];
   const pitches = [];
@@ -706,24 +714,45 @@ function parseOsmElements(data, lat, lon, bounds) {
 
     if (tags.highway) {
       if (tags.tunnel === 'yes') continue;
+      const layerNum = parseInt(tags.layer, 10) || 0;
+      const isHighway =
+        tags.highway === 'motorway' ||
+        tags.highway === 'motorway_link' ||
+        tags.highway === 'trunk' ||
+        tags.highway === 'trunk_link';
+      const isElevated = tags.bridge === 'yes' || tags.bridge === 'viaduct' || layerNum >= 1;
       if (tags.highway === 'footway' || tags.highway === 'path' || tags.highway === 'cycleway' || tags.highway === 'steps') {
         footways.push({
           points: pts,
           width: 2.2,
-          isBridge: tags.bridge === 'yes' || tags.bridge === 'viaduct',
+          isBridge: isElevated,
+          layer: layerNum,
         });
       } else {
         roads.push({
           points: pts,
           width: roadWidthMeters(tags.highway),
           kind: tags.highway,
-          isBridge: tags.bridge === 'yes' || tags.bridge === 'viaduct',
+          isBridge: isElevated,
+          layer: layerNum,
+          isHighway,
           isBoulevard:
             tags.highway === 'primary' ||
             tags.highway === 'secondary' ||
             tags.highway === 'tertiary',
         });
       }
+      continue;
+    }
+
+    if (
+      tags.amenity === 'parking' &&
+      pts.length >= 3 &&
+      tags.parking !== 'underground' &&
+      tags.parking !== 'multi-storey' &&
+      (parseInt(tags.layer, 10) || 0) >= 0
+    ) {
+      parkings.push({ outer: pts });
       continue;
     }
 
@@ -866,7 +895,7 @@ function parseOsmElements(data, lat, lon, bounds) {
     }
   }
 
-  return { buildings, waterPolygons, waterLines, parks, roads, footways, pitches, railways, trees, bridges };
+  return { buildings, waterPolygons, waterLines, parks, parkings, roads, footways, pitches, railways, trees, bridges };
 }
 
 function makeBboxList(polys = [], pad = 0) {
@@ -1089,6 +1118,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       : osmParsed?.roads || [];
 
   const footways = osmParsed?.footways || [];
+  const parkings = osmParsed?.parkings || [];
   const pitches = osmParsed?.pitches || [];
   const railways = osmParsed?.railways || [];
   const trees = osmParsed?.trees || [];
@@ -1117,6 +1147,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       pitches: pitches.length,
       waterFeatures: waterPolygons.length + waterLines.length,
       parks: parks.length,
+      parkings: parkings.length,
       trees: trees.length,
       treeCoverPercent: canopy?.treeCoverPercent ?? null,
       canopySource: canopy?.source || 'osm-fallback',
@@ -1127,6 +1158,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     waterPolygons,
     waterLines,
     parks,
+    parkings,
     roads,
     footways,
     pitches,

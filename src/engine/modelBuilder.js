@@ -163,6 +163,7 @@ function pointInRing(x, y, ring) {
 function createColorTerrainTexture({
   parks,
   canopy = null,
+  parkings = [],
   pitches,
   roads,
   footways,
@@ -312,6 +313,52 @@ function createColorTerrainTexture({
       ctx.drawImage(fCanvas, 0, 0, size, size);
       ctx.restore();
     }
+  }
+
+  // Paint open asphalt parking lots with subtle parking-bay lines for engineering contrast
+  for (const pk of parkings || []) {
+    if (!pk?.outer || pk.outer.length < 3) continue;
+    const pts = pk.outer.map(([x, y]) => [toCx(x * mmPerMeter), toCy(y * mmPerMeter)]);
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = palette.parking || '#545962';
+    ctx.fill();
+
+    let longest = 0;
+    let angle = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      cx += a[0];
+      cy += a[1];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > longest) {
+        longest = l;
+        angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      }
+    }
+    if (longest >= 12) {
+      cx /= pts.length;
+      cy /= pts.length;
+      ctx.clip();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+      ctx.lineWidth = Math.max(0.75, longest * 0.012);
+      const step = Math.max(5.5, 5.2 * mmPerMeter * (size / Math.max(innerSizeMm, 1)));
+      const span = longest * 1.4;
+      ctx.beginPath();
+      for (let y = -span; y <= span; y += step) {
+        ctx.moveTo(-span, y);
+        ctx.lineTo(span, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Paint sports fields cleanly without intrusive neon greens; draw thin lines ONLY when user opts in & pitch is real football scale
@@ -658,7 +705,7 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
     return [dx / l, dy / l, Math.hypot(dx, dy)];
   };
 
-  // 1) Keep only meaningful bridges (spanning water, valley clearance >= 0.85mm, or span >= 3.2mm)
+  // 1) Keep only meaningful bridges (spanning water, highway flyovers/ramps >= 1.5mm, valley clearance >= 0.85mm, or span >= 3.2mm)
   let items = [];
   for (const item of rawItems) {
     if (!item.chain || item.chain.length < 2) continue;
@@ -669,8 +716,15 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
     const end = item.chain[item.chain.length - 1];
     const bankDrop = Math.max(sampleLandY(start[0], start[1]), sampleLandY(end[0], end[1])) - sampleSurfaceY(mid[0], mid[1]);
     const hasWaterUnder = !isPointOnLand(mid[0], mid[1]);
-    if (len < 3.2 && !hasWaterUnder && bankDrop < 0.85) continue;
-    items.push({ chain: item.chain, widthMm: item.widthMm, len });
+    const minSpan = item.isHighway || (item.layer || 0) >= 1 ? 1.5 : 3.2;
+    if (len < minSpan && !hasWaterUnder && bankDrop < 0.85) continue;
+    items.push({
+      chain: item.chain,
+      widthMm: item.widthMm,
+      len,
+      layer: Number(item.layer) || 0,
+      isHighway: Boolean(item.isHighway),
+    });
   }
 
   // 2) Iteratively stitch collinear end-to-end segments (within 1.6mm & heading diff < 32 deg)
@@ -707,7 +761,13 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
 
         if (mergedChain) {
           const w = Math.max(items[i].widthMm, items[j].widthMm);
-          items[i] = { chain: mergedChain, widthMm: w, len: chainLen(mergedChain) };
+          items[i] = {
+            chain: mergedChain,
+            widthMm: w,
+            len: chainLen(mergedChain),
+            layer: Math.max(items[i].layer || 0, items[j].layer || 0),
+            isHighway: items[i].isHighway || items[j].isHighway,
+          };
           items.splice(j, 1);
           stitched = true;
         }
@@ -726,6 +786,7 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
 
     let absorbed = false;
     for (const u of unified) {
+      if ((u.layer || 0) !== (cand.layer || 0)) continue;
       const cosAngle = Math.abs(ux * u.dx + uy * u.dy);
       if (cosAngle < 0.93) continue; // > ~21 deg difference -> distinct crossing
 
@@ -764,6 +825,7 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
         widthMm: cand.widthMm,
         baseMaxW: cand.widthMm,
         len: cand.len,
+        layer: cand.layer || 0,
         origin: cand.chain[0],
         dx,
         dy,
@@ -911,6 +973,7 @@ export function buildCityModel(mapData, options) {
       : createColorTerrainTexture({
           parks: mapData.parks,
           canopy: mapData.canopy || null,
+          parkings: mapData.parkings || [],
           pitches: mapData.pitches,
           roads: mapData.roads,
           footways: mapData.footways,
@@ -1105,7 +1168,12 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(road.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        rawBridgeItems.push({ chain, widthMm });
+        rawBridgeItems.push({
+          chain,
+          widthMm,
+          layer: road.layer || 1,
+          isHighway: Boolean(road.isHighway),
+        });
       }
       continue;
     }
@@ -1210,7 +1278,8 @@ export function buildCityModel(mapData, options) {
       sampleSurfaceY,
       sampleLandY,
       isPointOnLand,
-      bridgeGuardrails
+      bridgeGuardrails,
+      br.layer || 1
     );
     if (bg) bridgeGeoms.push(bg);
   }
@@ -1403,7 +1472,7 @@ export function buildCityModel(mapData, options) {
       if (roofGeom) roofGeoms.push(roofGeom);
     }
 
-    // Keep religious shrines, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
+    // Keep religious shrines, stadiums, arenas, towers & auxiliary structures clean; sync facade eaveY with resolved roof geometry so parapets never overshoot domes!
     const bKind = String(b.kind || 'yes').toLowerCase();
     const skipFacadeKinds =
       bKind === 'church' ||
@@ -1413,6 +1482,12 @@ export function buildCityModel(mapData, options) {
       bKind === 'synagogue' ||
       bKind === 'temple' ||
       bKind === 'monument' ||
+      bKind === 'stadium' ||
+      bKind === 'grandstand' ||
+      bKind === 'arena' ||
+      bKind === 'sports_centre' ||
+      bKind === 'hangar' ||
+      bKind === 'train_station' ||
       bKind === 'tower' ||
       bKind === 'bell_tower' ||
       bKind === 'roof' ||
@@ -1421,7 +1496,8 @@ export function buildCityModel(mapData, options) {
       bKind === 'kiosk' ||
       bKind === 'bridge';
 
-    const qualifiesForWindows = includeWindows && b.height >= windowMinHeightM;
+    const skipDottySkyscraper = b.height >= 85 && mmPerMeter < 0.22;
+    const qualifiesForWindows = includeWindows && !skipDottySkyscraper && b.height >= windowMinHeightM;
     const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
     if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({
@@ -1612,6 +1688,20 @@ export function buildCityModel(mapData, options) {
       return roadBlockMask[iy * maskRes + ix] === 1;
     };
 
+    const parkingBoxesMm = (mapData.parkings || [])
+      .filter((pk) => pk?.outer && pk.outer.length >= 3)
+      .map((pk) => {
+        const ring = pk.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [x, y] of ring) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return { minX, maxX, minY, maxY, ring };
+      });
+
     const hitsAnyBuildingOrPitch = (x, y) => {
       for (const bf of buildingFootprintsMm) {
         if (x >= bf.minX && x <= bf.maxX && y >= bf.minY && y <= bf.maxY) {
@@ -1620,6 +1710,11 @@ export function buildCityModel(mapData, options) {
       }
       for (const pf of pitchBoxesMm) {
         if (x >= pf.minX && x <= pf.maxX && y >= pf.minY && y <= pf.maxY) {
+          return true;
+        }
+      }
+      for (const pkb of parkingBoxesMm) {
+        if (x >= pkb.minX && x <= pkb.maxX && y >= pkb.minY && y <= pkb.maxY && pointInRing(x, y, pkb.ring)) {
           return true;
         }
       }

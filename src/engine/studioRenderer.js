@@ -6,6 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FILAMENT_COLORS, LIGHTING_PRESETS } from './themes.js';
+import { isHardwareGpuForPathTracing, renderPathTracedCanvas } from './raytraceRenderer.js';
 import {
   createLifestylePropsGroup,
   createOakDeskTexture,
@@ -150,9 +151,9 @@ export class StudioViewport {
       const gtaoPass = new GTAOPass(this.scene, this.camera, width, height);
       gtaoPass.output = GTAOPass.OUTPUT.Default;
       gtaoPass.updateGtaoMaterial({
-        radius: 2.6,
-        distanceExponent: 1.4,
-        thickness: 1.3,
+        radius: 3.6,
+        distanceExponent: 1.5,
+        thickness: 1.6,
         scale: 1.0,
         samples: 16,
         distanceFallOff: 1.0,
@@ -166,7 +167,7 @@ export class StudioViewport {
         rings: 2,
         samples: 12,
       });
-      gtaoPass.blendIntensity = 0.52;
+      gtaoPass.blendIntensity = 0.68;
       composer.addPass(gtaoPass);
 
       const outputPass = new OutputPass();
@@ -191,7 +192,7 @@ export class StudioViewport {
     this.ledColor = '#ffb65c';
     this.disposed = false;
 
-    this.applySceneStyle('deskCoffee');
+    this.applySceneStyle('cleanDesk');
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -260,6 +261,13 @@ export class StudioViewport {
       this.studioFloor.material.needsUpdate = true;
       if (this.lifestyleProps) this.lifestyleProps.visible = true;
       this.applyStaging('tabletop', true);
+    } else if (style === 'cleanDesk') {
+      this.studioFloor.material.map = null;
+      this.studioFloor.material.color.set(this.eveningMood ? '#1e2026' : '#ebe7df');
+      this.studioFloor.material.roughness = 0.88;
+      this.studioFloor.material.needsUpdate = true;
+      if (this.lifestyleProps) this.lifestyleProps.visible = false;
+      if (this.staging === 'wall') this.applyStaging('tabletop', true);
     } else if (style === 'galleryWall') {
       this.galleryWall.material.map = this.plasterWallTex || null;
       this.galleryWall.material.color.set(this.eveningMood ? '#23252b' : '#ffffff');
@@ -296,6 +304,9 @@ export class StudioViewport {
     if (this.sceneStyle === 'deskCoffee') {
       this.studioFloor.material.map = this.oakDeskTex || null;
       this.studioFloor.material.color.set(eveningMood ? '#5b5349' : '#ffffff');
+    } else if (this.sceneStyle === 'cleanDesk') {
+      this.studioFloor.material.map = null;
+      this.studioFloor.material.color.set(eveningMood ? '#1e2026' : '#ebe7df');
     } else {
       this.studioFloor.material.map = null;
       this.studioFloor.material.color.set(eveningMood ? '#1b1c20' : fil.backdropDay);
@@ -306,7 +317,7 @@ export class StudioViewport {
     this.galleryWall.material.needsUpdate = true;
 
     if (this.gtaoPass) {
-      this.gtaoPass.blendIntensity = eveningMood ? 0.28 : 0.52;
+      this.gtaoPass.blendIntensity = eveningMood ? 0.34 : 0.68;
     }
 
     this.applyLighting(this.lightingPresetId, this.sunAzimuthDeg, this.sunElevationDeg);
@@ -433,7 +444,16 @@ export class StudioViewport {
     }
   }
 
-  async captureStudioRender({ width = 1440, height = 1080, supersample = 1.5, caption = '', subtitle = '' } = {}) {
+  async captureStudioRender({
+    width = 1440,
+    height = 1080,
+    supersample = 1.5,
+    useRayTracing = false,
+    rtSamples = 24,
+    onRtProgress = null,
+    caption = '',
+    subtitle = '',
+  } = {}) {
     const prevWidth = this.renderer.domElement.width / this.renderer.getPixelRatio();
     const prevHeight = this.renderer.domElement.height / this.renderer.getPixelRatio();
     const prevPixelRatio = this.renderer.getPixelRatio();
@@ -443,53 +463,77 @@ export class StudioViewport {
     const renderH = Math.round(renderW * (height / width));
 
     try {
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(renderW, renderH, false);
-      if (this.gtaoPass?.updateGtaoMaterial) {
-        this.gtaoPass.updateGtaoMaterial({ samples: 24 });
-      }
-      if (this.composer) {
-        this.composer.setPixelRatio(1);
-        this.composer.setSize(renderW, renderH);
-      }
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
-      this.renderFrame();
-
       const out = document.createElement('canvas');
       out.width = width;
       out.height = height;
       const ctx = out.getContext('2d');
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
 
-      // Subtle photographic macro tilt-shift depth-of-field blur on far top & near bottom edges
-      const blurCanvas = document.createElement('canvas');
-      blurCanvas.width = Math.round(width / 2);
-      blurCanvas.height = Math.round(height / 2);
-      const bctx = blurCanvas.getContext('2d');
-      if (bctx) {
-        bctx.imageSmoothingEnabled = true;
-        bctx.imageSmoothingQuality = 'high';
-        bctx.filter = 'blur(4.5px)';
-        bctx.drawImage(this.renderer.domElement, 0, 0, blurCanvas.width, blurCanvas.height);
+      let usedRayTracing = false;
+      const canRt = Boolean(useRayTracing && !this.ledEnabled && isHardwareGpuForPathTracing(this.renderer));
+      if (canRt) {
+        try {
+          const rtCanvas = await renderPathTracedCanvas({
+            renderer: this.renderer,
+            scene: this.scene,
+            camera: this.camera,
+            width,
+            height,
+            samples: rtSamples,
+            bounces: 4,
+            onSample: onRtProgress,
+          });
+          ctx.drawImage(rtCanvas, 0, 0, width, height);
+          usedRayTracing = true;
+        } catch (rtErr) {
+          console.warn('GPU Path Tracing fallback to GTAO WebGL:', rtErr?.message || rtErr);
+        }
+      }
 
-        const maskCanvas = document.createElement('canvas');
-        maskCanvas.width = width;
-        maskCanvas.height = height;
-        const mctx = maskCanvas.getContext('2d');
-        mctx.drawImage(blurCanvas, 0, 0, width, height);
-        mctx.globalCompositeOperation = 'destination-in';
-        const dofGrad = mctx.createLinearGradient(0, 0, 0, height);
-        dofGrad.addColorStop(0, 'rgba(0,0,0,0.78)');
-        dofGrad.addColorStop(0.18, 'rgba(0,0,0,0)');
-        dofGrad.addColorStop(0.84, 'rgba(0,0,0,0)');
-        dofGrad.addColorStop(1, 'rgba(0,0,0,0.68)');
-        mctx.fillStyle = dofGrad;
-        mctx.fillRect(0, 0, width, height);
+      if (!usedRayTracing) {
+        this.renderer.setPixelRatio(1);
+        this.renderer.setSize(renderW, renderH, false);
+        if (this.gtaoPass?.updateGtaoMaterial) {
+          this.gtaoPass.updateGtaoMaterial({ samples: 24 });
+        }
+        if (this.composer) {
+          this.composer.setPixelRatio(1);
+          this.composer.setSize(renderW, renderH);
+        }
+        this.camera.aspect = width / height;
+        this.camera.updateProjectionMatrix();
+        this.renderFrame();
 
-        ctx.drawImage(maskCanvas, 0, 0, width, height);
+        ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
+
+        // Subtle photographic macro tilt-shift depth-of-field blur on far top & near bottom edges
+        const blurCanvas = document.createElement('canvas');
+        blurCanvas.width = Math.round(width / 2);
+        blurCanvas.height = Math.round(height / 2);
+        const bctx = blurCanvas.getContext('2d');
+        if (bctx) {
+          bctx.imageSmoothingEnabled = true;
+          bctx.imageSmoothingQuality = 'high';
+          bctx.filter = 'blur(4.5px)';
+          bctx.drawImage(this.renderer.domElement, 0, 0, blurCanvas.width, blurCanvas.height);
+
+          const maskCanvas = document.createElement('canvas');
+          maskCanvas.width = width;
+          maskCanvas.height = height;
+          const mctx = maskCanvas.getContext('2d');
+          mctx.drawImage(blurCanvas, 0, 0, width, height);
+          mctx.globalCompositeOperation = 'destination-in';
+          const dofGrad = mctx.createLinearGradient(0, 0, 0, height);
+          dofGrad.addColorStop(0, 'rgba(0,0,0,0.78)');
+          dofGrad.addColorStop(0.18, 'rgba(0,0,0,0)');
+          dofGrad.addColorStop(0.84, 'rgba(0,0,0,0)');
+          dofGrad.addColorStop(1, 'rgba(0,0,0,0.68)');
+          mctx.fillStyle = dofGrad;
+          mctx.fillRect(0, 0, width, height);
+
+          ctx.drawImage(maskCanvas, 0, 0, width, height);
+        }
       }
 
       // Soft warm studio vignette
@@ -529,7 +573,13 @@ export class StudioViewport {
 
       const dataUrl = out.toDataURL('image/png', 0.96);
       const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png', 0.96));
-      return { dataUrl, blob, width, height };
+      return {
+        dataUrl,
+        blob,
+        width,
+        height,
+        renderEngine: usedRayTracing ? 'gpu-pathtracer' : 'webgl-gtao',
+      };
     } finally {
       if (this.gtaoPass?.updateGtaoMaterial) {
         this.gtaoPass.updateGtaoMaterial({ samples: 16 });
@@ -546,7 +596,15 @@ export class StudioViewport {
     }
   }
 
-  async capturePreviewSet({ caption = '', subtitle = '', ledEnabled = false, ledColor = '#ffb65c', onProgress = null } = {}) {
+  async capturePreviewSet({
+    caption = '',
+    subtitle = '',
+    ledEnabled = false,
+    ledColor = '#ffb65c',
+    useRayTracing = true,
+    rtSamples = 24,
+    onProgress = null,
+  } = {}) {
     const w = this.outerWidthMm || 200;
     const scale = w / 200;
     const shots = [];
@@ -559,28 +617,50 @@ export class StudioViewport {
       ledColor,
     });
 
-    // Shot 1: Hero 3/4 Tabletop View
+    // Shot 1: Clean Architectural Gallery Tabletop 3/4 View
     onProgress?.(1, 3, 'Hero studio 3/4 kadar');
     await yieldFrame();
-    this.applySceneStyle('deskCoffee');
+    this.applySceneStyle('cleanDesk');
     this.applyStaging('tabletop', false);
-    if (this.lifestyleProps) this.lifestyleProps.visible = true;
+    if (this.lifestyleProps) this.lifestyleProps.visible = false;
     this.camera.position.set(178 * scale, 162 * scale, 232 * scale);
     this.controls.target.set(0, 8 * scale, 0);
     this.controls.update();
-    const s1 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5, caption, subtitle });
-    shots.push({ id: 'hero', label: 'Studio 3/4 prikaz', dataUrl: s1.dataUrl });
+    const s1 = await this.captureStudioRender({
+      width: 1440,
+      height: 1080,
+      supersample: 1.5,
+      useRayTracing,
+      rtSamples,
+      onRtProgress: (s, t) => onProgress?.(1, 3, `GPU Ray-Tracing (${s}/${t})`),
+      caption,
+      subtitle,
+    });
+    shots.push({ id: 'hero', label: 'Studio 3/4 prikaz', dataUrl: s1.dataUrl, renderEngine: s1.renderEngine });
 
-    // Shot 2: Architectural Macro Detail Close-Up (hide props so nothing overhangs edge)
+    // Shot 2: Architectural Macro Detail Close-Up
     onProgress?.(2, 3, 'Makro detalj fasade i reljefa');
     await yieldFrame();
+    this.applySceneStyle('cleanDesk');
     this.applyStaging('tabletop', false);
     if (this.lifestyleProps) this.lifestyleProps.visible = false;
     this.camera.position.set(108 * scale, 62 * scale, 128 * scale);
     this.controls.target.set(0, 12 * scale, -4 * scale);
     this.controls.update();
-    const s2 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5 });
-    shots.push({ id: 'detail', label: 'Arhitektonski detalj izbliza', dataUrl: s2.dataUrl });
+    const s2 = await this.captureStudioRender({
+      width: 1440,
+      height: 1080,
+      supersample: 1.5,
+      useRayTracing,
+      rtSamples,
+      onRtProgress: (s, t) => onProgress?.(2, 3, `GPU Ray-Tracing (${s}/${t})`),
+    });
+    shots.push({
+      id: 'detail',
+      label: 'Arhitektonski detalj izbliza',
+      dataUrl: s2.dataUrl,
+      renderEngine: s2.renderEngine,
+    });
 
     // Shot 3: Gallery Wall (or Evening Sculptural LED Wall)
     onProgress?.(3, 3, ledEnabled ? 'Noćni zidni prikaz sa LED svetlom' : 'Galerijski prikaz na zidu');
@@ -590,16 +670,24 @@ export class StudioViewport {
     this.camera.position.set(86 * scale, 136 * scale, 365 * scale);
     this.controls.target.set(0, 125, 0);
     this.controls.update();
-    const s3 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5 });
+    const s3 = await this.captureStudioRender({
+      width: 1440,
+      height: 1080,
+      supersample: 1.5,
+      useRayTracing,
+      rtSamples,
+      onRtProgress: (s, t) => onProgress?.(3, 3, `GPU Ray-Tracing (${s}/${t})`),
+    });
     shots.push({
       id: 'wall',
       label: ledEnabled ? 'Na zidu — LED osvetljenje odozdo' : 'Galerijski prikaz na zidu',
       dataUrl: s3.dataUrl,
+      renderEngine: s3.renderEngine,
     });
 
-    // Reset to tabletop hero view cleanly
-    if (this.lifestyleProps) this.lifestyleProps.visible = true;
-    this.applySceneStyle('deskCoffee');
+    // Reset cleanly to studio tabletop view
+    if (this.lifestyleProps) this.lifestyleProps.visible = false;
+    this.applySceneStyle('cleanDesk');
     this.applyStaging('tabletop', true);
     return shots;
   }

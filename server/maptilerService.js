@@ -270,14 +270,18 @@ export async function fetchMapTilerVectorData(centerLat, centerLon, bounds, size
           }
           const width = mvtRoadWidth(props.class, props.subclass);
           if (width <= 0) continue;
-          const isBridge = props.brunnel === 'bridge';
+          const layerNum = Number(props.layer) || 0;
+          const isBridge = props.brunnel === 'bridge' || layerNum >= 1;
+          const isHighway = props.class === 'motorway' || props.class === 'trunk' || Boolean(props.ramp);
           const lines = decodeLineStrings(feat.loadGeometry(), x, y, z, layer.extent, centerLat, centerLon, bounds);
           for (const pts of lines) {
             roads.push({
               points: pts,
-              width,
+              width: props.ramp ? Math.min(width, 6.8) : width,
               kind: props.class || 'minor',
               isBridge,
+              layer: layerNum,
+              isHighway,
               isBoulevard:
                 props.class === 'primary' ||
                 props.class === 'secondary' ||

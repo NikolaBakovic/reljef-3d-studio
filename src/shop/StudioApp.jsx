@@ -126,7 +126,9 @@ export default function StudioApp({ onNavigate }) {
   const [placingMarker, setPlacingMarker] = useState(false);
 
   // Studio render & lighting state
-  const [sceneStyle, setSceneStyle] = useState('deskCoffee'); // 'deskCoffee' | 'galleryWall' | 'cleanStudio'
+  const [sceneStyle, setSceneStyle] = useState('cleanDesk'); // 'cleanDesk' | 'deskCoffee' | 'galleryWall' | 'cleanStudio'
+  const [useRayTracing, setUseRayTracing] = useState(true);
+  const [rtProgress, setRtProgress] = useState('');
   const [lightingId, setLightingId] = useState('gallery');
   const [sunAzimuth, setSunAzimuth] = useState(-48);
   const [sunElevation, setSunElevation] = useState(31);
@@ -447,6 +449,7 @@ export default function StudioApp({ onNavigate }) {
       await new Promise((r) => setTimeout(r, 150));
     }
     setCapturingRender(true);
+    setRtProgress('');
     try {
       const coords = `${Math.abs(center.lat).toFixed(4)}°${center.lat >= 0 ? 'N' : 'S'}  ${Math.abs(center.lon).toFixed(4)}°${center.lon >= 0 ? 'E' : 'W'}`;
       const filName = FILAMENT_COLORS[filamentId]?.name?.split('(')[0]?.trim() || 'PLA';
@@ -454,6 +457,10 @@ export default function StudioApp({ onNavigate }) {
       const render = await viewportRef.current.captureStudioRender({
         width: 1920,
         height: 1440,
+        supersample: 1.5,
+        useRayTracing,
+        rtSamples: 28,
+        onRtProgress: (s, t) => setRtProgress(`Ray-Tracing ${s}/${t}`),
         caption: plaqueTitle || '3D MODEL',
         subtitle: `${plaqueSubtitle ? `${plaqueSubtitle}  ·  ` : ''}${coords}  ·  ${filName}${ledSuffix}`,
       });
@@ -462,6 +469,7 @@ export default function StudioApp({ onNavigate }) {
       return render;
     } finally {
       setCapturingRender(false);
+      setRtProgress('');
     }
   }
 
@@ -886,7 +894,32 @@ export default function StudioApp({ onNavigate }) {
                   </div>
                   <div className="field" style={{ marginBottom: 10 }}>
                     <span className="field-label">Profil dizne (1:1 sa STL-om)</span>
+                    <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
                     <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="frame-grid">
                       <button
                         className={`frame-card ${nozzleMm >= 0.35 ? 'active' : ''}`}
                         onClick={() => {
@@ -913,6 +946,31 @@ export default function StudioApp({ onNavigate }) {
                         }}
                       >
                         <span>0.2 mm HD</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
+                    <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
                       </button>
                     </div>
                   </div>
@@ -1013,7 +1071,32 @@ export default function StudioApp({ onNavigate }) {
                           onChange={(e) => setRiverDepthMm(Number(e.target.value))}
                         />
                       </div>
-                      <div className="frame-grid">
+                      <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
+                    <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="frame-grid">
                         {Object.values(RIVER_PAPER_COLORS).map((rp) => (
                           <button
                             key={rp.id}
@@ -1261,7 +1344,32 @@ export default function StudioApp({ onNavigate }) {
 
                   {ledEnabled && (
                     <>
-                      <div className="frame-grid">
+                      <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
+                    <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="frame-grid">
                         {Object.values(LED_PRESETS).map((lp) => (
                           <button
                             key={lp.id}
@@ -1311,6 +1419,31 @@ export default function StudioApp({ onNavigate }) {
                 <div className="panel-section">
                   <div className="section-header">
                     <span className="section-title">Okvir / Ram & Veličina</span>
+                  </div>
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
+                    <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="frame-grid">
                     {Object.values(FRAME_STYLES).map((f) => (
@@ -1547,6 +1680,31 @@ export default function StudioApp({ onNavigate }) {
                     </span>
                   </div>
 
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <span className="field-label">Fasadni prozori</span>
+                    <div className="frame-grid">
+                      <button
+                        type="button"
+                        className={`frame-card ${includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(true);
+                          setIncludeWindowsInStl(true);
+                        }}
+                      >
+                        <span>Sa prozorima</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${!includeWindows ? 'active' : ''}`}
+                        onClick={() => {
+                          setIncludeWindows(false);
+                          setIncludeWindowsInStl(false);
+                        }}
+                      >
+                        <span>Bez prozora</span>
+                      </button>
+                    </div>
+                  </div>
                   <div className="frame-grid">
                     {Object.values(LIGHTING_PRESETS).map((lp) => (
                       <button
@@ -1589,8 +1747,18 @@ export default function StudioApp({ onNavigate }) {
                   </div>
 
                   <div className="field">
-                    <span className="field-label">Scena za Studio Render (Lifestyle okruženje)</span>
-                    <div className="frame-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                    <span className="field-label">Scena za Studio Render (okruženje)</span>
+                    <div className="frame-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                      <button
+                        type="button"
+                        className={`frame-card ${sceneStyle === 'cleanDesk' ? 'active' : ''}`}
+                        onClick={() => {
+                          setSceneStyle('cleanDesk');
+                          setStaging('tabletop');
+                        }}
+                      >
+                        <span>Čist Galerijski Sto</span>
+                      </button>
                       <button
                         type="button"
                         className={`frame-card ${sceneStyle === 'deskCoffee' ? 'active' : ''}`}
@@ -1624,13 +1792,26 @@ export default function StudioApp({ onNavigate }) {
                     </div>
                   </div>
 
+                  <label className="toggle-row">
+                    <span>GPU Ray-Tracing (Monte Carlo Path Tracing)</span>
+                    <input
+                      type="checkbox"
+                      checked={useRayTracing}
+                      onChange={(e) => setUseRayTracing(e.target.checked)}
+                    />
+                  </label>
+
                   <button
                     className="btn btn-primary btn-full"
                     disabled={!builtModel || capturingRender}
                     onClick={() => handleCaptureRender(true)}
                   >
                     <Camera size={15} />
-                    {capturingRender ? 'Generišem HD Studio Render...' : 'Generiši HD Studio Render (1920×1440)'}
+                    {capturingRender
+                      ? rtProgress || 'Generišem HD Studio Render...'
+                      : useRayTracing
+                        ? 'Generiši GPU Ray-Traced Render (1920×1440)'
+                        : 'Generiši HD Studio Render (1920×1440)'}
                   </button>
 
                   {lastRender && (
