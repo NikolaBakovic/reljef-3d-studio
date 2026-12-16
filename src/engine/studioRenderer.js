@@ -433,18 +433,24 @@ export class StudioViewport {
     }
   }
 
-  async captureStudioRender({ width = 1920, height = 1440, caption = '', subtitle = '' } = {}) {
+  async captureStudioRender({ width = 1440, height = 1080, supersample = 1.5, caption = '', subtitle = '' } = {}) {
     const prevWidth = this.renderer.domElement.width / this.renderer.getPixelRatio();
     const prevHeight = this.renderer.domElement.height / this.renderer.getPixelRatio();
     const prevPixelRatio = this.renderer.getPixelRatio();
     const prevAspect = this.camera.aspect;
 
+    const renderW = Math.min(2160, Math.max(width, Math.round(width * supersample)));
+    const renderH = Math.round(renderW * (height / width));
+
     try {
       this.renderer.setPixelRatio(1);
-      this.renderer.setSize(width, height, false);
+      this.renderer.setSize(renderW, renderH, false);
+      if (this.gtaoPass?.updateGtaoMaterial) {
+        this.gtaoPass.updateGtaoMaterial({ samples: 24 });
+      }
       if (this.composer) {
         this.composer.setPixelRatio(1);
-        this.composer.setSize(width, height);
+        this.composer.setSize(renderW, renderH);
       }
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
@@ -454,6 +460,8 @@ export class StudioViewport {
       out.width = width;
       out.height = height;
       const ctx = out.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
 
       // Subtle photographic macro tilt-shift depth-of-field blur on far top & near bottom edges
@@ -462,6 +470,8 @@ export class StudioViewport {
       blurCanvas.height = Math.round(height / 2);
       const bctx = blurCanvas.getContext('2d');
       if (bctx) {
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
         bctx.filter = 'blur(4.5px)';
         bctx.drawImage(this.renderer.domElement, 0, 0, blurCanvas.width, blurCanvas.height);
 
@@ -521,6 +531,9 @@ export class StudioViewport {
       const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png', 0.96));
       return { dataUrl, blob, width, height };
     } finally {
+      if (this.gtaoPass?.updateGtaoMaterial) {
+        this.gtaoPass.updateGtaoMaterial({ samples: 16 });
+      }
       this.renderer.setPixelRatio(prevPixelRatio);
       this.renderer.setSize(prevWidth, prevHeight, false);
       if (this.composer) {
@@ -533,10 +546,11 @@ export class StudioViewport {
     }
   }
 
-  async capturePreviewSet({ caption = '', subtitle = '', ledEnabled = false, ledColor = '#ffb65c' } = {}) {
+  async capturePreviewSet({ caption = '', subtitle = '', ledEnabled = false, ledColor = '#ffb65c', onProgress = null } = {}) {
     const w = this.outerWidthMm || 200;
     const scale = w / 200;
     const shots = [];
+    const yieldFrame = () => new Promise((r) => requestAnimationFrame(r));
 
     this.applyStudioEnvironment({
       filamentId: this.filamentId,
@@ -546,29 +560,37 @@ export class StudioViewport {
     });
 
     // Shot 1: Hero 3/4 Tabletop View
+    onProgress?.(1, 3, 'Hero studio 3/4 kadar');
+    await yieldFrame();
     this.applySceneStyle('deskCoffee');
     this.applyStaging('tabletop', false);
+    if (this.lifestyleProps) this.lifestyleProps.visible = true;
     this.camera.position.set(178 * scale, 162 * scale, 232 * scale);
     this.controls.target.set(0, 8 * scale, 0);
     this.controls.update();
-    const s1 = await this.captureStudioRender({ width: 1080, height: 810, caption, subtitle });
+    const s1 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5, caption, subtitle });
     shots.push({ id: 'hero', label: 'Studio 3/4 prikaz', dataUrl: s1.dataUrl });
 
-    // Shot 2: Architectural Macro Detail Close-Up
+    // Shot 2: Architectural Macro Detail Close-Up (hide props so nothing overhangs edge)
+    onProgress?.(2, 3, 'Makro detalj fasade i reljefa');
+    await yieldFrame();
     this.applyStaging('tabletop', false);
+    if (this.lifestyleProps) this.lifestyleProps.visible = false;
     this.camera.position.set(108 * scale, 62 * scale, 128 * scale);
     this.controls.target.set(0, 12 * scale, -4 * scale);
     this.controls.update();
-    const s2 = await this.captureStudioRender({ width: 1080, height: 810 });
+    const s2 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5 });
     shots.push({ id: 'detail', label: 'Arhitektonski detalj izbliza', dataUrl: s2.dataUrl });
 
     // Shot 3: Gallery Wall (or Evening Sculptural LED Wall)
+    onProgress?.(3, 3, ledEnabled ? 'Noćni zidni prikaz sa LED svetlom' : 'Galerijski prikaz na zidu');
+    await yieldFrame();
     this.applySceneStyle('galleryWall');
     this.applyStaging('wall', false);
     this.camera.position.set(86 * scale, 136 * scale, 365 * scale);
     this.controls.target.set(0, 125, 0);
     this.controls.update();
-    const s3 = await this.captureStudioRender({ width: 1080, height: 810 });
+    const s3 = await this.captureStudioRender({ width: 1440, height: 1080, supersample: 1.5 });
     shots.push({
       id: 'wall',
       label: ledEnabled ? 'Na zidu — LED osvetljenje odozdo' : 'Galerijski prikaz na zidu',
@@ -576,6 +598,7 @@ export class StudioViewport {
     });
 
     // Reset to tabletop hero view cleanly
+    if (this.lifestyleProps) this.lifestyleProps.visible = true;
     this.applySceneStyle('deskCoffee');
     this.applyStaging('tabletop', true);
     return shots;

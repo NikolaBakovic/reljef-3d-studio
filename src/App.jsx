@@ -109,17 +109,19 @@ function CaptureStage() {
         } else if (view === 'detail') {
           studio.applySceneStyle('deskCoffee');
           studio.applyStaging('tabletop', false);
+          if (studio.lifestyleProps) studio.lifestyleProps.visible = false;
           studio.camera.position.set(96, 56, 114);
           studio.controls.target.set(0, 11, -2);
         } else {
           studio.applySceneStyle('deskCoffee');
           studio.applyStaging('tabletop', false);
+          if (studio.lifestyleProps) studio.lifestyleProps.visible = true;
           studio.camera.position.set(174, 158, 226);
           studio.controls.target.set(0, 8, 0);
         }
         studio.controls.update();
         await new Promise((r) => setTimeout(r, 20));
-        const cap = await studio.captureStudioRender({ width: 960, height: 720, caption: title, subtitle });
+        const cap = await studio.captureStudioRender({ width: 960, height: 720, supersample: 1.25, caption: title, subtitle });
         window.__CAPTURE_DATA_URL = cap.dataUrl;
       } catch (err) {
         window.__CAPTURE_ERROR = err.message || String(err);

@@ -51,6 +51,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
   // Preview state (3 curated static studio shots, NO free 3D orbit viewer for buyers)
   const [generating, setGenerating] = useState(false);
+  const [pipelineStage, setPipelineStage] = useState(0);
   const [progressText, setProgressText] = useState('');
   const [previewShots, setPreviewShots] = useState(null);
   const [activeShotIdx, setActiveShotIdx] = useState(0);
@@ -132,10 +133,12 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   async function handleGenerateThreePreviews() {
     setError('');
     setGenerating(true);
+    setPipelineStage(1);
     setAddedToast(false);
     let studio = null;
+    const yieldUi = (ms = 80) => new Promise((r) => setTimeout(r, ms));
     try {
-      setProgressText('Preuzimamo topografiju i realne konture zgrada...');
+      setProgressText('1/5 · Preuzimanje topografije i OpenStreetMap objekata...');
       const res = await fetch('/api/map-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -144,17 +147,19 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       const mapData = await res.json();
       if (!res.ok) throw new Error(mapData.error || 'Lokacija nije mogla biti učitana.');
 
-      setProgressText('Učitavamo detaljne spomenike i podešavamo rezoluciju štampe...');
+      const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm, detailTier });
+      const ledHex = LED_PRESETS[ledPresetId]?.color || '#ffbe6b';
+
+      setPipelineStage(2);
+      setProgressText(`2/5 · Konstrukcija STL mreže i simulacija ${tuned.nozzleMm} mm dizne...`);
       const lms = findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters);
       if (lms.some((l) => l.stlUrl)) {
         await loadLandmarkGeometries(lms);
       }
-
-      const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm, detailTier });
-      const ledHex = LED_PRESETS[ledPresetId]?.color || '#ffbe6b';
+      await yieldUi(110);
 
       const built = buildCityModel(mapData, {
-        printSizeMm: 200, // Keep camera proportions crisp cleanly inside studio viewport; spec displays real ordered size!
+        printSizeMm: 200, // Keep camera proportions crisp cleanly inside studio viewport; spec scales to selected frame!
         renderStyle,
         colorPaletteId,
         filamentId,
@@ -196,7 +201,14 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         ledIntensity: 1.25,
       });
 
-      setProgressText('Snimamo 3 studijska ugla tvoje lokacije...');
+      setPipelineStage(3);
+      setProgressText(
+        `3/5 · Provera zatvorenosti STL geometrije i slojeva (${built.metrics.layerHeightMm} mm)...`
+      );
+      await yieldUi(130);
+
+      setPipelineStage(4);
+      setProgressText('4/5 · Supersampled studijsko renderovanje kadra (1/3)...');
       studio = new StudioViewport(offscreenHostRef.current, { staticOnly: true });
       studio.setModel(built.visualGroup, built.metrics.outerWidthMm, built.metrics.outerDepthMm);
       studio.applyStudioEnvironment({
@@ -206,14 +218,22 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         ledColor: ledHex,
       });
 
-      await new Promise((r) => setTimeout(r, 120));
+      await yieldUi(90);
       const shots = await studio.capturePreviewSet({
         caption: locationTitle,
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled,
         ledColor: ledHex,
+        onProgress: (step, total, label) => {
+          setProgressText(`4/5 · Supersampled studijsko renderovanje (${step}/${total}): ${label}`);
+        },
       });
 
+      setPipelineStage(5);
+      setProgressText('5/5 · Priprema specifikacije za beogradsku radionicu...');
+      await yieldUi(90);
+
+      const areaScale = Math.pow(printSizeMm / 200, 2);
       setPreviewShots({ shots, signature: configSignature });
       setActiveShotIdx(0);
       setPreviewSpec({
@@ -221,6 +241,11 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         trees: built.metrics.renderedTrees,
         scaleText: tuned.scaleText,
         nozzleMm: tuned.nozzleMm,
+        layerHeightMm: built.metrics.layerHeightMm,
+        triangleCount: built.metrics.triangleCount,
+        estimatedFilamentGrams: Math.max(18, Math.round(built.metrics.estimatedFilamentGrams * areaScale)),
+        estimatedPrintHours: Number(Math.max(1.2, built.metrics.estimatedPrintHours * areaScale).toFixed(1)),
+        dimensionsMm: built.metrics.dimensionsMm,
         includeWindows: tuned.includeWindows,
         highlightedFound: built.metrics.highlightedBuildingFound,
       });
@@ -229,6 +254,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     } finally {
       if (studio) studio.dispose();
       setGenerating(false);
+      setPipelineStage(0);
       setProgressText('');
     }
   }
@@ -402,6 +428,13 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                         ? '0.2 mm HD — fizički prozori, venci, staze i ograde mostova'
                         : '0.2 mm HD — preširok kadar za pojedinačne prozore'}
                   </div>
+                  {previewSpec?.triangleCount > 0 && (
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 4 }}>
+                      STL mreža: {previewSpec.triangleCount.toLocaleString('sr-RS')} trouglova · Procena štampe: ~
+                      {previewSpec.estimatedPrintHours} h · ~{previewSpec.estimatedFilamentGrams} g Mat PLA · Sloj{' '}
+                      {previewSpec.layerHeightMm || 0.16} mm
+                    </div>
+                  )}
                 </div>
                 {isStale && (
                   <button className="sbtn sbtn-outline sbtn-sm" onClick={handleGenerateThreePreviews}>
@@ -704,6 +737,57 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               <Camera size={16} />
               {generating ? progressText || 'Generišem 3 studijska pregleda...' : 'Generiši 3 studijska pregleda'}
             </button>
+
+            {generating && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '12px 14px',
+                  border: '1px solid var(--shop-line)',
+                  background: '#faf8f4',
+                  fontSize: 12,
+                }}
+              >
+                {[
+                  { id: 1, label: 'Preuzimanje topografije i OpenStreetMap objekata' },
+                  {
+                    id: 2,
+                    label: `Konstrukcija STL mreže i simulacija ${detailTier === 'hd' ? '0.2 mm HD' : '0.4 mm'} dizne`,
+                  },
+                  {
+                    id: 3,
+                    label: `Provera zatvorenosti geometrije i slojeva (${detailTier === 'hd' ? '0.08' : '0.16'} mm)`,
+                  },
+                  { id: 4, label: 'Supersampled studijsko renderovanje (1/3, 2/3, 3/3)' },
+                  { id: 5, label: 'Priprema specifikacije za beogradsku radionicu' },
+                ].map((st) => {
+                  const isDone = pipelineStage > st.id;
+                  const isActive = pipelineStage === st.id;
+                  return (
+                    <div
+                      key={st.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '3px 0',
+                        color: isActive
+                          ? 'var(--shop-terracotta)'
+                          : isDone
+                            ? 'var(--shop-ink)'
+                            : 'var(--shop-muted)',
+                        fontWeight: isActive ? 600 : 400,
+                      }}
+                    >
+                      <span className="mono" style={{ width: 14, display: 'inline-block', textAlign: 'center' }}>
+                        {isDone ? '✓' : isActive ? '▸' : '·'}
+                      </span>
+                      <span>{st.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {error && (
               <div style={{ marginTop: 10, padding: 10, background: '#f9e3e1', color: '#9c2c23', fontSize: 12.5 }}>

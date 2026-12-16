@@ -15,6 +15,7 @@ import { buildDetailedBuildingGeometry, resolveEffectiveRoofAndEave } from './ro
 import { appendBuildingFacadeDetails, positionsToBufferGeometry } from './facadeBuilder.js';
 import { findLandmarksInBounds } from './landmarks.js';
 import { getLoadedLandmarkGeometry } from './stlLandmarkLoader.js';
+import { applyFdmLayerUVs, createFdmLayerBumpTexture, simulateNozzleLandmark } from './printSimulator.js';
 
 function createPaperTexture(hexColor) {
   if (typeof document === 'undefined') return null;
@@ -824,11 +825,17 @@ export function buildCityModel(mapData, options) {
   const visualGroup = new THREE.Group();
   visualGroup.name = 'ReljefVisualModel';
 
+  const layerHeightMm = nozzleMm >= 0.35 ? 0.16 : 0.08;
+  const layerBumpTex = typeof document !== 'undefined' ? createFdmLayerBumpTexture() : null;
+  const layerBumpScale = nozzleMm >= 0.35 ? 0.075 : 0.022;
+
   // Materials: Authentic Porcelain SLS / Multi-Color 3D Print Palettes vs Single-Color Matte PLA
   const plaMaterial = new THREE.MeshStandardMaterial({
     color: isColorMode ? palette.building : filament.filament,
     roughness: isColorMode ? 0.56 : 0.85,
     metalness: isColorMode ? 0.02 : 0.01,
+    bumpMap: layerBumpTex,
+    bumpScale: layerBumpScale,
   });
 
   const roofMaterial = isColorMode
@@ -836,6 +843,8 @@ export function buildCityModel(mapData, options) {
         color: palette.roof,
         roughness: 0.62,
         metalness: 0.02,
+        bumpMap: layerBumpTex,
+        bumpScale: layerBumpScale,
       })
     : plaMaterial;
 
@@ -844,6 +853,8 @@ export function buildCityModel(mapData, options) {
         color: palette.bridge,
         roughness: 0.58,
         metalness: 0.02,
+        bumpMap: layerBumpTex,
+        bumpScale: layerBumpScale,
       })
     : plaMaterial;
 
@@ -1175,6 +1186,7 @@ export function buildCityModel(mapData, options) {
 
   const mergedBridges = mergeBufferGeometries(bridgeGeoms);
   if (mergedBridges) {
+    applyFdmLayerUVs(mergedBridges, layerHeightMm);
     const bridgeMesh = new THREE.Mesh(mergedBridges, bridgeMaterial);
     bridgeMesh.receiveShadow = true;
     bridgeMesh.castShadow = true;
@@ -1394,7 +1406,7 @@ export function buildCityModel(mapData, options) {
   const landmarkNames = [];
   for (const lm of activeLandmarks) {
     const loadedStl = lm.stlUrl ? getLoadedLandmarkGeometry(lm.id) : null;
-    const rawGeom = loadedStl ? loadedStl.clone() : lm.buildMeters ? lm.buildMeters() : null;
+    let rawGeom = loadedStl ? loadedStl.clone() : lm.buildMeters ? lm.buildMeters() : null;
     if (!rawGeom) continue;
 
     const sx = mmPerMeter;
@@ -1412,6 +1424,9 @@ export function buildCityModel(mapData, options) {
     const lmYNorthMm = lm.yMeters * mmPerMeter;
     const gy = lm.isBridge ? sampleSurfaceY(lmXmm, lmYNorthMm) : sampleLandY(lmXmm, lmYNorthMm);
     rawGeom.translate(lmXmm, Math.max(0.6, gy - (lm.isBridge ? 2.0 : 1.5)), -lmYNorthMm);
+    if (nozzleMm >= 0.35 && loadedStl) {
+      rawGeom = simulateNozzleLandmark(rawGeom, nozzleMm);
+    }
     rawGeom.computeBoundingBox();
     if (rawGeom.boundingBox) {
       maxTopY = Math.max(maxTopY, rawGeom.boundingBox.max.y);
@@ -1424,6 +1439,7 @@ export function buildCityModel(mapData, options) {
 
   const mergedBuildings = mergeBufferGeometries(buildingGeoms);
   if (mergedBuildings) {
+    applyFdmLayerUVs(mergedBuildings, layerHeightMm);
     const mesh = new THREE.Mesh(mergedBuildings, plaMaterial);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1433,6 +1449,7 @@ export function buildCityModel(mapData, options) {
 
   const mergedRoofs = mergeBufferGeometries(roofGeoms);
   if (mergedRoofs) {
+    applyFdmLayerUVs(mergedRoofs, layerHeightMm);
     const roofMesh = new THREE.Mesh(mergedRoofs, roofMaterial);
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
@@ -1442,10 +1459,13 @@ export function buildCityModel(mapData, options) {
 
   const mergedHighlights = mergeBufferGeometries(highlightGeoms);
   if (mergedHighlights) {
+    applyFdmLayerUVs(mergedHighlights, layerHeightMm);
     const hlMat = new THREE.MeshStandardMaterial({
       color: highlightBuilding?.color || '#d4a24c',
       roughness: 0.36,
       metalness: 0.22,
+      bumpMap: layerBumpTex,
+      bumpScale: layerBumpScale,
     });
     const hlMesh = new THREE.Mesh(mergedHighlights, hlMat);
     hlMesh.castShadow = true;
@@ -1455,6 +1475,7 @@ export function buildCityModel(mapData, options) {
 
     const hlFacadeGeom = positionsToBufferGeometry(highlightFacadePositions);
     if (hlFacadeGeom) {
+      applyFdmLayerUVs(hlFacadeGeom, layerHeightMm);
       const hlFacadeMesh = new THREE.Mesh(hlFacadeGeom, hlMat);
       hlFacadeMesh.castShadow = true;
       hlFacadeMesh.receiveShadow = true;
@@ -1466,6 +1487,7 @@ export function buildCityModel(mapData, options) {
   // Add procedural 3D facade window piers/spandrels/parapets/HVAC (both render & optional STL!)
   const facadeGeom = positionsToBufferGeometry(facadePositions);
   if (facadeGeom) {
+    applyFdmLayerUVs(facadeGeom, layerHeightMm);
     const facadeMesh = new THREE.Mesh(facadeGeom, plaMaterial);
     facadeMesh.castShadow = true;
     facadeMesh.receiveShadow = true;
@@ -1864,7 +1886,8 @@ export function buildCityModel(mapData, options) {
   const realScaleDenominator = Math.round((sizeMeters * 1000) / innerSizeMm);
   const volumeEstimateCm3 = (dimensionsMm.x * dimensionsMm.y * (baseThicknessMm + 3.0)) / 1000;
   const estimatedFilamentGrams = Math.round(volumeEstimateCm3 * 0.42);
-  const estimatedPrintHours = Number((estimatedFilamentGrams / 18 + 0.5).toFixed(1));
+  const baseHours = estimatedFilamentGrams / 18 + 0.5;
+  const estimatedPrintHours = Number((nozzleMm < 0.3 ? baseHours * 2.4 : baseHours).toFixed(1));
 
   return {
     visualGroup,
@@ -1882,6 +1905,8 @@ export function buildCityModel(mapData, options) {
       scaleText: `1 : ${realScaleDenominator.toLocaleString('sr-RS')}`,
       estimatedFilamentGrams,
       estimatedPrintHours,
+      nozzleMm,
+      layerHeightMm,
       outerWidthMm: printSizeMm,
       outerDepthMm: totalDepthZ,
     },
