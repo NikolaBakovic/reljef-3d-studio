@@ -461,25 +461,59 @@ export function createSmoothRecessedTerrainAndWater({
     }
   }
 
-  // 3) Four watertight outer side skirts
-  for (let col = 0; col < segments; col++) {
-    indices.push(col, bottomOffset + col, bottomOffset + col + 1, col, bottomOffset + col + 1, col + 1);
-    const n0 = segments * stride + col;
-    indices.push(n0 + 1, bottomOffset + n0 + 1, bottomOffset + n0, n0 + 1, bottomOffset + n0, n0);
-  }
-  for (let row = 0; row < segments; row++) {
-    const w0 = row * stride;
-    const w1 = (row + 1) * stride;
-    indices.push(w1, bottomOffset + w1, bottomOffset + w0, w1, bottomOffset + w0, w0);
-    const e0 = row * stride + segments;
-    const e1 = (row + 1) * stride + segments;
-    indices.push(e0, bottomOffset + e0, bottomOffset + e1, e0, bottomOffset + e1, e1);
-  }
+  const topBottomCount = indices.length;
+
+  // 3) Four watertight outer cutaway side skirts with dedicated unshared vertices
+  // so top edges and corners get razor-sharp 90-degree architectural normals and solid slate color!
+  const pushSideWall = (samples) => {
+    const startIdx = positions.length / 3;
+    for (let i = 0; i < samples.length; i++) {
+      const [col, row] = samples[i];
+      const u = col / segments;
+      const v = row / segments;
+      const xMm = -halfMm + u * innerSizeMm;
+      const zMm = halfMm - v * innerSizeMm;
+      const topY = topHeights[row * stride + col];
+      positions.push(xMm, topY, zMm);
+      uvs.push(u, 1);
+      positions.push(xMm, 0, zMm);
+      uvs.push(u, 0);
+    }
+    for (let i = 0; i < samples.length - 1; i++) {
+      const t0 = startIdx + i * 2;
+      const b0 = t0 + 1;
+      const t1 = t0 + 2;
+      const b1 = t0 + 3;
+      indices.push(t0, b0, b1, t0, b1, t1);
+    }
+  };
+
+  // South wall (z = +halfMm, row = 0, facing +Z)
+  const south = [];
+  for (let col = 0; col <= segments; col++) south.push([col, 0]);
+  pushSideWall(south);
+
+  // East wall (x = +halfMm, col = segments, facing +X)
+  const east = [];
+  for (let row = 0; row <= segments; row++) east.push([segments, row]);
+  pushSideWall(east);
+
+  // North wall (z = -halfMm, row = segments, facing -Z)
+  const north = [];
+  for (let col = segments; col >= 0; col--) north.push([col, segments]);
+  pushSideWall(north);
+
+  // West wall (x = -halfMm, col = 0, facing -X)
+  const west = [];
+  for (let row = segments; row >= 0; row--) west.push([0, row]);
+  pushSideWall(west);
 
   const terrainGeometry = new THREE.BufferGeometry();
   terrainGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   terrainGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   terrainGeometry.setIndex(indices);
+  terrainGeometry.addGroup(0, topBottomCount, 0);
+  terrainGeometry.addGroup(topBottomCount, indices.length - topBottomCount, 1);
   terrainGeometry.computeVertexNormals();
 
   // 4) Smooth conformal water surface mesh seated cleanly inside the recessed channel

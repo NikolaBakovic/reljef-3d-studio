@@ -884,6 +884,15 @@ export function buildCityModel(mapData, options) {
       })
     : plaMaterial;
 
+  // Clean architectural slate cutaway cross-section for outer terrain edges (no streaked vertical UVs)
+  const skirtMaterial = isColorMode
+    ? new THREE.MeshStandardMaterial({
+        color: '#4d5055',
+        roughness: 0.82,
+        metalness: 0.02,
+      })
+    : plaMaterial;
+
   const treeMaterialDark = isColorMode
     ? new THREE.MeshStandardMaterial({ color: palette.treeDark, roughness: 0.78, metalness: 0.0 })
     : plaMaterial;
@@ -969,7 +978,7 @@ export function buildCityModel(mapData, options) {
       contourSteps: isMountain && mountainStepped ? 18 : 0,
     });
 
-  const terrainMesh = new THREE.Mesh(terrainGeometry, terrainMaterial);
+  const terrainMesh = new THREE.Mesh(terrainGeometry, [terrainMaterial, skirtMaterial]);
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = true;
   visualGroup.add(terrainMesh);
@@ -1012,7 +1021,7 @@ export function buildCityModel(mapData, options) {
     for (let i = 0; i < ptsMeters.length - 1; i++) {
       const a = [ptsMeters[i][0] * mmPerMeter, ptsMeters[i][1] * mmPerMeter];
       const b = [ptsMeters[i + 1][0] * mmPerMeter, ptsMeters[i + 1][1] * mmPerMeter];
-      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.95);
       if (!clipped) {
         if (current.length >= 2) chains.push(current);
         current = [];
@@ -1054,7 +1063,7 @@ export function buildCityModel(mapData, options) {
     for (let i = 0; i < road.points.length - 1; i++) {
       const a = [road.points[i][0] * mmPerMeter, road.points[i][1] * mmPerMeter];
       const b = [road.points[i + 1][0] * mmPerMeter, road.points[i + 1][1] * mmPerMeter];
-      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.95);
       if (!clipped) continue;
 
       const mx = (clipped[0][0] + clipped[1][0]) / 2;
@@ -1104,7 +1113,7 @@ export function buildCityModel(mapData, options) {
     for (let i = 0; i < fw.points.length - 1; i++) {
       const a = [fw.points[i][0] * mmPerMeter, fw.points[i][1] * mmPerMeter];
       const b = [fw.points[i + 1][0] * mmPerMeter, fw.points[i + 1][1] * mmPerMeter];
-      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.6);
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.95);
       if (!clipped) continue;
       const mx = (clipped[0][0] + clipped[1][0]) / 2;
       const my = (clipped[0][1] + clipped[1][1]) / 2;
@@ -1129,7 +1138,7 @@ export function buildCityModel(mapData, options) {
     for (let i = 0; i < rw.points.length - 1; i++) {
       const a = [rw.points[i][0] * mmPerMeter, rw.points[i][1] * mmPerMeter];
       const b = [rw.points[i + 1][0] * mmPerMeter, rw.points[i + 1][1] * mmPerMeter];
-      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.5);
+      const clipped = clipSegmentToSquare(a, b, innerHalfMm - 0.95);
       if (!clipped) continue;
       const mx = (clipped[0][0] + clipped[1][0]) / 2;
       const my = (clipped[0][1] + clipped[1][1]) / 2;
@@ -1248,7 +1257,7 @@ export function buildCityModel(mapData, options) {
   for (let bIdx = 0; bIdx < buildingList.length; bIdx++) {
     const b = buildingList[bIdx];
     const outerMm = b.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]);
-    const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.5);
+    const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.65);
     if (clippedOuter.length < 3) continue;
     const areaMm2 = Math.abs(polygonSignedArea(clippedOuter));
     if (areaMm2 < minBuildingAreaMm2) continue;
