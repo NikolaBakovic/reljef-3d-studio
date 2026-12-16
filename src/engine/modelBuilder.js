@@ -163,6 +163,7 @@ function pointInRing(x, y, ring) {
 function createColorTerrainTexture({
   parks,
   canopy = null,
+  landcover = null,
   parkings = [],
   pitches,
   roads,
@@ -191,6 +192,62 @@ function createColorTerrainTexture({
 
   ctx.fillStyle = palette.ground || '#d5b38c';
   ctx.fillRect(0, 0, size, size);
+
+  // Paint ESA WorldCover 10m landscape base (meadows, fields, rock, shrubs, urban ground)
+  if (landcover?.values?.length && landcover.gridSize) {
+    const lg = landcover.gridSize;
+    const lCanvas = document.createElement('canvas');
+    lCanvas.width = lg;
+    lCanvas.height = lg;
+    const lCtx = lCanvas.getContext('2d');
+    if (lCtx) {
+      const lImg = lCtx.createImageData(lg, lg);
+      const ld = lImg.data;
+      const parkCol = new THREE.Color(palette.park || '#3b8447');
+      const groundCol = new THREE.Color(palette.ground || '#cbc8c0');
+      const alphaMul = palette.id === 'nightGold' ? 0.35 : 1.0;
+
+      for (let r = 0; r < lg; r++) {
+        const cy = lg - 1 - r;
+        for (let c = 0; c < lg; c++) {
+          const cls = landcover.values[r * lg + c] || 0;
+          const idx = (cy * lg + c) * 4;
+          let rr = 0, gg = 0, bb = 0, aa = 0;
+          if (cls === 10) {
+            rr = Math.round(parkCol.r * 255);
+            gg = Math.round(parkCol.g * 255);
+            bb = Math.round(parkCol.b * 255);
+            aa = 175;
+          } else if (cls === 20 || cls === 30) {
+            rr = 124; gg = 166; bb = 108; aa = 145; // Warm sage meadow/grassland
+          } else if (cls === 40) {
+            rr = 199; gg = 184; bb = 136; aa = 135; // Muted farmland ochre
+          } else if (cls === 50) {
+            rr = Math.round(groundCol.r * 255);
+            gg = Math.round(groundCol.g * 255);
+            bb = Math.round(groundCol.b * 255);
+            aa = 90;
+          } else if (cls === 60) {
+            rr = 196; gg = 189; bb = 178; aa = 140; // Bare mineral stone
+          } else if (cls === 70) {
+            rr = 236; gg = 234; bb = 230; aa = 180; // Alpine snow
+          } else if (cls === 90 || cls === 95) {
+            rr = 109; gg = 140; bb = 104; aa = 145; // Wetland reed olive
+          }
+          ld[idx] = rr;
+          ld[idx + 1] = gg;
+          ld[idx + 2] = bb;
+          ld[idx + 3] = Math.round(aa * alphaMul);
+        }
+      }
+      lCtx.putImageData(lImg, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(lCanvas, 0, 0, size, size);
+      ctx.restore();
+    }
+  }
 
   // Subtle hillside topographic contour rings (5-8m steps) when real DEM relief >= 12m
   if (elevation?.values?.length && (elevation.reliefMeters || 0) >= 12) {
@@ -973,6 +1030,7 @@ export function buildCityModel(mapData, options) {
       : createColorTerrainTexture({
           parks: mapData.parks,
           canopy: mapData.canopy || null,
+          landcover: mapData.landcover || null,
           parkings: mapData.parkings || [],
           pitches: mapData.pitches,
           roads: mapData.roads,

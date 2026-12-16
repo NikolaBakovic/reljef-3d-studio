@@ -4,6 +4,9 @@ import {
   hasMapTilerKey,
 } from './maptilerService.js';
 import { fetchCanopyGrid } from './canopyService.js';
+import { fetchOvertureBuildings } from './overtureService.js';
+import { fetchWorldCoverGrid } from './worldcoverService.js';
+import { fetchFabdemElevationGrid } from './fabdemService.js';
 
 // Fast Hybrid Map Engine: MapTiler Vector Tiles v3 + Terrain-RGB + OSM Simple 3D Buildings (S3DB)
 // Combines 100%-closed MapTiler rivers/roads/parks/elevation with individual OSM 3D building parts & roofs.
@@ -921,78 +924,111 @@ function makeBboxList(polys = [], pad = 0) {
     });
 }
 
-function mergeBuildingsHybrid(osmBuildings = [], mvtBuildings = [], halfMeters = 500, osmParks = [], osmWater = []) {
-  if (!mvtBuildings || mvtBuildings.length === 0) return osmBuildings;
-  if (!osmBuildings || osmBuildings.length === 0) return mvtBuildings;
-
-  const osmBoxes = makeBboxList(osmBuildings, 8.0);
+function mergeBuildingsHybrid(
+  osmBuildings = [],
+  overtureBuildings = [],
+  mvtBuildings = [],
+  halfMeters = 500,
+  osmParks = [],
+  osmWater = []
+) {
+  const merged = osmBuildings.map((b) => ({ ...b }));
+  const osmBoxes = makeBboxList(merged, 8.0);
   const osmParkBoxes = makeBboxList(osmParks, 0);
   const osmWaterBoxes = makeBboxList(osmWater, 1.5);
+  const ovBoxes = makeBboxList(overtureBuildings || [], 4.0);
 
-  const merged = [...osmBuildings];
+  // Step A: Enrich OSM buildings lacking explicit height tags using Overture / AI heights
+  let heightsEnriched = 0;
+  for (let i = 0; i < merged.length; i++) {
+    const ob = merged[i];
+    if (ob.hasExplicitHeight || !osmBoxes[i]) continue;
+    const { cx, cy } = osmBoxes[i];
+    for (let j = 0; j < (overtureBuildings?.length || 0); j++) {
+      const ov = overtureBuildings[j];
+      const ovb = ovBoxes[j];
+      if (!ov?.hasExplicitHeight || ov.height <= 3.5 || !ovb) continue;
+      if (cx >= ovb.minX && cx <= ovb.maxX && cy >= ovb.minY && cy <= ovb.maxY) {
+        if (pointInPolygon([cx, cy], ovb.ring) || Math.hypot(cx - ovb.cx, cy - ovb.cy) < 5) {
+          ob.height = ov.height;
+          ob.hasExplicitHeight = true;
+          if (!ob.roofShape && ov.roofShape) ob.roofShape = ov.roofShape;
+          heightsEnriched++;
+          break;
+        }
+      }
+    }
+  }
+
   const addedCentroids = [];
   const limit = halfMeters + 35;
   const urbanRadiusSq = 155 * 155;
 
-  for (const mb of mvtBuildings) {
-    if (!mb.outer || mb.outer.length < 3) continue;
-    const [cx, cy] = ringCentroid(mb.outer);
-    if (Math.abs(cx) > limit || Math.abs(cy) > limit) continue;
-
-    // 1. Skip MVT footprints that fall inside mapped OSM water or OSM urban parks/squares
-    let inWaterOrPark = false;
+  const isInsideWaterOrPark = (cx, cy) => {
     for (const wb of osmWaterBoxes) {
       if (cx >= wb.minX && cx <= wb.maxX && cy >= wb.minY && cy <= wb.maxY && pointInPolygon([cx, cy], wb.ring)) {
-        inWaterOrPark = true;
-        break;
+        return true;
       }
     }
-    if (!inWaterOrPark) {
-      for (const pb of osmParkBoxes) {
-        if (cx >= pb.minX && cx <= pb.maxX && cy >= pb.minY && cy <= pb.maxY && pointInPolygon([cx, cy], pb.ring)) {
-          inWaterOrPark = true;
+    for (const pb of osmParkBoxes) {
+      if (cx >= pb.minX && cx <= pb.maxX && cy >= pb.minY && cy <= pb.maxY && pointInPolygon([cx, cy], pb.ring)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Step B: Append missing footprints — fresh Overture 2026 footprints first, then MapTiler MVT fallback
+  const appendCandidates = (candidates, useDenseNeighborhoodCutoff) => {
+    let added = 0;
+    for (const cand of candidates || []) {
+      if (!cand.outer || cand.outer.length < 3) continue;
+      const [cx, cy] = ringCentroid(cand.outer);
+      if (Math.abs(cx) > limit || Math.abs(cy) > limit) continue;
+      if (isInsideWaterOrPark(cx, cy)) continue;
+
+      let coveredByOsm = false;
+      let nearbyOsmCount = 0;
+      const overlapDist = useDenseNeighborhoodCutoff ? 8 : 5;
+      for (const ob of osmBoxes) {
+        const dx = cx - ob.cx;
+        const dy = cy - ob.cy;
+        if (useDenseNeighborhoodCutoff && dx * dx + dy * dy <= urbanRadiusSq) {
+          nearbyOsmCount++;
+          if (nearbyOsmCount >= 4) {
+            coveredByOsm = true;
+            break;
+          }
+        }
+        if (cx >= ob.minX && cx <= ob.maxX && cy >= ob.minY && cy <= ob.maxY) {
+          if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(dx, dy) < overlapDist) {
+            coveredByOsm = true;
+            break;
+          }
+        }
+      }
+      if (coveredByOsm) continue;
+
+      let dup = false;
+      for (const [ax, ay] of addedCentroids) {
+        if ((ax - cx) ** 2 + (ay - cy) ** 2 < 9) {
+          dup = true;
           break;
         }
       }
+      if (dup) continue;
+
+      addedCentroids.push([cx, cy]);
+      merged.push(cand);
+      added++;
     }
-    if (inWaterOrPark) continue;
+    return added;
+  };
 
-    // 2. Skip if covered by or adjacent to an OSM building, OR if OSM already maps this neighborhood densely (>= 4 buildings within 155m)
-    let coveredByOsm = false;
-    let nearbyOsmCount = 0;
-    for (const ob of osmBoxes) {
-      const dx = cx - ob.cx;
-      const dy = cy - ob.cy;
-      if (dx * dx + dy * dy <= urbanRadiusSq) {
-        nearbyOsmCount++;
-        if (nearbyOsmCount >= 4) {
-          coveredByOsm = true;
-          break;
-        }
-      }
-      if (cx >= ob.minX && cx <= ob.maxX && cy >= ob.minY && cy <= ob.maxY) {
-        if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(dx, dy) < 8) {
-          coveredByOsm = true;
-          break;
-        }
-      }
-    }
-    if (coveredByOsm) continue;
+  const overtureAddedCount = appendCandidates(overtureBuildings, false);
+  appendCandidates(mvtBuildings, true);
 
-    let dup = false;
-    for (const [ax, ay] of addedCentroids) {
-      if ((ax - cx) ** 2 + (ay - cy) ** 2 < 9) {
-        dup = true;
-        break;
-      }
-    }
-    if (dup) continue;
-
-    addedCentroids.push([cx, cy]);
-    merged.push(mb);
-  }
-
-  return merged;
+  return { buildings: merged, overtureAddedCount, heightsEnriched };
 }
 
 export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }) {
@@ -1001,7 +1037,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     ? Math.min(Math.max(Number(sizeMeters) || 10000, 2000), 40000)
     : Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v8:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cacheKey = `v9:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
@@ -1010,23 +1046,31 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
   const bounds = computeSquareBounds(lat, lon, clampedSize);
 
   if (isMountain) {
-    const [mtVector, mtElevation, placeInfo] = await Promise.all([
+    const [mtVector, fabdemElev, mtElevation, landcover, placeInfo] = await Promise.all([
       useMapTiler
         ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'mountain').catch((e) => {
             console.warn('Mountain vector failed:', e.message);
             return null;
           })
         : Promise.resolve(null),
+      fetchFabdemElevationGrid(bounds, 128).catch((e) => {
+        console.warn('FABDEM mountain failed:', e.message);
+        return null;
+      }),
       useMapTiler
         ? fetchMapTilerElevationGrid(bounds, 144, clampedSize).catch((e) => {
             console.warn('Mountain elevation failed:', e.message);
             return null;
           })
         : Promise.resolve(null),
+      fetchWorldCoverGrid(bounds, 96).catch((e) => {
+        console.warn('WorldCover mountain failed:', e.message);
+        return null;
+      }),
       reverseGeocode(lat, lon).catch(() => null),
     ]);
 
-    const elevation = mtElevation || (await fetchElevationGrid(bounds, 24));
+    const elevation = fabdemElev || mtElevation || (await fetchElevationGrid(bounds, 24));
     const waterPolygons = mtVector?.waterPolygons || [];
     const waterLines = mtVector?.waterLines || [];
     const parks = mtVector?.parks || [];
@@ -1034,7 +1078,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
 
     const result = {
       mode: 'mountain',
-      source: mtElevation ? 'maptiler-mountain-dem' : 'open-meteo-dem',
+      source: fabdemElev ? 'fabdem-v1.2-30m' : mtElevation ? 'maptiler-mountain-dem' : 'open-meteo-dem',
       center: { lat, lon },
       sizeMeters: clampedSize,
       bounds: {
@@ -1045,8 +1089,15 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       },
       placeInfo,
       elevation,
+      landcover,
       stats: {
-        source: mtElevation ? 'MapTiler Terrain-RGB 144×144 + Priroda' : 'Open-Meteo DEM 24×24',
+        source: fabdemElev
+          ? 'FABDEM v1.2 Bare-Earth 30m + ESA WorldCover'
+          : mtElevation
+            ? 'MapTiler Terrain-RGB 144×144 + Priroda'
+            : 'Open-Meteo DEM 24×24',
+        elevationSource: fabdemElev?.source || (mtElevation ? 'maptiler-terrain-rgb' : 'open-meteo'),
+        landcoverSource: landcover?.source || 'osm-only',
         buildings: 0,
         buildingParts: 0,
         roads: roads.length,
@@ -1074,25 +1125,38 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     return { ...result, fromCache: false };
   }
 
-  const [mtVector, mtElevation, osmRaw, canopy, placeInfo] = await Promise.all([
+  const [mtVector, fabdemElev, osmRaw, overtureBuildings, canopy, landcover, placeInfo] = await Promise.all([
     useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
-    useMapTiler ? fetchMapTilerElevationGrid(bounds, 64, clampedSize).catch((e) => { console.warn('MapTiler elevation failed:', e.message); return null; }) : Promise.resolve(null),
-    fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using MapTiler fallback):', e.message); return null; }),
+    fetchFabdemElevationGrid(bounds, 64).catch((e) => { console.warn('FABDEM failed:', e.message); return null; }),
+    fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
+    fetchOvertureBuildings(lat, lon, bounds, clampedSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
     fetchCanopyGrid(bounds, 80).catch((e) => { console.warn('Canopy fetch failed:', e.message); return null; }),
+    fetchWorldCoverGrid(bounds, 80).catch((e) => { console.warn('WorldCover failed:', e.message); return null; }),
     reverseGeocode(lat, lon).catch(() => null),
   ]);
 
-  const elevation = mtElevation || (await fetchElevationGrid(bounds, 14));
+  let elevation = fabdemElev;
+  if (!elevation && useMapTiler) {
+    elevation = await fetchMapTilerElevationGrid(bounds, 64, clampedSize).catch((e) => {
+      console.warn('MapTiler elevation failed:', e.message);
+      return null;
+    });
+  }
+  if (!elevation) {
+    elevation = await fetchElevationGrid(bounds, 14);
+  }
+
   const osmParsed = osmRaw ? parseOsmElements(osmRaw, lat, lon, bounds) : null;
 
-  if (!osmParsed && !mtVector) {
+  if (!osmParsed && !mtVector && (!overtureBuildings || overtureBuildings.length === 0)) {
     throw new Error('Nije moguće preuzeti podatke mape za izabranu lokaciju.');
   }
 
   // Hybrid spatial merge:
-  // Keep EVERY detailed OSM S3DB building AND fill in EVERY missing house/building from MapTiler v3 (Microsoft/Overture AI)!
-  const buildings = mergeBuildingsHybrid(
+  // Enrich OSM heights from Overture 2026 + fill missing footprints from Overture & MapTiler MVT!
+  const { buildings, overtureAddedCount, heightsEnriched } = mergeBuildingsHybrid(
     osmParsed?.buildings || [],
+    overtureBuildings || [],
     mtVector?.mvtBuildings || [],
     clampedSize / 2,
     osmParsed?.parks || [],
@@ -1124,9 +1188,18 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
   const trees = osmParsed?.trees || [];
   const bridges = osmParsed?.bridges || [];
 
+  const sourceParts = [
+    mtVector ? 'MapTiler v3' : null,
+    'OSM 3D',
+    overtureBuildings?.length ? 'Overture' : null,
+    fabdemElev ? 'FABDEM' : null,
+    canopy ? 'Meta 1m' : null,
+    landcover ? 'WorldCover' : null,
+  ].filter(Boolean);
+
   const result = {
     mode: 'city',
-    source: mtVector ? 'maptiler+osm-s3db' : 'osm-s3db',
+    source: mtVector ? 'maptiler+osm+overture' : 'osm+overture',
     center: { lat, lon },
     sizeMeters: clampedSize,
     bounds: {
@@ -1138,9 +1211,13 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     placeInfo,
     elevation,
     canopy,
+    landcover,
     stats: {
-      source: mtVector ? 'MapTiler v3 + Terrain-RGB + OSM 3D' : 'OpenStreetMap + Open-Meteo',
+      source: sourceParts.join(' + '),
+      elevationSource: elevation.source || (useMapTiler ? 'maptiler-terrain-rgb' : 'open-meteo'),
       buildings: buildings.length,
+      overtureBuildingsAdded: overtureAddedCount,
+      overtureHeightsEnriched: heightsEnriched,
       buildingParts: buildings.filter((b) => b.isPart).length,
       roads: roads.length,
       footways: footways.length,
@@ -1151,6 +1228,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       trees: trees.length,
       treeCoverPercent: canopy?.treeCoverPercent ?? null,
       canopySource: canopy?.source || 'osm-fallback',
+      landcoverSource: landcover?.source || 'osm-only',
       elevationRangeMeters: Math.round(elevation.reliefMeters),
       elevationGrid: `${elevation.gridSize}×${elevation.gridSize}`,
     },
