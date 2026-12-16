@@ -996,8 +996,9 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
         const vx = pt[0] - u.origin[0];
         const vy = pt[1] - u.origin[1];
         const along = vx * u.dx + vy * u.dy;
-        const perp = Math.abs(-vx * u.dy + vy * u.dx);
-        return { along, perp };
+        const signedPerp = -vx * u.dy + vy * u.dx;
+        const perp = Math.abs(signedPerp);
+        return { along, signedPerp, perp };
       };
 
       const pMid = project(cMid);
@@ -1013,7 +1014,9 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
       const inBoundsMid = pMid.along >= -2.0 && pMid.along <= u.chordLen + 2.0;
 
       if (overlap / minChord >= 0.35 || inBoundsMid) {
-        u.widthMm = Math.min(5.2, Math.max(u.widthMm, u.baseMaxW + Math.min(cand.widthMm * 0.42, 1.4)));
+        u.minPerp = Math.min(u.minPerp, pMid.signedPerp - cand.widthMm * 0.5);
+        u.maxPerp = Math.max(u.maxPerp, pMid.signedPerp + cand.widthMm * 0.5);
+        u.widthMm = Math.min(8.2, Math.max(u.widthMm, u.maxPerp - u.minPerp + 0.25));
         u.baseMaxW = Math.max(u.baseMaxW, cand.widthMm);
         absorbed = true;
         break;
@@ -1026,6 +1029,8 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
         chain: cand.chain,
         widthMm: cand.widthMm,
         baseMaxW: cand.widthMm,
+        minPerp: -cand.widthMm * 0.5,
+        maxPerp: cand.widthMm * 0.5,
         len: cand.len,
         layer: cand.layer || 0,
         origin: cand.chain[0],
@@ -1033,6 +1038,13 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
         dy,
         chordLen,
       });
+    }
+  }
+
+  for (const u of unified) {
+    const centerShift = (u.minPerp + u.maxPerp) * 0.5;
+    if (Math.abs(centerShift) > 0.05) {
+      u.chain = u.chain.map(([x, y]) => [x - u.dy * centerShift, y + u.dx * centerShift]);
     }
   }
 
@@ -1460,7 +1472,7 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(fw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        rawBridgeItems.push({ chain, widthMm: Math.max(widthMm, 1.0) });
+        rawBridgeItems.push({ chain, widthMm: Math.max(widthMm, 1.0), layer: fw.layer || 1 });
       }
       continue;
     }
@@ -1485,7 +1497,7 @@ export function buildCityModel(mapData, options) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(rw.points)) {
         if (isInsideBridgeLandmark(chain)) continue;
-        rawBridgeItems.push({ chain, widthMm });
+        rawBridgeItems.push({ chain, widthMm, layer: rw.layer || 1 });
       }
       continue;
     }

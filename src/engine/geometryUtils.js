@@ -658,13 +658,13 @@ export function createArchitecturalBridgeGeometry(
   const extraLayerLift = Math.max(0, Math.min(2, (Number(layerLevel) || 1) - 1)) * 1.15;
   const deckAtFraction = (t) => {
     const lin = bankStartY * (1 - t) + bankEndY * t;
-    const camber = Math.sin(t * Math.PI) * (Math.min(0.45, totalLen * 0.018) + Math.min(1.6, extraLayerLift > 0 ? Math.max(0.4, extraClearance) : extraClearance));
+    const camber = Math.sin(t * Math.PI) * (Math.min(0.35, totalLen * 0.014) + Math.min(1.6, extraLayerLift > 0 ? Math.max(0.4, extraClearance) : extraClearance));
     return lin + 0.52 + extraLayerLift + camber;
   };
 
-  const deckThick = Math.max(0.7, Math.min(1.15, widthMm * 0.32));
-  const railH = 0.28;
-  const railW = Math.min(0.3, Math.max(0.22, widthMm * 0.1));
+  const deckThick = Math.max(0.55, Math.min(0.95, widthMm * 0.22));
+  const railH = 0.16;
+  const railW = Math.min(0.24, Math.max(0.18, widthMm * 0.06));
   const bridgeW = Math.max(widthMm * 1.06, 1.3);
 
   const positions = [];
@@ -738,14 +738,14 @@ export function createArchitecturalBridgeGeometry(
 
     // Subtle 45-degree arched haunch brackets under deck (classic masonry viaduct silhouette + self-supporting overhang)
     if (addHaunches && h > 1.2) {
-      const flareL = Math.min(1.45, Math.max(0.75, h * 0.45));
-      const flareD = Math.min(1.25, Math.max(0.65, h * 0.48));
+      const flareL = Math.min(0.55, Math.max(0.28, h * 0.24));
+      const flareD = Math.min(0.55, Math.max(0.28, h * 0.28));
       const hhz = hz * 0.96;
       const inX = Math.max(0.05, hx - 0.08);
       for (const dir of [1, -1]) {
         const innerX = dir * inX;
         const outerX = dir * (hx + flareL);
-        const topHaunchY = topY + 0.14;
+        const topHaunchY = topY + 0.08;
         const tipBottomY = topY - flareD;
         const pInBotL = v(innerX, tipBottomY, -hhz);
         const pInBotR = v(innerX, tipBottomY, hhz);
@@ -789,7 +789,7 @@ export function createArchitecturalBridgeGeometry(
 
     pushBoxSegment(a[0], a[1], y0, b[0], b[1], y1, bridgeW * 0.5, -deckThick, 0);
 
-    if (includeGuardrails && bridgeW >= 1.7) {
+    if (includeGuardrails && bridgeW >= 2.2) {
       const dx = b[0] - a[0];
       const dy = b[1] - a[1];
       const len = Math.hypot(dx, dy);
@@ -803,7 +803,7 @@ export function createArchitecturalBridgeGeometry(
   }
 
   // Place clean predictable masonry piers strictly where vertical clearance justifies them
-  const spanCount = totalLen < 12 ? 1 : Math.min(5, Math.max(1, Math.round(totalLen / 12.5)));
+  const spanCount = totalLen < 14 ? 2 : Math.min(5, Math.max(2, Math.round(totalLen / 11.5)));
   for (let p = 0; p <= spanCount; p++) {
     const t = spanCount === 0 ? 0.5 : p / spanCount;
     const targetDist = t * totalLen;
@@ -821,16 +821,18 @@ export function createArchitecturalBridgeGeometry(
     const groundY = sampleSurfaceY(px, py);
     const clearance = deckY - groundY;
     const isEndAbutment = p === 0 || p === spanCount;
-    if (isEndAbutment && clearance < 0.7) continue;
-    if (!isEndAbutment && clearance < 1.15) continue;
+    if (isEndAbutment && clearance < 1.15) continue;
+    if (!isEndAbutment && (clearance < 1.05 || (isPointOnLand(px, py) && clearance < 1.35))) continue;
 
-    const pierThickAlong = isEndAbutment ? Math.max(1.25, bridgeW * 0.56) : Math.max(0.85, bridgeW * 0.32);
-    const pierWidthAcross = bridgeW * (isEndAbutment ? 1.02 : 0.88);
+    const pierThickAlong = isEndAbutment
+      ? Math.max(0.65, Math.min(1.05, bridgeW * 0.22))
+      : Math.max(0.52, Math.min(0.95, bridgeW * 0.16));
+    const pierWidthAcross = bridgeW * (isEndAbutment ? 0.80 : 0.78);
     pushPillar(
       px,
       py,
       Math.max(0.6, groundY - 1.0),
-      deckY - deckThick * 0.35,
+      deckY - deckThick * 0.55,
       pierThickAlong,
       pierWidthAcross,
       angle,
