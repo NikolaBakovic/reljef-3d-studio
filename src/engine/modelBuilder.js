@@ -1184,8 +1184,10 @@ export function buildCityModel(mapData, options) {
   const frameBorderMm = frameStyle.hasFrame ? Math.min(22, Math.max(10, printSizeMm * 0.058)) : 0;
   const plaqueStripMm = includePlaque ? Math.max(14, printSizeMm * 0.095) : 0;
 
-  const innerSizeMm = printSizeMm - frameBorderMm * 2;
+  // printSizeMm is the exact net 3D-printed model tile size (without frame); visual frame wraps outside it
+  const innerSizeMm = printSizeMm;
   const innerHalfMm = innerSizeMm / 2;
+  const outerWidthMm = innerSizeMm + frameBorderMm * 2;
   const mmPerMeter = innerSizeMm / sizeMeters;
   const rawBase =
     options.baseThicknessMm !== undefined && options.baseThicknessMm !== null
@@ -2542,7 +2544,7 @@ export function buildCityModel(mapData, options) {
   }
 
   // 7. True 45°-Mitered Open-Backed Gallery Frame & Plaque Border
-  const totalDepthZ = printSizeMm + (includePlaque ? plaqueStripMm : 0);
+  const totalDepthZ = outerWidthMm + (includePlaque ? plaqueStripMm : 0);
   const plaqueOffsetZ = includePlaque ? plaqueStripMm / 2 : 0;
 
   if (includePlaque) {
@@ -2606,7 +2608,7 @@ export function buildCityModel(mapData, options) {
   }
 
   if (frameStyle.hasFrame) {
-    const outerW = printSizeMm;
+    const outerW = outerWidthMm;
     const outerD = totalDepthZ;
     const innerW = outerW - frameBorderMm * 2;
     const innerD = outerD - frameBorderMm * 2;
@@ -2646,7 +2648,7 @@ export function buildCityModel(mapData, options) {
 
   // 8. Sculptural Bottom-Edge Grazing LED Strip Rig (VISUAL ONLY — NOT IN STL!)
   if (ledEnabled) {
-    const outerW = printSizeMm;
+    const outerW = outerWidthMm;
     const outerD = totalDepthZ;
 
     const haloTex = createLedHaloTexture(ledPreset.color);
@@ -2752,7 +2754,7 @@ export function buildCityModel(mapData, options) {
       estimatedPrintHours,
       nozzleMm,
       layerHeightMm,
-      outerWidthMm: printSizeMm,
+      outerWidthMm,
       outerDepthMm: totalDepthZ,
     },
   };

@@ -228,7 +228,7 @@ export function formatRsd(amount) {
  * tree density, and min print thresholds) from real location density and physical size!
  */
 export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm = 240, detailTier = 'hd' } = {}) {
-  const innerMm = printSizeMm * 0.876;
+  const innerMm = printSizeMm;
   const mmPerMeter = innerMm / Math.max(sizeMeters, 200);
   const scaleDenominator = Math.round((sizeMeters * 1000) / innerMm);
 
