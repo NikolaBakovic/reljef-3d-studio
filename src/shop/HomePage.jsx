@@ -43,8 +43,8 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   <div className="shop-spec-label">Mikro-rezolucija fasada</div>
                 </div>
                 <div>
-                  <div className="shop-spec-val">18 – 48 cm</div>
-                  <div className="shop-spec-label">Četiri galerijska formata</div>
+                  <div className="shop-spec-val">18 / 24 cm</div>
+                  <div className="shop-spec-label">Dva formata iz jednog komada</div>
                 </div>
                 <div>
                   <div className="shop-spec-val">od {formatRsd(SHOP_SIZES[0].baseRsd)}</div>
@@ -146,32 +146,32 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
         <div className="shop-container">
           <div className="shop-section-head">
             <div>
-              <div className="shop-kicker">TRI ESTETIKE · ISTI ARHITEKTONSKI DNK</div>
-              <h2 className="shop-h2">Jednobojni minimalizam, višebojna paleta ili LED skulptura</h2>
+              <div className="shop-kicker">MONOHROMATSKI MAT RELJEF · TRI PRAVCA</div>
+              <h2 className="shop-h2">Jednobojni minimalizam, istaknuta zgrada ili LED skulptura</h2>
             </div>
             <p className="shop-sub">
-              Jednobojni mat beli reljef je najpovoljnija i najčistija opcija — a kada mu dodaš skrivenu LED traku u
-              donju ivicu rama, postaje zidno svetlosno umetničko delo.
+              Jednobojni mat PLA reljef sa spuštenim plavim koritom reke pruža najčistiji arhitektonski kontrast — a
+              uz skrivenu LED traku u donjoj ivici rama postaje zidno svetlosno umetničko delo.
             </p>
           </div>
 
           <div className="compare-grid">
             <div className="compare-card">
-              <img src="/renders/beograd-hram.png" alt="Studio Kolor 3D Reljef" className="compare-img" />
+              <img src="/renders/beograd-hram.png" alt="Jednobojni Mat PLA 3D Reljef" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
-                VIŠEBOJNI STUDIO KOLOR
+                JEDNOBOJNI MAT PLA · PLAVI PAPIR
               </div>
               <h3 className="serif" style={{ fontSize: 26, margin: '0 0 8px' }}>
-                Palete gradova u boji
+                Čiste mat nijanse sa senkama
               </h3>
               <p className="shop-sub" style={{ fontSize: 13.5 }}>
-                Topla zemlja sa konturama, zeleni bulevari, terakota ili nordijski krovovi štampani u više boja mat PLA
-                filamentom.
+                Biraj između Mat Slonovače, Toplog Krečnjaka, Peščara Terakote ili Mat Grafita — štampano iz jednog
+                komada sa svetloplavom podlogom za reke.
               </p>
               <ul className="compare-list">
-                <li>• 6 ručno ugađanih kolor paleta</li>
-                <li>• Posebna boja krovova (Mediteran / Škriljac / Akvarel)</li>
-                <li>• Od +3.200 RSD u zavisnosti od formata</li>
+                <li>• 4 pažljivo odabrana mat PLA filamenta</li>
+                <li>• Prava spuštena reka sa plavim papirom u dnu rama</li>
+                <li>• Štampa iz jednog komada bez spojeva i šavova</li>
               </ul>
             </div>
 
@@ -211,7 +211,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 jednobojnom belom reljefu.
               </p>
               <ul className="compare-list">
-                <li>• Jednobojni otisak bez doplate za višebojnu štampu</li>
+                <li>• Savršen kontrast odozdo na jednobojnom modelu</li>
                 <li>• USB-C kabl sa prigušivačem jačine (dimer)</li>
                 <li>• Toplo bela 2700K, dnevna 4000K ili ćilibar</li>
               </ul>
@@ -226,7 +226,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
           <div className="shop-section-head">
             <div>
               <div className="shop-kicker">TEHNIČKA SPECIFIKACIJA · STANDARDIZOVANI FORMATI</div>
-              <h2 className="shop-h2">Četiri formata i dva nivoa štampe</h2>
+              <h2 className="shop-h2">Dva formata i dva nivoa štampe</h2>
             </div>
           </div>
 
@@ -294,7 +294,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   />
                   <div style={{ padding: '10px 12px' }}>
                     <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: 'var(--shop-terracotta)' }}>
-                      ARHITEKTONSKI HD · 0.2 MM (+1.900 – 5.400 RSD)
+                      ARHITEKTONSKI HD · 0.2 MM (+1.900 – 2.600 RSD)
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--shop-ink-soft)', marginTop: 3 }}>
                       Fizički prozori, krovni parapeti, staze, ograde mostova i mikro-krošnje.

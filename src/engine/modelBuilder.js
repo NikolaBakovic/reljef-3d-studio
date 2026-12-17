@@ -1094,7 +1094,7 @@ function consolidateBridgeChains(rawItems, sampleSurfaceY, sampleLandY, isPointO
 export function buildCityModel(mapData, options) {
   const {
     printSizeMm = 200,
-    renderStyle = 'studioColor',
+    renderStyle = 'monochrome',
     colorPaletteId = 'alpineClassic',
     filamentId = 'matteWhite',
     riverPaperId = 'skyBlue',
@@ -1107,10 +1107,10 @@ export function buildCityModel(mapData, options) {
     includeParkings = true,
     includePlazas = true,
     includeWalls = true,
-    includePiers = true,
-    includePools = true,
-    includePlatforms = true,
-    includeSilos = true,
+    includePiers = false,
+    includePools = false,
+    includePlatforms = false,
+    includeSilos = false,
     includeRoofColors = true,
     includeMainRoads = true,
     includeFootways = true,

@@ -252,7 +252,7 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
       minY <= -halfMm + 1.8 ||
       maxY >= halfMm - 1.8;
     const areaMm2 = Math.abs(polygonSignedArea(outerMm));
-    const isMajorWater = touchesEdge || areaMm2 >= 12;
+    const isMajorWater = touchesEdge || areaMm2 >= Math.max(120, innerSizeMm * innerSizeMm * 0.018);
 
     if (isMajorWater) {
       fillPolygonWithHoles(rings, mask);
@@ -327,7 +327,7 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
   };
 
   const smoothMask = blurMask(mask, 2);
-  const smoothPondMask = blurMask(pondMask, 3);
+  const smoothPondMask = blurMask(pondMask, 1);
 
   const sampleFrom = (arr, xMm, yNorthMm) => {
     const gx = Math.min(Math.max(toGridX(xMm), 0), res - 1);
@@ -431,7 +431,7 @@ export function createSmoothRecessedTerrainAndWater({
       const bankT = Math.min(1, Math.max(0, (rawW - 0.22) / 0.28));
       const bankBevel = bankT * bankT * (3 - 2 * bankT) * Math.min(0.32, baseThicknessMm * 0.18);
       const pondS = rawPond * rawPond * (3 - 2 * rawPond);
-      const pondDip = pondS * Math.min(0.46, Math.max(0.22, baseThicknessMm * 0.28));
+      const pondDip = pondS * Math.min(0.90, Math.max(0.55, baseThicknessMm * 0.52));
       const topY = Math.max(0.55, landY - bankBevel - pondDip);
       if (rawW >= 0.5) waterVerts++;
 

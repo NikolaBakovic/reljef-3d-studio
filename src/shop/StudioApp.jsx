@@ -71,7 +71,7 @@ export default function StudioApp({ onNavigate }) {
   const [mapError, setMapError] = useState('');
 
   // Color 3D-print palette, Monochrome filament, river paper backing, frame, and LED backlight options
-  const [renderStyle, setRenderStyle] = useState('studioColor'); // 'monochrome' | 'studioColor'
+  const [renderStyle, setRenderStyle] = useState('monochrome'); // 'monochrome' | 'studioColor'
   const [colorPaletteId, setColorPaletteId] = useState('alpineClassic');
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
@@ -86,10 +86,10 @@ export default function StudioApp({ onNavigate }) {
   const [includeParkings, setIncludeParkings] = useState(true);
   const [includePlazas, setIncludePlazas] = useState(true);
   const [includeWalls, setIncludeWalls] = useState(true);
-  const [includePiers, setIncludePiers] = useState(true);
-  const [includePools, setIncludePools] = useState(true);
-  const [includePlatforms, setIncludePlatforms] = useState(true);
-  const [includeSilos, setIncludeSilos] = useState(true);
+  const [includePiers, setIncludePiers] = useState(false);
+  const [includePools, setIncludePools] = useState(false);
+  const [includePlatforms, setIncludePlatforms] = useState(false);
+  const [includeSilos, setIncludeSilos] = useState(false);
   const [includeRoofColors, setIncludeRoofColors] = useState(true);
   const [includeMainRoads, setIncludeMainRoads] = useState(true);
   const [includeFootways, setIncludeFootways] = useState(true);
@@ -1031,9 +1031,8 @@ export default function StudioApp({ onNavigate }) {
                           setIncludeWindows(false);
                           setIncludeWindowsInStl(false);
                           setIncludeRoofDetails(false);
-                          setIncludeFootways(false);
-                          setIncludeRailways(false);
-                          setIncludePlatforms(false);
+                          setIncludeFootways(true);
+                          setIncludeRailways(true);
                         }}
                       >
                         <span>0.4 mm Standard</span>
@@ -1047,7 +1046,6 @@ export default function StudioApp({ onNavigate }) {
                           setIncludeRoofDetails(true);
                           setIncludeFootways(true);
                           setIncludeRailways(true);
-                          setIncludePlatforms(true);
                           setWindowDepthMm(0.24);
                         }}
                       >

@@ -32,8 +32,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
   // Product options
   const [printSizeMm, setPrintSizeMm] = useState(240);
-  const [renderStyle, setRenderStyle] = useState(startLoc.defaultStyle || 'studioColor');
-  const [colorPaletteId, setColorPaletteId] = useState(startLoc.defaultPalette || 'alpineClassic');
+  const renderStyle = 'monochrome';
+  const colorPaletteId = startLoc.defaultPalette || 'alpineClassic';
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [detailTier, setDetailTier] = useState('hd');
   const [frameId, setFrameId] = useState('black');
@@ -71,8 +71,6 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     setLocationSubtitle(initialLocation.subtitle);
     setPlaqueTitle(initialLocation.title);
     setPlaqueSubtitle(initialLocation.subtitle);
-    setColorPaletteId(initialLocation.defaultPalette || 'alpineClassic');
-    setRenderStyle(initialLocation.defaultStyle || 'studioColor');
     setPreviewShots(null);
   }, [initialLocation]);
 
@@ -171,9 +169,14 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         includeFootways: tuned.includeFootways,
         includeBridges: tuned.includeBridges,
         includeRailways: tuned.includeRailways,
+        includePiers: tuned.includePiers,
+        includePlatforms: tuned.includePlatforms,
+        includePools: tuned.includePools,
+        includeSilos: tuned.includeSilos,
         includePitches: tuned.includePitches,
         includePitchLines: tuned.includePitchLines,
         cutoutRivers: true,
+        baseThicknessMm: tuned.baseThicknessMm,
         riverDepthMm: tuned.riverDepthMm,
         includeParkTrees: true,
         includeBoulevardTrees: true,
@@ -526,55 +529,21 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
           <div className="conf-group">
             <div className="conf-label">
-              <span>02 · Stil štampe & boje</span>
-              <span>{renderStyle === 'monochrome' ? 'Najpovoljnije' : `+${formatRsd(price.size.colorExtraRsd)}`}</span>
+              <span>02 · Boja mat PLA filamenta</span>
+              <span>Uključeno · Jednobojni mat PLA</span>
             </div>
-            <div className="option-grid-2">
-              <button
-                className={`option-tile ${renderStyle === 'monochrome' ? 'active' : ''}`}
-                onClick={() => setRenderStyle('monochrome')}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Jednobojni Mat PLA</div>
-                <div style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 2 }}>Uključeno · Idealno za LED</div>
-              </button>
-              <button
-                className={`option-tile ${renderStyle === 'studioColor' ? 'active' : ''}`}
-                onClick={() => setRenderStyle('studioColor')}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Studio Kolor (Više boja)</div>
-                <div style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 2 }}>
-                  +{formatRsd(price.size.colorExtraRsd)}
-                </div>
-              </button>
+            <div className="swatch-row">
+              {MONOCHROME_SWATCHES.map((m) => (
+                <button
+                  key={m.id}
+                  className={`swatch-chip ${filamentId === m.id ? 'active' : ''}`}
+                  onClick={() => setFilamentId(m.id)}
+                >
+                  <span className="swatch-dot" style={{ background: m.hex }} />
+                  <span>{m.name}</span>
+                </button>
+              ))}
             </div>
-
-            {renderStyle === 'monochrome' ? (
-              <div className="swatch-row">
-                {MONOCHROME_SWATCHES.map((m) => (
-                  <button
-                    key={m.id}
-                    className={`swatch-chip ${filamentId === m.id ? 'active' : ''}`}
-                    onClick={() => setFilamentId(m.id)}
-                  >
-                    <span className="swatch-dot" style={{ background: m.hex }} />
-                    <span>{m.name}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="swatch-row">
-                {Object.values(COLOR_PALETTES).map((cp) => (
-                  <button
-                    key={cp.id}
-                    className={`swatch-chip ${colorPaletteId === cp.id ? 'active' : ''}`}
-                    onClick={() => setColorPaletteId(cp.id)}
-                  >
-                    <span className="swatch-dot" style={{ background: cp.swatch }} />
-                    <span>{cp.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="conf-group">
