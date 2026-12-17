@@ -166,6 +166,7 @@ function createColorTerrainTexture({
   landcover = null,
   parkings = [],
   plazas = [],
+  ponds = [],
   pools = [],
   platforms = [],
   pitches,
@@ -176,6 +177,7 @@ function createColorTerrainTexture({
   innerSizeMm,
   mmPerMeter,
   palette = COLOR_PALETTES.alpineClassic,
+  riverColor = '#9ccbe4',
   includeParks = true,
   includeParkings = true,
   includePlazas = true,
@@ -380,6 +382,36 @@ function createColorTerrainTexture({
         ctx.restore();
       }
     }
+  }
+
+  // Paint shallow interior park ponds softly into terrain UV (solid sculpted dimple, NO deep cutout)
+  for (const pond of ponds || []) {
+    if (!pond?.outer || pond.outer.length < 3) continue;
+    ctx.save();
+    ctx.beginPath();
+    pond.outer.forEach(([x, y], idx) => {
+      const px = toCx(x * mmPerMeter);
+      const py = toCy(y * mmPerMeter);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    for (const hole of pond.holes || []) {
+      if (!hole || hole.length < 3) continue;
+      hole.forEach(([x, y], idx) => {
+        const px = toCx(x * mmPerMeter);
+        const py = toCy(y * mmPerMeter);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+    }
+    ctx.fillStyle = riverColor || palette.pool || '#8ec0dc';
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(244, 241, 234, 0.32)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Paint public squares & pedestrian stone plazas cleanly underneath roads/buildings
@@ -1199,6 +1231,17 @@ export function buildCityModel(mapData, options) {
       })
     : plaMaterial;
 
+  // 1. Water mask for open river cutouts & shallow sculpted park ponds
+  const waterMask = cutoutRivers
+    ? buildWaterMask({
+        waterPolygons: mapData.waterPolygons,
+        waterLines: mapData.waterLines,
+        innerSizeMm,
+        mmPerMeter,
+        res: 256,
+      })
+    : null;
+
   const colorTerrainTex = isColorMode
     ? isMountain
       ? createMountainReliefTexture({
@@ -1216,6 +1259,7 @@ export function buildCityModel(mapData, options) {
           landcover: mapData.landcover || null,
           parkings: mapData.parkings || [],
           plazas: mapData.plazas || [],
+          ponds: waterMask?.pondPolygons || [],
           pools: mapData.pools || [],
           platforms: mapData.platforms || [],
           pitches: mapData.pitches,
@@ -1226,6 +1270,7 @@ export function buildCityModel(mapData, options) {
           innerSizeMm,
           mmPerMeter,
           palette,
+          riverColor: riverPaper.color,
           includeParks: effectiveParks,
           includeParkings: effectiveParkings,
           includePlazas: effectivePlazas,
@@ -1314,18 +1359,7 @@ export function buildCityModel(mapData, options) {
     return hits >= 2;
   };
 
-  // 1. Water mask for smooth beveled river channel (NO jagged staircases, NO giant cliffs!)
-  const waterMask = cutoutRivers
-    ? buildWaterMask({
-        waterPolygons: mapData.waterPolygons,
-        waterLines: mapData.waterLines,
-        innerSizeMm,
-        mmPerMeter,
-        res: 256,
-      })
-    : null;
-
-  // 2. Watertight Smooth Recessed-River Terrain Block (high-res 152x152 mesh in Mountain mode!)
+  // 2. Watertight Terrain Block with Z=0 open rivers & shallow interior ponds (high-res 152x152 mesh in Mountain mode!)
   const { terrainGeometry, waterGeometry, hasRecessedWater, waterPercent, sampleSurfaceY, sampleLandY, isPointOnLand } =
     createSmoothRecessedTerrainAndWater({
       innerSizeMm,
@@ -1620,8 +1654,8 @@ export function buildCityModel(mapData, options) {
         }
         if (perim < 4.5) continue;
         const closed = [...ringMm, ringMm[0]];
-        const rimW = nozzleMm >= 0.35 ? 0.55 : 0.42;
-        const g = createDrapedRibbonWallGeometry(closed, rimW, 0.38, sampleLandY, 0.9);
+        const rimW = nozzleMm >= 0.35 ? 0.48 : 0.36;
+        const g = createDrapedRibbonWallGeometry(closed, rimW, 0.24, sampleLandY, 0.9);
         if (g) poolRimGeoms.push(g);
       }
     }

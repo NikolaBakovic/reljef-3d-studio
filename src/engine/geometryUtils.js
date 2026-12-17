@@ -176,13 +176,15 @@ export function sampleElevationMeters(xMeters, yMeters, elevation, sizeMeters) {
  */
 export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMeter, res = 192 }) {
   const mask = new Float32Array(res * res);
+  const pondMask = new Float32Array(res * res);
+  const pondPolygons = [];
   const halfMm = innerSizeMm / 2;
 
   const toGridX = (xMm) => ((xMm + halfMm) / innerSizeMm) * (res - 1);
   const toGridY = (yNorthMm) => ((yNorthMm + halfMm) / innerSizeMm) * (res - 1);
 
   // Even-odd scanline fill for polygon (outer + holes)
-  const fillPolygonWithHoles = (ringsMm) => {
+  const fillPolygonWithHoles = (ringsMm, targetMask = mask) => {
     const ringsG = ringsMm
       .filter((r) => r && r.length >= 3)
       .map((r) => r.map(([x, y]) => [toGridX(x), toGridY(y)]));
@@ -216,7 +218,7 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
         const cEnd = Math.min(res - 1, Math.floor(xs[k + 1] + 0.5));
         const rowOff = row * res;
         for (let c = cStart; c <= cEnd; c++) {
-          mask[rowOff + c] = 1;
+          targetMask[rowOff + c] = 1;
         }
       }
     }
@@ -236,7 +238,28 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
       );
       if (holeMm.length >= 3) rings.push(holeMm);
     }
-    fillPolygonWithHoles(rings);
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of outerMm) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const touchesEdge =
+      minX <= -halfMm + 1.8 ||
+      maxX >= halfMm - 1.8 ||
+      minY <= -halfMm + 1.8 ||
+      maxY >= halfMm - 1.8;
+    const areaMm2 = Math.abs(polygonSignedArea(outerMm));
+    const isMajorWater = touchesEdge || areaMm2 >= innerSizeMm * innerSizeMm * 0.018;
+
+    if (isMajorWater) {
+      fillPolygonWithHoles(rings, mask);
+    } else {
+      fillPolygonWithHoles(rings, pondMask);
+      pondPolygons.push({ outer: poly.outer, holes: poly.holes || [] });
+    }
   }
 
   // Stamp waterway lines as thick rounded strokes into the mask
@@ -272,35 +295,39 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
     }
   }
 
-  // Build a silky-smooth Gaussian-blurred version of the water mask for staircase-free beveled riverbanks
-  const smoothMask = new Float32Array(mask);
-  const tempMask = new Float32Array(res * res);
-  const kernel = [0.06, 0.24, 0.4, 0.24, 0.06];
-  for (let pass = 0; pass < 2; pass++) {
-    // Horizontal pass
-    for (let r = 0; r < res; r++) {
-      const off = r * res;
-      for (let c = 0; c < res; c++) {
-        let sum = 0;
-        for (let k = -2; k <= 2; k++) {
-          const nc = Math.min(Math.max(c + k, 0), res - 1);
-          sum += smoothMask[off + nc] * kernel[k + 2];
+  // Build silky-smooth Gaussian-blurred versions of the water & pond masks
+  const blurMask = (src, passes) => {
+    const out = new Float32Array(src);
+    const tmp = new Float32Array(res * res);
+    const kernel = [0.06, 0.24, 0.4, 0.24, 0.06];
+    for (let pass = 0; pass < passes; pass++) {
+      for (let r = 0; r < res; r++) {
+        const off = r * res;
+        for (let c = 0; c < res; c++) {
+          let sum = 0;
+          for (let k = -2; k <= 2; k++) {
+            const nc = Math.min(Math.max(c + k, 0), res - 1);
+            sum += out[off + nc] * kernel[k + 2];
+          }
+          tmp[off + c] = sum;
         }
-        tempMask[off + c] = sum;
+      }
+      for (let r = 0; r < res; r++) {
+        for (let c = 0; c < res; c++) {
+          let sum = 0;
+          for (let k = -2; k <= 2; k++) {
+            const nr = Math.min(Math.max(r + k, 0), res - 1);
+            sum += tmp[nr * res + c] * kernel[k + 2];
+          }
+          out[r * res + c] = sum;
+        }
       }
     }
-    // Vertical pass
-    for (let r = 0; r < res; r++) {
-      for (let c = 0; c < res; c++) {
-        let sum = 0;
-        for (let k = -2; k <= 2; k++) {
-          const nr = Math.min(Math.max(r + k, 0), res - 1);
-          sum += tempMask[nr * res + c] * kernel[k + 2];
-        }
-        smoothMask[r * res + c] = sum;
-      }
-    }
-  }
+    return out;
+  };
+
+  const smoothMask = blurMask(mask, 2);
+  const smoothPondMask = blurMask(pondMask, 3);
 
   const sampleFrom = (arr, xMm, yNorthMm) => {
     const gx = Math.min(Math.max(toGridX(xMm), 0), res - 1);
@@ -320,11 +347,28 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
 
   const sample = (xMm, yNorthMm) => sampleFrom(mask, xMm, yNorthMm);
   const sampleSmooth = (xMm, yNorthMm) => sampleFrom(smoothMask, xMm, yNorthMm);
+  const samplePond = (xMm, yNorthMm) => sampleFrom(pondMask, xMm, yNorthMm);
+  const samplePondSmooth = (xMm, yNorthMm) => sampleFrom(smoothPondMask, xMm, yNorthMm);
 
   let waterCells = 0;
   for (let i = 0; i < mask.length; i++) if (mask[i] > 0.5) waterCells++;
+  let pondCells = 0;
+  for (let i = 0; i < pondMask.length; i++) if (pondMask[i] > 0.5) pondCells++;
 
-  return { mask, smoothMask, res, sample, sampleSmooth, hasWater: waterCells > 0 };
+  return {
+    mask,
+    smoothMask,
+    pondMask,
+    smoothPondMask,
+    pondPolygons,
+    res,
+    sample,
+    sampleSmooth,
+    samplePond,
+    samplePondSmooth,
+    hasWater: waterCells > 0,
+    hasPonds: pondCells > 0,
+  };
 }
 
 /**
@@ -383,8 +427,12 @@ export function createSmoothRecessedTerrainAndWater({
       const landY = baseThicknessMm + reliefMm;
 
       const rawW = waterMask ? waterMask.sampleSmooth(xMm, yNorthMm) : 0;
-      const bankT = Math.min(1, Math.max(0, (rawW - 0.25) / 0.25));
-      const topY = Math.max(0.55, landY - bankT * bankT * Math.min(0.25, baseThicknessMm * 0.10));
+      const rawPond = waterMask?.hasPonds ? waterMask.samplePondSmooth(xMm, yNorthMm) : 0;
+      const bankT = Math.min(1, Math.max(0, (rawW - 0.18) / 0.32));
+      const bankBevel = bankT * bankT * (3 - 2 * bankT) * Math.min(0.42, baseThicknessMm * 0.22);
+      const pondS = rawPond * rawPond * (3 - 2 * rawPond);
+      const pondDip = pondS * Math.min(0.46, Math.max(0.22, baseThicknessMm * 0.28));
+      const topY = Math.max(0.55, landY - bankBevel - pondDip);
       if (rawW >= 0.5) waterVerts++;
 
       const idx = row * stride + col;
@@ -420,11 +468,12 @@ export function createSmoothRecessedTerrainAndWater({
 
   const sampleLandY = (xMm, yNorthMm) => sampleGrid(landHeights, xMm, yNorthMm);
   const isPointOnLand = (xMm, yNorthMm) => {
-    if (!hasOpenWater) return true;
-    return sampleGrid(waterField, xMm, yNorthMm) < 0.5;
+    if (hasOpenWater && sampleGrid(waterField, xMm, yNorthMm) >= 0.5) return false;
+    if (waterMask?.hasPonds && waterMask.samplePond(xMm, yNorthMm) >= 0.45) return false;
+    return true;
   };
   const sampleSurfaceY = (xMm, yNorthMm) => {
-    if (hasOpenWater && !isPointOnLand(xMm, yNorthMm)) return 0;
+    if (hasOpenWater && sampleGrid(waterField, xMm, yNorthMm) >= 0.5) return 0;
     return sampleGrid(topHeights, xMm, yNorthMm);
   };
 
