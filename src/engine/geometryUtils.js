@@ -802,13 +802,14 @@ export function createArchitecturalBridgeGeometry(
     pushTri(p1bl, p1tl, p1tr); pushTri(p1bl, p1tr, p1br);
   };
 
-  const pushPillar = (cx, cy, botY, topY, wAlong, wAcross, angleRad, addHaunches = false) => {
+  const pushPillar = (cx, cy, botY, topY, wAlong, wAcross, angleRad, addHaunches = false, deckSlope = 0) => {
     const h = topY - botY;
     if (h < 0.45) return;
     const cos = Math.cos(angleRad);
     const sin = Math.sin(angleRad);
     const hx = wAlong * 0.5;
     const hz = wAcross * 0.5;
+    const topAt = (lx) => topY + lx * deckSlope;
     const v = (lx, y, lz) => [
       cx + lx * cos - lz * sin,
       y,
@@ -818,10 +819,10 @@ export function createArchitecturalBridgeGeometry(
     const b1 = v(hx, botY, -hz);
     const b2 = v(hx, botY, hz);
     const b3 = v(-hx, botY, hz);
-    const t0 = v(-hx, topY, -hz);
-    const t1 = v(hx, topY, -hz);
-    const t2 = v(hx, topY, hz);
-    const t3 = v(-hx, topY, hz);
+    const t0 = v(-hx, topAt(-hx), -hz);
+    const t1 = v(hx, topAt(hx), -hz);
+    const t2 = v(hx, topAt(hx), hz);
+    const t3 = v(-hx, topAt(-hx), hz);
 
     // 4 sides + top + bottom
     pushTri(b0, b1, t1); pushTri(b0, t1, t0);
@@ -840,14 +841,15 @@ export function createArchitecturalBridgeGeometry(
       for (const dir of [1, -1]) {
         const innerX = dir * inX;
         const outerX = dir * (hx + flareL);
-        const topHaunchY = topY + 0.08;
-        const tipBottomY = topY - flareD;
+        const pInTopY = topAt(innerX);
+        const pOutTopY = topAt(outerX);
+        const tipBottomY = Math.max(botY + 0.1, pInTopY - flareD);
         const pInBotL = v(innerX, tipBottomY, -hhz);
         const pInBotR = v(innerX, tipBottomY, hhz);
-        const pInTopL = v(innerX, topHaunchY, -hhz);
-        const pInTopR = v(innerX, topHaunchY, hhz);
-        const pOutTopL = v(outerX, topHaunchY, -hhz);
-        const pOutTopR = v(outerX, topHaunchY, hhz);
+        const pInTopL = v(innerX, pInTopY, -hhz);
+        const pInTopR = v(innerX, pInTopY, hhz);
+        const pOutTopL = v(outerX, pOutTopY, -hhz);
+        const pOutTopR = v(outerX, pOutTopY, hhz);
 
         // Side triangles + diagonal soffit + top cap + back cap
         if (dir > 0) {
@@ -912,7 +914,13 @@ export function createArchitecturalBridgeGeometry(
     const py = a[1] + (b[1] - a[1]) * localT;
     const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
 
-    const deckY = deckAtFraction(t);
+    const segT0 = cumLen[segIdx] / totalLen;
+    const segT1 = cumLen[segIdx + 1] / totalLen;
+    const segY0 = deckAtFraction(segT0);
+    const segY1 = deckAtFraction(segT1);
+    const deckY = segY0 + (segY1 - segY0) * localT;
+    const deckSlope = (segY1 - segY0) / segLen;
+
     const groundY = sampleSurfaceY(px, py);
     const clearance = deckY - groundY;
     const isEndAbutment = p === 0 || p === spanCount;
@@ -927,11 +935,12 @@ export function createArchitecturalBridgeGeometry(
       px,
       py,
       Math.max(0.0, groundY - 0.8),
-      deckY - deckThick * 0.55,
+      deckY - deckThick * 0.72,
       pierThickAlong,
       pierWidthAcross,
       angle,
-      !isEndAbutment && totalLen >= 11
+      !isEndAbutment && totalLen >= 11,
+      deckSlope
     );
   }
 
