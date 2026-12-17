@@ -1068,7 +1068,7 @@ export function buildCityModel(mapData, options) {
     riverPaperId = 'skyBlue',
     frameId = 'black',
     heightScale = 1.2,
-    terrainExaggeration = 1.1,
+    terrainExaggeration = 0.6,
     // Independent granular layer toggles
     includeBuildings = true,
     includeParks = true,
@@ -1155,9 +1155,13 @@ export function buildCityModel(mapData, options) {
   const innerSizeMm = printSizeMm - frameBorderMm * 2;
   const innerHalfMm = innerSizeMm / 2;
   const mmPerMeter = innerSizeMm / sizeMeters;
-  const defaultBase = Math.min(4.8, Math.max(3.2, printSizeMm * 0.016));
-  const baseThicknessMm =
-    cutoutRivers && Number(riverDepthMm) >= 2.0 ? Math.min(5.2, Number(riverDepthMm)) : defaultBase;
+  const rawBase =
+    options.baseThicknessMm !== undefined && options.baseThicknessMm !== null
+      ? Number(options.baseThicknessMm)
+      : Number(riverDepthMm) >= 0.8
+        ? Number(riverDepthMm)
+        : 1.6;
+  const baseThicknessMm = Math.min(5.0, Math.max(0.8, Number.isFinite(rawBase) ? rawBase : 1.6));
 
   const visualGroup = new THREE.Group();
   visualGroup.name = 'ReljefVisualModel';
@@ -1569,7 +1573,7 @@ export function buildCityModel(mapData, options) {
           let avgLandY = 0;
           for (const [px, py] of polyMm) avgLandY += sampleLandY(px, py);
           avgLandY /= polyMm.length;
-          const pierDeckH = Math.max(baseThicknessMm * 0.72, avgLandY - 0.3);
+          const pierDeckH = Math.max(0.6, Math.min(avgLandY - 0.15, baseThicknessMm + 0.45));
           const extr = new THREE.ExtrudeGeometry(shape, { depth: pierDeckH, bevelEnabled: false });
           extr.rotateX(-Math.PI / 2);
           extr.translate(0, 0, 0);
@@ -1580,9 +1584,9 @@ export function buildCityModel(mapData, options) {
             const g = createDrapedRibbonWallGeometry(
               chain,
               wMm,
-              0.52,
-              (x, y) => Math.max(baseThicknessMm * 0.65, sampleLandY(x, y) - 0.35),
-              8.0
+              0.24,
+              (x, y) => Math.max(0.55, Math.min(sampleLandY(x, y) - 0.2, baseThicknessMm + 0.35)),
+              6.0
             );
             if (g) pierGeoms.push(g);
           }
@@ -1820,7 +1824,7 @@ export function buildCityModel(mapData, options) {
     const bottomY =
       minHeightMm > 0.25
         ? maxGround + Math.max(0, minHeightMm - 0.25)
-        : Math.max(0.0, minGround - 1.6);
+        : Math.max(0.0, minGround - 1.2);
     const topY = maxGround + totalHeightMm;
     if (topY > maxTopY) maxTopY = topY;
 
@@ -2517,7 +2521,7 @@ export function buildCityModel(mapData, options) {
   }
 
   // Sleek, shallow Lichtbild gallery frame (~9mm tall so taller towers peek gracefully above the frame!)
-  const frameHeightMm = Math.max(baseThicknessMm + 4.4, Math.min(baseThicknessMm + 7.2, 13.0));
+  const frameHeightMm = Math.max(baseThicknessMm + 3.2, Math.min(baseThicknessMm + 5.4, 10.5));
   const frameGeoms = [];
 
   if (includePlaque) {

@@ -282,7 +282,7 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
         : sizeMeters >= 850
           ? 1.08
           : 1.05;
-  const terrainExaggeration = 1.15;
+  const terrainExaggeration = 0.65;
 
   const windowScale = mmPerMeter < 0.24 ? 1.25 : mmPerMeter < 0.34 ? 1.1 : 1.0;
   const windowDepthMm = isHd ? 0.24 : 0.14;
@@ -315,7 +315,8 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
     includePitches: true,
     includePitchLines: false,
     cutoutRivers: true,
-    riverDepthMm: 1.65,
+    baseThicknessMm: 1.6,
+    riverDepthMm: 1.6,
   };
 }
 

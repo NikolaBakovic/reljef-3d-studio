@@ -384,7 +384,7 @@ export function createSmoothRecessedTerrainAndWater({
 
       const rawW = waterMask ? waterMask.sampleSmooth(xMm, yNorthMm) : 0;
       const bankT = Math.min(1, Math.max(0, (rawW - 0.25) / 0.25));
-      const topY = Math.max(1.2, landY - bankT * bankT * Math.min(0.35, baseThicknessMm * 0.12));
+      const topY = Math.max(0.55, landY - bankT * bankT * Math.min(0.25, baseThicknessMm * 0.10));
       if (rawW >= 0.5) waterVerts++;
 
       const idx = row * stride + col;
@@ -705,7 +705,7 @@ export function createArchitecturalBridgeGeometry(
   const deckAtFraction = (t) => {
     const lin = bankStartY * (1 - t) + bankEndY * t;
     const camber = Math.sin(t * Math.PI) * (Math.min(0.35, totalLen * 0.014) + Math.min(1.6, extraLayerLift > 0 ? Math.max(0.4, extraClearance) : extraClearance));
-    return lin + 0.52 + extraLayerLift + camber;
+    return lin + 0.34 + extraLayerLift + camber;
   };
 
   const deckThick = Math.max(0.55, Math.min(0.95, widthMm * 0.22));
@@ -867,8 +867,8 @@ export function createArchitecturalBridgeGeometry(
     const groundY = sampleSurfaceY(px, py);
     const clearance = deckY - groundY;
     const isEndAbutment = p === 0 || p === spanCount;
-    if (isEndAbutment && clearance < 1.15) continue;
-    if (!isEndAbutment && (clearance < 1.05 || (isPointOnLand(px, py) && clearance < 1.35))) continue;
+    if (isEndAbutment && clearance < 0.95) continue;
+    if (!isEndAbutment && (clearance < 0.75 || (isPointOnLand(px, py) && clearance < 1.15))) continue;
 
     const pierThickAlong = isEndAbutment
       ? Math.max(0.65, Math.min(1.05, bridgeW * 0.22))
@@ -941,11 +941,11 @@ export function createDrapedRoadSegmentGeometry(p0Mm, p1Mm, widthMm, sampleSurfa
       };
     }
 
-    const yl = sampleSurfaceY(lx, ly);
-    const yr = sampleSurfaceY(rx, ry);
-    const yc = sampleSurfaceY(cx, cy);
-    const topDeck = Math.max(yl, yr, yc) + 0.34;
-    const botDeck = Math.max(1.0, Math.min(yl, yr, yc) - 0.95);
+    const yl = sampleLandY(lx, ly);
+    const yr = sampleLandY(rx, ry);
+    const yc = sampleLandY(cx, cy);
+    const topDeck = Math.max(yl, yr, yc) + 0.28;
+    const botDeck = Math.max(0.0, Math.min(topDeck - 0.24, Math.min(yl, yr, yc) - 0.55));
     return {
       tl: [lx, topDeck, -ly],
       tr: [rx, topDeck, -ry],

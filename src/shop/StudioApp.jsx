@@ -78,7 +78,7 @@ export default function StudioApp({ onNavigate }) {
   const [frameId, setFrameId] = useState('black');
   const [printSizeMm, setPrintSizeMm] = useState(240);
   const [heightScale, setHeightScale] = useState(1.2);
-  const [terrainExaggeration, setTerrainExaggeration] = useState(1.1);
+  const [terrainExaggeration, setTerrainExaggeration] = useState(0.55);
 
   // Granular independent layer toggles & detail sliders
   const [includeBuildings, setIncludeBuildings] = useState(true);
@@ -98,7 +98,7 @@ export default function StudioApp({ onNavigate }) {
   const [includePitches, setIncludePitches] = useState(true);
   const [includePitchLines, setIncludePitchLines] = useState(false);
   const [cutoutRivers, setCutoutRivers] = useState(true);
-  const [riverDepthMm, setRiverDepthMm] = useState(3.2);
+  const [baseThicknessMm, setBaseThicknessMm] = useState(1.6);
 
   const [includeParkTrees, setIncludeParkTrees] = useState(true);
   const [includeBoulevardTrees, setIncludeBoulevardTrees] = useState(true);
@@ -346,7 +346,8 @@ export default function StudioApp({ onNavigate }) {
       includePitches,
       includePitchLines,
       cutoutRivers,
-      riverDepthMm,
+      baseThicknessMm,
+      riverDepthMm: baseThicknessMm,
       includeParkTrees,
       includeBoulevardTrees,
       treeDensity,
@@ -404,7 +405,7 @@ export default function StudioApp({ onNavigate }) {
     includePitches,
     includePitchLines,
     cutoutRivers,
-    riverDepthMm,
+    baseThicknessMm,
     includeParkTrees,
     includeBoulevardTrees,
     treeDensity,
@@ -467,7 +468,7 @@ export default function StudioApp({ onNavigate }) {
         'mountain'
       );
     } else {
-      setTerrainExaggeration(1.1);
+      setTerrainExaggeration(0.55);
       setCenter({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
       setSizeMeters(INITIAL_PRESET.sizeMeters);
       generate3DModel(
@@ -1161,34 +1162,18 @@ export default function StudioApp({ onNavigate }) {
                     />
                   </label>
                   {cutoutRivers && (
-                    <>
-                      <div className="field">
-                        <div className="field-row">
-                          <span className="field-label">Debljina podloge (visina obale iznad papira)</span>
-                          <span className="field-value">{riverDepthMm.toFixed(1)} mm</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="2.0"
-                          max="5.0"
-                          step="0.2"
-                          value={riverDepthMm}
-                          onChange={(e) => setRiverDepthMm(Number(e.target.value))}
-                        />
-                      </div>
-                      <div className="frame-grid">
-                        {Object.values(RIVER_PAPER_COLORS).map((rp) => (
-                          <button
-                            key={rp.id}
-                            className={`frame-card ${riverPaperId === rp.id ? 'active' : ''}`}
-                            onClick={() => setRiverPaperId(rp.id)}
-                          >
-                            <span className="frame-swatch" style={{ background: rp.swatch }} />
-                            <span>{rp.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </>
+                    <div className="frame-grid">
+                      {Object.values(RIVER_PAPER_COLORS).map((rp) => (
+                        <button
+                          key={rp.id}
+                          className={`frame-card ${riverPaperId === rp.id ? 'active' : ''}`}
+                          onClick={() => setRiverPaperId(rp.id)}
+                        >
+                          <span className="frame-swatch" style={{ background: rp.swatch }} />
+                          <span>{rp.name}</span>
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
 
@@ -1587,6 +1572,24 @@ export default function StudioApp({ onNavigate }) {
                       onChange={(e) => setIncludeFrameInStl(e.target.checked)}
                     />
                   </label>
+
+                  <div className="field" style={{ marginTop: 8 }}>
+                    <div className="field-row">
+                      <span className="field-label">Debljina podloge celog modela</span>
+                      <span className="field-value">{baseThicknessMm.toFixed(1)} mm</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.8"
+                      max="4.5"
+                      step="0.1"
+                      value={baseThicknessMm}
+                      onChange={(e) => setBaseThicknessMm(Number(e.target.value))}
+                    />
+                    <div className="section-hint">
+                      Tanji model štedi filament i daje nižu, čistiju obalu reke iznad plavog papira.
+                    </div>
+                  </div>
                 </div>
 
                 {mapMode !== 'mountain' && (
@@ -1623,6 +1626,29 @@ export default function StudioApp({ onNavigate }) {
                       value={terrainExaggeration}
                       onChange={(e) => setTerrainExaggeration(Number(e.target.value))}
                     />
+                    <div className="frame-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 6 }}>
+                      <button
+                        type="button"
+                        className={`frame-card ${terrainExaggeration === 0 ? 'active' : ''}`}
+                        onClick={() => setTerrainExaggeration(0)}
+                      >
+                        <span>Ravan 0×</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${Math.abs(terrainExaggeration - 0.5) < 0.08 ? 'active' : ''}`}
+                        onClick={() => setTerrainExaggeration(0.5)}
+                      >
+                        <span>Blag 0.5×</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`frame-card ${Math.abs(terrainExaggeration - 1.0) < 0.08 ? 'active' : ''}`}
+                        onClick={() => setTerrainExaggeration(1.0)}
+                      >
+                        <span>Realan 1×</span>
+                      </button>
+                    </div>
                   </div>
 
                   <label className="toggle-row">
