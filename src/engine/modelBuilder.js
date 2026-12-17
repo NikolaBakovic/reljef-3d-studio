@@ -1654,8 +1654,8 @@ export function buildCityModel(mapData, options) {
         }
         if (perim < 4.5) continue;
         const closed = [...ringMm, ringMm[0]];
-        const rimW = nozzleMm >= 0.35 ? 0.48 : 0.36;
-        const g = createDrapedRibbonWallGeometry(closed, rimW, 0.24, sampleLandY, 0.9);
+        const rimW = nozzleMm >= 0.35 ? 0.52 : 0.40;
+        const g = createDrapedRibbonWallGeometry(closed, rimW, 0.34, sampleLandY, 0.9);
         if (g) poolRimGeoms.push(g);
       }
     }
