@@ -205,7 +205,7 @@ const Viewport3D = forwardRef(function Viewport3D(
               <span className="stat-label">Korito reke</span>
               <span className="stat-val">
                 {metrics.hasWaterCutout
-                  ? `Glatko spušteno -1.6 mm (${metrics.waterCutoutPercent}%)`
+                  ? `Otvoren izrez Z = 0 (${metrics.waterCutoutPercent}% papir)`
                   : 'Nema reke u kadru'}
               </span>
             </div>

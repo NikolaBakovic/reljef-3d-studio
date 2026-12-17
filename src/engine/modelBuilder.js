@@ -853,8 +853,8 @@ function createDrapedRibbonWallGeometry(pointsMm, widthMm, heightAboveY, sampleY
 
       const yA = sampleY(ax, ay);
       const yB = sampleY(bx, by);
-      const botA = Math.max(0.45, yA - baseEmbedMm);
-      const botB = Math.max(0.45, yB - baseEmbedMm);
+      const botA = Math.max(0.0, yA - baseEmbedMm);
+      const botB = Math.max(0.0, yB - baseEmbedMm);
       const topA = yA + heightAboveY;
       const topB = yB + heightAboveY;
 
@@ -1149,13 +1149,15 @@ export function buildCityModel(mapData, options) {
   const ledPreset = LED_PRESETS[ledPresetId] || LED_PRESETS.warm;
 
   const sizeMeters = mapData.sizeMeters || 900;
-  const frameBorderMm = frameStyle.hasFrame ? Math.max(10, printSizeMm * 0.062) : 0;
+  const frameBorderMm = frameStyle.hasFrame ? Math.min(22, Math.max(10, printSizeMm * 0.058)) : 0;
   const plaqueStripMm = includePlaque ? Math.max(14, printSizeMm * 0.095) : 0;
 
   const innerSizeMm = printSizeMm - frameBorderMm * 2;
   const innerHalfMm = innerSizeMm / 2;
   const mmPerMeter = innerSizeMm / sizeMeters;
-  const baseThicknessMm = Math.max(3.6, printSizeMm * 0.022);
+  const defaultBase = Math.min(4.8, Math.max(3.2, printSizeMm * 0.016));
+  const baseThicknessMm =
+    cutoutRivers && Number(riverDepthMm) >= 2.0 ? Math.min(5.2, Number(riverDepthMm)) : defaultBase;
 
   const visualGroup = new THREE.Group();
   visualGroup.name = 'ReljefVisualModel';
@@ -1330,7 +1332,7 @@ export function buildCityModel(mapData, options) {
       terrainExaggeration,
       waterMask,
       recessDepthMm: Math.min(Math.max(Number(riverDepthMm) || 1.65, 0.5), 3.2),
-      segments: isMountain ? 152 : 112,
+      segments: isMountain ? 152 : 128,
       maxReliefRatio: isMountain ? 0.36 : 0.24,
       contourSteps: isMountain && mountainStepped ? 18 : 0,
     });
@@ -1564,17 +1566,24 @@ export function buildCityModel(mapData, options) {
             else shape.lineTo(px, py);
           });
           shape.closePath();
-          let avgY = 0;
-          for (const [px, py] of polyMm) avgY += sampleSurfaceY(px, py);
-          avgY /= polyMm.length;
-          const extr = new THREE.ExtrudeGeometry(shape, { depth: 1.65, bevelEnabled: false });
+          let avgLandY = 0;
+          for (const [px, py] of polyMm) avgLandY += sampleLandY(px, py);
+          avgLandY /= polyMm.length;
+          const pierDeckH = Math.max(baseThicknessMm * 0.72, avgLandY - 0.3);
+          const extr = new THREE.ExtrudeGeometry(shape, { depth: pierDeckH, bevelEnabled: false });
           extr.rotateX(-Math.PI / 2);
-          extr.translate(0, Math.max(0.5, avgY - 1.1), 0);
+          extr.translate(0, 0, 0);
           pierGeoms.push(extr);
         } else {
           const wMm = Math.max(nozzleMm >= 0.35 ? 0.95 : 0.72, Math.min((pr.width || 3.0) * mmPerMeter, 2.6));
           for (const chain of clipPolyline(pts)) {
-            const g = createDrapedRibbonWallGeometry(chain, wMm, 0.58, sampleSurfaceY, 1.15);
+            const g = createDrapedRibbonWallGeometry(
+              chain,
+              wMm,
+              0.52,
+              (x, y) => Math.max(baseThicknessMm * 0.65, sampleLandY(x, y) - 0.35),
+              8.0
+            );
             if (g) pierGeoms.push(g);
           }
         }
@@ -1811,7 +1820,7 @@ export function buildCityModel(mapData, options) {
     const bottomY =
       minHeightMm > 0.25
         ? maxGround + Math.max(0, minHeightMm - 0.25)
-        : Math.max(0.6, minGround - 1.6);
+        : Math.max(0.0, minGround - 1.6);
     const topY = maxGround + totalHeightMm;
     if (topY > maxTopY) maxTopY = topY;
 
@@ -1957,8 +1966,12 @@ export function buildCityModel(mapData, options) {
 
     const lmXmm = lm.xMeters * mmPerMeter;
     const lmYNorthMm = lm.yMeters * mmPerMeter;
-    const gy = lm.isBridge ? sampleSurfaceY(lmXmm, lmYNorthMm) : sampleLandY(lmXmm, lmYNorthMm);
-    rawGeom.translate(lmXmm, Math.max(0.6, gy - (lm.isBridge ? 2.0 : 1.5)), -lmYNorthMm);
+    const gy = lm.isBridge
+      ? isPointOnLand(lmXmm, lmYNorthMm)
+        ? sampleSurfaceY(lmXmm, lmYNorthMm)
+        : sampleLandY(lmXmm, lmYNorthMm) - 0.5
+      : sampleLandY(lmXmm, lmYNorthMm);
+    rawGeom.translate(lmXmm, Math.max(0.0, gy - (lm.isBridge ? 2.0 : 1.5)), -lmYNorthMm);
     if (nozzleMm >= 0.35 && loadedStl) {
       rawGeom = simulateNozzleLandmark(rawGeom, nozzleMm);
     }
@@ -2504,7 +2517,7 @@ export function buildCityModel(mapData, options) {
   }
 
   // Sleek, shallow Lichtbild gallery frame (~9mm tall so taller towers peek gracefully above the frame!)
-  const frameHeightMm = Math.max(baseThicknessMm + 4.4, Math.min(baseThicknessMm + 6.8, 10.8));
+  const frameHeightMm = Math.max(baseThicknessMm + 4.4, Math.min(baseThicknessMm + 7.2, 13.0));
   const frameGeoms = [];
 
   if (includePlaque) {

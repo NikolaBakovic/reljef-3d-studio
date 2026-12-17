@@ -328,10 +328,10 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
 }
 
 /**
- * Build a 100% watertight solid terrain mesh with SMOOTH BEVELED RECESSED RIVERS (-1.6 mm)
- * — ZERO pixel staircases, ZERO giant vertical canyon cliffs, 100% manifold for 3D printing!
- * Also builds a silky-smooth conformal water surface mesh sitting cleanly inside the recessed riverbed
- * (separated vertically from both dry banks and riverbed floor -> ZERO Z-fighting!).
+ * Build a 100% watertight solid terrain mesh with TRUE Z = 0 OPEN RIVER CUTOUTS:
+ * — Rivers and lakes are cut cleanly all the way down to Z = 0 (ZERO 3D plastic in water!)
+ * — Uses triangle-level Marching-Squares clipping so shorelines are crisp, manifold & leak-free for STL printing
+ * — Visual-only flat light-blue paper plane sits at Y = 0.06 mm underneath to show real riverbank & bridge shadows.
  */
 export function createSmoothRecessedTerrainAndWater({
   innerSizeMm,
@@ -348,6 +348,7 @@ export function createSmoothRecessedTerrainAndWater({
 }) {
   const halfMm = innerSizeMm / 2;
   const stride = segments + 1;
+  const totalVerts = stride * stride;
   const maxReliefMm = innerSizeMm * maxReliefRatio;
   const rawMaxReliefMm = Math.min(
     Math.max(0.2, (elevation?.reliefMeters || 0) * mmPerMeter * terrainExaggeration),
@@ -355,14 +356,19 @@ export function createSmoothRecessedTerrainAndWater({
   );
   const terraceStepMm = contourSteps > 0 ? rawMaxReliefMm / contourSteps : 0;
 
-  const landHeights = new Float32Array(stride * stride);
-  const topHeights = new Float32Array(stride * stride);
-  const smoothWater = new Float32Array(stride * stride);
+  const gridX = new Float32Array(totalVerts);
+  const gridZ = new Float32Array(totalVerts);
+  const gridU = new Float32Array(totalVerts);
+  const gridV = new Float32Array(totalVerts);
+  const landHeights = new Float32Array(totalVerts);
+  const topHeights = new Float32Array(totalVerts);
+  const waterField = new Float32Array(totalVerts);
 
   let waterVerts = 0;
   for (let row = 0; row <= segments; row++) {
-    const v = row / segments; // 0 = south, 1 = north
+    const v = row / segments; // 0 = south (+halfMm), 1 = north (-halfMm)
     const yNorthMm = -halfMm + v * innerSizeMm;
+    const zMm = halfMm - v * innerSizeMm;
     const yMeters = yNorthMm / mmPerMeter;
     for (let col = 0; col <= segments; col++) {
       const u = col / segments;
@@ -376,18 +382,23 @@ export function createSmoothRecessedTerrainAndWater({
       }
       const landY = baseThicknessMm + reliefMm;
 
-      // Smooth S-curve bevel for crisp yet staircase-free architectural embankments
       const rawW = waterMask ? waterMask.sampleSmooth(xMm, yNorthMm) : 0;
-      const w = rawW * rawW * (3 - 2 * rawW); // smoothstep
-      if (rawW > 0.5) waterVerts++;
+      const bankT = Math.min(1, Math.max(0, (rawW - 0.25) / 0.25));
+      const topY = Math.max(1.2, landY - bankT * bankT * Math.min(0.35, baseThicknessMm * 0.12));
+      if (rawW >= 0.5) waterVerts++;
 
       const idx = row * stride + col;
+      gridX[idx] = xMm;
+      gridZ[idx] = zMm;
+      gridU[idx] = u;
+      gridV[idx] = v;
       landHeights[idx] = landY;
-      smoothWater[idx] = w;
-      // Gentle, uniform architectural depression (-1.65mm) following the river valley smoothly!
-      topHeights[idx] = Math.max(1.8, landY - w * recessDepthMm);
+      topHeights[idx] = topY;
+      waterField[idx] = rawW;
     }
   }
+
+  const hasOpenWater = Boolean(waterMask?.hasWater && waterVerts > 0);
 
   const sampleGrid = (arr, xMm, yNorthMm) => {
     const u = Math.min(Math.max((xMm + halfMm) / innerSizeMm, 0), 1);
@@ -407,168 +418,203 @@ export function createSmoothRecessedTerrainAndWater({
     return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
   };
 
-  const sampleSurfaceY = (xMm, yNorthMm) => sampleGrid(topHeights, xMm, yNorthMm);
   const sampleLandY = (xMm, yNorthMm) => sampleGrid(landHeights, xMm, yNorthMm);
   const isPointOnLand = (xMm, yNorthMm) => {
-    if (!waterMask?.hasWater) return true;
-    return waterMask.sample(xMm, yNorthMm) < 0.45;
+    if (!hasOpenWater) return true;
+    return sampleGrid(waterField, xMm, yNorthMm) < 0.5;
+  };
+  const sampleSurfaceY = (xMm, yNorthMm) => {
+    if (hasOpenWater && !isPointOnLand(xMm, yNorthMm)) return 0;
+    return sampleGrid(topHeights, xMm, yNorthMm);
   };
 
-  const positions = [];
-  const uvs = [];
-  const indices = [];
+  const topBotPos = [];
+  const topBotUv = [];
+  const wallPos = [];
+  const wallUv = [];
 
-  // 1) Top surface (smoothly beveled terrain with recessed river channels + clean UVs)
-  for (let row = 0; row <= segments; row++) {
-    const v = row / segments;
-    const zMm = halfMm - v * innerSizeMm;
-    for (let col = 0; col <= segments; col++) {
-      const u = col / segments;
-      const xMm = -halfMm + u * innerSizeMm;
-      positions.push(xMm, topHeights[row * stride + col], zMm);
-      uvs.push(u, v);
+  const V = (idx) => ({
+    idx,
+    x: gridX[idx],
+    z: gridZ[idx],
+    u: gridU[idx],
+    v: gridV[idx],
+    topY: topHeights[idx],
+    w: waterField[idx],
+  });
+
+  const isoCache = new Map();
+  const edgeIso = (iA, iB) => {
+    const lo = iA < iB ? iA : iB;
+    const hi = iA < iB ? iB : iA;
+    const key = lo * totalVerts + hi;
+    let cached = isoCache.get(key);
+    if (cached) return cached;
+    const w0 = waterField[lo];
+    const w1 = waterField[hi];
+    const denom = w1 - w0;
+    const t = Math.abs(denom) < 1e-6 ? 0.5 : Math.min(0.96, Math.max(0.04, (0.5 - w0) / denom));
+    cached = {
+      x: gridX[lo] + (gridX[hi] - gridX[lo]) * t,
+      z: gridZ[lo] + (gridZ[hi] - gridZ[lo]) * t,
+      u: gridU[lo] + (gridU[hi] - gridU[lo]) * t,
+      v: gridV[lo] + (gridV[hi] - gridV[lo]) * t,
+      topY: topHeights[lo] + (topHeights[hi] - topHeights[lo]) * t,
+    };
+    isoCache.set(key, cached);
+    return cached;
+  };
+
+  const emitLandTri = (p0, p1, p2) => {
+    // Top face (CCW +Y)
+    topBotPos.push(
+      p0.x, p0.topY, p0.z,
+      p1.x, p1.topY, p1.z,
+      p2.x, p2.topY, p2.z
+    );
+    topBotUv.push(p0.u, p0.v, p1.u, p1.v, p2.u, p2.v);
+    // Flat bottom face at Y = 0 (CW -> -Y)
+    topBotPos.push(
+      p0.x, 0, p0.z,
+      p2.x, 0, p2.z,
+      p1.x, 0, p1.z
+    );
+    topBotUv.push(p0.u, p0.v, p2.u, p2.v, p1.u, p1.v);
+  };
+
+  const pushQuadWall = (A, B) => {
+    const t0x = A.x, t0y = A.topY, t0z = A.z;
+    const b0x = A.x, b0y = 0, b0z = A.z;
+    const t1x = B.x, t1y = B.topY, t1z = B.z;
+    const b1x = B.x, b1y = 0, b1z = B.z;
+    wallPos.push(
+      t0x, t0y, t0z,
+      b0x, b0y, b0z,
+      b1x, b1y, b1z,
+      t0x, t0y, t0z,
+      b1x, b1y, b1z,
+      t1x, t1y, t1z
+    );
+    wallUv.push(0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1);
+  };
+
+  const emitClippedTri = (i0, i1, i2) => {
+    const verts = [V(i0), V(i1), V(i2)];
+    const land = verts.map((vt) => !hasOpenWater || vt.w < 0.5);
+    const count = (land[0] ? 1 : 0) + (land[1] ? 1 : 0) + (land[2] ? 1 : 0);
+
+    if (count === 0) return;
+
+    if (count === 3) {
+      emitLandTri(verts[0], verts[1], verts[2]);
+      return;
     }
-  }
+
+    if (count === 1) {
+      const aIdx = land[0] ? 0 : land[1] ? 1 : 2;
+      const vA = verts[aIdx];
+      const vB = verts[(aIdx + 1) % 3];
+      const vC = verts[(aIdx + 2) % 3];
+      const P1 = edgeIso(vA.idx, vB.idx);
+      const P2 = edgeIso(vC.idx, vA.idx);
+      emitLandTri(vA, P1, P2);
+      pushQuadWall(P1, P2);
+      return;
+    }
+
+    // count === 2
+    const cIdx = !land[0] ? 0 : !land[1] ? 1 : 2;
+    const vA = verts[(cIdx + 1) % 3];
+    const vB = verts[(cIdx + 2) % 3];
+    const vC = verts[cIdx];
+    const P1 = edgeIso(vB.idx, vC.idx);
+    const P2 = edgeIso(vC.idx, vA.idx);
+    emitLandTri(vA, vB, P1);
+    emitLandTri(vA, P1, P2);
+    pushQuadWall(P1, P2);
+  };
+
+  // 1) Watertight land top & bottom triangles + open shoreline vertical walls
   for (let row = 0; row < segments; row++) {
     for (let col = 0; col < segments; col++) {
       const a = row * stride + col;
-      const b = row * stride + (col + 1);
-      const c = (row + 1) * stride + col;
-      const d = (row + 1) * stride + (col + 1);
-      indices.push(a, b, d, a, d, c);
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      emitClippedTri(a, b, d);
+      emitClippedTri(a, d, c);
     }
   }
 
-  // 2) Flat bottom surface (Y = 0)
-  const bottomOffset = positions.length / 3;
-  for (let row = 0; row <= segments; row++) {
-    const v = row / segments;
-    const zMm = halfMm - v * innerSizeMm;
-    for (let col = 0; col <= segments; col++) {
-      const u = col / segments;
-      const xMm = -halfMm + u * innerSizeMm;
-      positions.push(xMm, 0, zMm);
-      uvs.push(u, v);
-    }
-  }
-  for (let row = 0; row < segments; row++) {
-    for (let col = 0; col < segments; col++) {
-      const a = bottomOffset + row * stride + col;
-      const b = bottomOffset + row * stride + (col + 1);
-      const c = bottomOffset + (row + 1) * stride + col;
-      const d = bottomOffset + (row + 1) * stride + (col + 1);
-      indices.push(a, d, b, a, c, d);
-    }
-  }
-
-  const topBottomCount = indices.length;
-
-  // 3) Four watertight outer cutaway side skirts with dedicated unshared vertices
-  // so top edges and corners get razor-sharp 90-degree architectural normals and solid slate color!
-  const pushSideWall = (samples) => {
-    const startIdx = positions.length / 3;
-    for (let i = 0; i < samples.length; i++) {
-      const [col, row] = samples[i];
-      const u = col / segments;
-      const v = row / segments;
-      const xMm = -halfMm + u * innerSizeMm;
-      const zMm = halfMm - v * innerSizeMm;
-      const topY = topHeights[row * stride + col];
-      positions.push(xMm, topY, zMm);
-      uvs.push(u, 1);
-      positions.push(xMm, 0, zMm);
-      uvs.push(u, 0);
-    }
-    for (let i = 0; i < samples.length - 1; i++) {
-      const t0 = startIdx + i * 2;
-      const b0 = t0 + 1;
-      const t1 = t0 + 2;
-      const b1 = t0 + 3;
-      indices.push(t0, b0, b1, t0, b1, t1);
+  // 2) Outer perimeter cutaway walls clipped accurately where rivers meet the frame edge
+  const pushBoundarySegment = (i0, i1) => {
+    const l0 = !hasOpenWater || waterField[i0] < 0.5;
+    const l1 = !hasOpenWater || waterField[i1] < 0.5;
+    if (l0 && l1) {
+      pushQuadWall(V(i0), V(i1));
+    } else if (l0 && !l1) {
+      pushQuadWall(V(i0), edgeIso(i0, i1));
+    } else if (!l0 && l1) {
+      pushQuadWall(edgeIso(i0, i1), V(i1));
     }
   };
 
-  // South wall (z = +halfMm, row = 0, facing +Z)
-  const south = [];
-  for (let col = 0; col <= segments; col++) south.push([col, 0]);
-  pushSideWall(south);
+  // South (row = 0, col = 0 -> segments)
+  for (let col = 0; col < segments; col++) pushBoundarySegment(col, col + 1);
+  // East (col = segments, row = 0 -> segments)
+  for (let row = 0; row < segments; row++) pushBoundarySegment(row * stride + segments, (row + 1) * stride + segments);
+  // North (row = segments, col = segments -> 0)
+  for (let col = segments; col > 0; col--) pushBoundarySegment(segments * stride + col, segments * stride + (col - 1));
+  // West (col = 0, row = segments -> 0)
+  for (let row = segments; row > 0; row--) pushBoundarySegment(row * stride, (row - 1) * stride);
 
-  // East wall (x = +halfMm, col = segments, facing +X)
-  const east = [];
-  for (let row = 0; row <= segments; row++) east.push([segments, row]);
-  pushSideWall(east);
-
-  // North wall (z = -halfMm, row = segments, facing -Z)
-  const north = [];
-  for (let col = segments; col >= 0; col--) north.push([col, segments]);
-  pushSideWall(north);
-
-  // West wall (x = -halfMm, col = 0, facing -X)
-  const west = [];
-  for (let row = segments; row >= 0; row--) west.push([0, row]);
-  pushSideWall(west);
+  const topBotVertCount = topBotPos.length / 3;
+  const wallVertCount = wallPos.length / 3;
+  const allPos = new Float32Array(topBotPos.length + wallPos.length);
+  allPos.set(topBotPos, 0);
+  allPos.set(wallPos, topBotPos.length);
+  const allUv = new Float32Array(topBotUv.length + wallUv.length);
+  allUv.set(topBotUv, 0);
+  allUv.set(wallUv, topBotUv.length);
 
   const terrainGeometry = new THREE.BufferGeometry();
-  terrainGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  terrainGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  terrainGeometry.setIndex(indices);
-  terrainGeometry.addGroup(0, topBottomCount, 0);
-  terrainGeometry.addGroup(topBottomCount, indices.length - topBottomCount, 1);
+  terrainGeometry.setAttribute('position', new THREE.BufferAttribute(allPos, 3));
+  terrainGeometry.setAttribute('uv', new THREE.BufferAttribute(allUv, 2));
+  terrainGeometry.addGroup(0, topBotVertCount, 0);
+  terrainGeometry.addGroup(topBotVertCount, wallVertCount, 1);
   terrainGeometry.computeVertexNormals();
 
-  // 4) Smooth conformal water surface mesh seated cleanly inside the recessed channel
-  // Sits at (landY - recessDepthMm * 0.56): cleanly BELOW dry banks (-0.92mm) and ABOVE riverbed (+0.73mm)!
-  // Because the embankment slopes smoothly through this exact elevation, the waterline is 100% smooth with ZERO stairs!
+  // 3) Flat Light-Blue Paper backing sheet at Y = 0.06 mm (VISUAL ONLY — NOT in STL!)
   let waterGeometry = null;
-  if (waterMask?.hasWater) {
-    const wPos = [];
-    const pushTri = (a, b, c) => {
-      wPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    };
-    const waterVert = (col, row) => {
-      const u = col / segments;
-      const v = row / segments;
-      const xMm = -halfMm + u * innerSizeMm;
-      const zMm = halfMm - v * innerSizeMm;
-      const idx = row * stride + col;
-      const yMm = Math.max(2.05, landHeights[idx] - recessDepthMm * 0.56);
-      return [xMm, yMm, zMm];
-    };
-
-    for (let row = 0; row < segments; row++) {
-      for (let col = 0; col < segments; col++) {
-        const i00 = row * stride + col;
-        const i10 = row * stride + (col + 1);
-        const i01 = (row + 1) * stride + col;
-        const i11 = (row + 1) * stride + (col + 1);
-        if (
-          smoothWater[i00] > 0.12 ||
-          smoothWater[i10] > 0.12 ||
-          smoothWater[i01] > 0.12 ||
-          smoothWater[i11] > 0.12
-        ) {
-          const p00 = waterVert(col, row);
-          const p10 = waterVert(col + 1, row);
-          const p01 = waterVert(col, row + 1);
-          const p11 = waterVert(col + 1, row + 1);
-          pushTri(p00, p10, p11);
-          pushTri(p00, p11, p01);
-        }
-      }
-    }
-
-    if (wPos.length > 0) {
-      waterGeometry = new THREE.BufferGeometry();
-      waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
-      waterGeometry.computeVertexNormals();
-    }
+  if (hasOpenWater) {
+    const yPaper = 0.06;
+    const wPos = new Float32Array([
+      -halfMm, yPaper,  halfMm,
+       halfMm, yPaper,  halfMm,
+       halfMm, yPaper, -halfMm,
+      -halfMm, yPaper,  halfMm,
+       halfMm, yPaper, -halfMm,
+      -halfMm, yPaper, -halfMm,
+    ]);
+    const wUv = new Float32Array([
+      0, 0,
+      1, 0,
+      1, 1,
+      0, 0,
+      1, 1,
+      0, 1,
+    ]);
+    waterGeometry = new THREE.BufferGeometry();
+    waterGeometry.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    waterGeometry.setAttribute('uv', new THREE.BufferAttribute(wUv, 2));
+    waterGeometry.computeVertexNormals();
   }
 
   return {
     terrainGeometry,
     waterGeometry,
-    hasRecessedWater: waterVerts > 0,
-    waterPercent: Math.round((waterVerts / (stride * stride)) * 100),
+    hasRecessedWater: hasOpenWater,
+    waterPercent: Math.round((waterVerts / totalVerts) * 100),
     sampleSurfaceY,
     sampleLandY,
     isPointOnLand,
@@ -831,7 +877,7 @@ export function createArchitecturalBridgeGeometry(
     pushPillar(
       px,
       py,
-      Math.max(0.6, groundY - 1.0),
+      Math.max(0.0, groundY - 0.8),
       deckY - deckThick * 0.55,
       pierThickAlong,
       pierWidthAcross,

@@ -24,7 +24,7 @@ export class StudioViewport {
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
-    this.camera = new THREE.PerspectiveCamera(34, width / height, 2, 2400);
+    this.camera = new THREE.PerspectiveCamera(34, width / height, 2, 3600);
     this.camera.position.set(195, 178, 245);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -64,7 +64,7 @@ export class StudioViewport {
       : Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 40;
-    this.sunLight.shadow.camera.far = 900;
+    this.sunLight.shadow.camera.far = 1800;
     this.sunLight.shadow.radius = 2.0;
     const d = 165;
     this.sunLight.shadow.camera.left = -d;
@@ -126,7 +126,7 @@ export class StudioViewport {
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.minDistance = 75;
-    this.controls.maxDistance = 850;
+    this.controls.maxDistance = 1650;
     this.controls.target.set(0, 8, 0);
 
     this.modelPivot = new THREE.Group();
@@ -227,6 +227,7 @@ export class StudioViewport {
     this.currentModel = visualGroup;
     this.modelPivot.add(visualGroup);
 
+    const prevWidth = this.outerWidthMm;
     // Reposition lifestyle props neatly outside larger/smaller frames so they never overlap
     if (
       Math.abs(outerWidthMm - this.outerWidthMm) > 2 ||
@@ -250,7 +251,7 @@ export class StudioViewport {
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.camera.updateProjectionMatrix();
 
-    this.applyStaging(this.staging, false);
+    this.applyStaging(this.staging, Math.abs(outerWidthMm - prevWidth) > 10);
   }
 
   applySceneStyle(style = 'deskCoffee') {
@@ -348,9 +349,10 @@ export class StudioViewport {
       this.scene.environmentIntensity = 0.07;
       this.renderer.toneMappingExposure = 1.08;
 
+      const wallY = Math.max(125, (this.outerDepthMm || 220) * 0.62);
       if (this.staging === 'wall') {
         this.sunLight.position.set(45, -185, 115);
-        this.sunLight.target.position.set(0, 125, 0);
+        this.sunLight.target.position.set(0, wallY, 0);
       } else {
         this.sunLight.position.set(45, 78, 310);
         this.sunLight.target.position.set(0, 0, 0);
@@ -359,6 +361,7 @@ export class StudioViewport {
       return;
     }
 
+    const wallY = Math.max(125, (this.outerDepthMm || 220) * 0.62);
     this.sunLight.color.set(p.sunColor);
     this.sunLight.intensity = p.sunIntensity * dim;
     this.fillLight.color.set(p.fillColor);
@@ -369,7 +372,7 @@ export class StudioViewport {
     this.hemiLight.intensity = this.eveningMood ? 0.12 : 0.24;
     this.scene.environmentIntensity = this.eveningMood ? 0.08 : 0.16;
     this.renderer.toneMappingExposure = this.eveningMood ? 1.08 : p.exposure;
-    this.sunLight.target.position.set(0, this.staging === 'wall' ? 125 : 0, 0);
+    this.sunLight.target.position.set(0, this.staging === 'wall' ? wallY : 0, 0);
     this.sunLight.target.updateMatrixWorld();
 
     const r = 340;
@@ -385,17 +388,20 @@ export class StudioViewport {
   applyStaging(mode = 'tabletop', animateCamera = true) {
     this.staging = mode;
     const ledSpacer = this.ledEnabled ? 5.5 : 0;
+    const s = Math.max(this.outerWidthMm || 200, this.outerDepthMm || 220) / 200;
+    const wallY = Math.max(125, (this.outerDepthMm || 220) * 0.62);
 
     if (mode === 'wall') {
       this.modelPivot.rotation.set(Math.PI / 2, 0, 0);
-      this.modelPivot.position.set(0, 125, ledSpacer);
+      this.modelPivot.position.set(0, wallY, ledSpacer);
+      this.galleryWall.position.set(0, wallY, -4);
       this.studioFloor.visible = false;
       this.galleryWall.visible = true;
       if (this.lifestyleProps) this.lifestyleProps.visible = false;
       this.controls.maxPolarAngle = Math.PI * 0.85;
       if (animateCamera) {
-        this.camera.position.set(85, 138, 335);
-        this.controls.target.set(0, 125, 0);
+        this.camera.position.set(85 * s, wallY + 13 * s, 335 * s);
+        this.controls.target.set(0, wallY, 0);
       }
     } else if (mode === 'topdown') {
       this.modelPivot.rotation.set(0, 0, 0);
@@ -405,8 +411,8 @@ export class StudioViewport {
       if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
       this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
       if (animateCamera) {
-        this.camera.position.set(0, 395, 22);
-        this.controls.target.set(0, 4, 0);
+        this.camera.position.set(0, 395 * s, 22 * s);
+        this.controls.target.set(0, 4 * s, 0);
       }
     } else {
       this.modelPivot.rotation.set(0, 0, 0);
@@ -416,8 +422,8 @@ export class StudioViewport {
       if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
       this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
       if (animateCamera) {
-        this.camera.position.set(195, 178, 250);
-        this.controls.target.set(0, 8, 0);
+        this.camera.position.set(195 * s, 178 * s, 250 * s);
+        this.controls.target.set(0, 8 * s, 0);
       }
     }
     this.applyLighting(this.lightingPresetId, this.sunAzimuthDeg, this.sunElevationDeg);
@@ -426,6 +432,7 @@ export class StudioViewport {
 
   setCameraView(view) {
     this.assemblyAnimator?.stop();
+    const s = Math.max(this.outerWidthMm || 200, this.outerDepthMm || 220) / 200;
     if (view === 'hero') {
       this.applyStaging('tabletop', true);
     } else if (view === 'wall') {
@@ -434,8 +441,8 @@ export class StudioViewport {
       this.applyStaging('topdown', true);
     } else if (view === 'low') {
       this.applyStaging('tabletop', false);
-      this.camera.position.set(165, 76, 195);
-      this.controls.target.set(0, 12, 0);
+      this.camera.position.set(165 * s, 76 * s, 195 * s);
+      this.controls.target.set(0, 12 * s, 0);
       this.controls.update();
     }
   }

@@ -76,7 +76,7 @@ export default function StudioApp({ onNavigate }) {
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
   const [frameId, setFrameId] = useState('black');
-  const [printSizeMm, setPrintSizeMm] = useState(200);
+  const [printSizeMm, setPrintSizeMm] = useState(240);
   const [heightScale, setHeightScale] = useState(1.2);
   const [terrainExaggeration, setTerrainExaggeration] = useState(1.1);
 
@@ -98,7 +98,7 @@ export default function StudioApp({ onNavigate }) {
   const [includePitches, setIncludePitches] = useState(true);
   const [includePitchLines, setIncludePitchLines] = useState(false);
   const [cutoutRivers, setCutoutRivers] = useState(true);
-  const [riverDepthMm, setRiverDepthMm] = useState(1.65);
+  const [riverDepthMm, setRiverDepthMm] = useState(3.2);
 
   const [includeParkTrees, setIncludeParkTrees] = useState(true);
   const [includeBoulevardTrees, setIncludeBoulevardTrees] = useState(true);
@@ -1150,10 +1150,10 @@ export default function StudioApp({ onNavigate }) {
 
                 <div className="panel-section">
                   <div className="section-header">
-                    <span className="section-title">Reka — Glatko spušteno korito</span>
+                    <span className="section-title">Reka — Otvoren izrez do Z = 0 (plavi papir)</span>
                   </div>
                   <label className="toggle-row">
-                    <span>Uključi spušteno korito reke u modelu</span>
+                    <span>Izreži reku skroz do podloge (0 mm štampe — plavi papir ispod)</span>
                     <input
                       type="checkbox"
                       checked={cutoutRivers}
@@ -1164,14 +1164,14 @@ export default function StudioApp({ onNavigate }) {
                     <>
                       <div className="field">
                         <div className="field-row">
-                          <span className="field-label">Dubina spuštanja korita</span>
+                          <span className="field-label">Debljina podloge (visina obale iznad papira)</span>
                           <span className="field-value">{riverDepthMm.toFixed(1)} mm</span>
                         </div>
                         <input
                           type="range"
-                          min="0.6"
-                          max="3.0"
-                          step="0.1"
+                          min="2.0"
+                          max="5.0"
+                          step="0.2"
                           value={riverDepthMm}
                           onChange={(e) => setRiverDepthMm(Number(e.target.value))}
                         />

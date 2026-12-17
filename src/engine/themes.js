@@ -1126,8 +1126,8 @@ export const MOUNTAIN_PRESETS = [
 ];
 
 export const PRINT_SIZES_MM = [
-  { mm: 150, label: '15 × 15 cm', note: 'Kompaktni desktop / poklon' },
-  { mm: 200, label: '20 × 20 cm', note: 'Standardni galerijski format' },
-  { mm: 250, label: '25 × 25 cm', note: 'Bambu / Prusa XL format' },
-  { mm: 300, label: '30 × 30 cm', note: 'Veliki galerijski format' },
+  { mm: 180, code: 'S', label: 'S · 18 × 18 cm', note: 'Štampa iz 1 komada' },
+  { mm: 240, code: 'M', label: 'M · 24 × 24 cm', note: 'Štampa iz 1 komada (bez šava)' },
+  { mm: 400, code: 'L', label: 'L · 40 × 40 cm', note: 'Modularno 2×2 (4× 20 cm)' },
+  { mm: 480, code: 'XL', label: 'XL · 48 × 48 cm', note: 'Modularno 2×2 (4× 24 cm)' },
 ];
