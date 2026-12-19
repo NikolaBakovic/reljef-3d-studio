@@ -187,7 +187,7 @@ export function calculateOrderPrice(cfg = {}) {
   const totalEur = Math.max(10, Math.round((subtotalRsd / RSD_PER_EUR) * 100) / 100);
 
   const breakdown = [
-    { label: `Reljef ${size.label} (Mat beli reljef · crni ram)`, amountRsd: baseRsd },
+    { label: `Maketa ${size.label} (Mat bela maketa · crni ram)`, amountRsd: baseRsd },
   ];
 
   return {
@@ -298,7 +298,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Koliko traje izrada i isporuka u Srbiji?',
-    a: 'Ručna izrada u Beogradu traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
+    a: 'Ručna izrada u MAKETA radionici u Beogradu traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
   },
   {
     q: 'Kako funkcioniše plaćanje karticom?',

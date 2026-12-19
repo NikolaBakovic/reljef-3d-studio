@@ -310,7 +310,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   return (
     <div className="shop-container">
       <div style={{ paddingTop: 34, paddingBottom: 22, borderBottom: '1px solid var(--shop-line)' }}>
-        <div className="shop-kicker">KONFIGURATOR PO MERI · BEOGRADSKA RADIONICA</div>
+        <div className="shop-kicker">KONFIGURATOR PO MERI · MAKETA BEOGRAD</div>
         <h1 className="serif" style={{ fontSize: 44, margin: 0, lineHeight: 1.05 }}>
           Izaberi mesto, pregledaj 5 uglova i poruči
         </h1>
@@ -576,7 +576,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 color: 'var(--shop-ink-soft)',
               }}
             >
-              <li>• Mat beli arhitektonski reljef iz jednog komada</li>
+              <li>• Mat bela arhitektonska maketa iz jednog komada</li>
               <li>• Crni galerijski ram spreman za zid ili sto</li>
               <li>• Svetloplava papirna podloga za reke i jezera</li>
               <li>• Ručna provera modela u Beogradu pre izrade</li>

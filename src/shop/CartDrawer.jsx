@@ -65,12 +65,19 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Greška pri pokretanju plaćanja.');
 
-      onClearCart();
-      onClose();
+      try {
+        sessionStorage.setItem('maketa_last_order', JSON.stringify(data));
+      } catch {
+        // ignore storage errors
+      }
 
       if (data.checkoutUrl) {
+        onClearCart();
+        onClose();
         window.location.href = data.checkoutUrl;
       } else {
+        onClearCart();
+        onClose();
         onOrderComplete(data);
       }
     } catch (err) {
@@ -98,7 +105,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
         <div className="drawer-body">
           {items.length === 0 ? (
             <div style={{ padding: '48px 12px', textAlign: 'center', color: 'var(--shop-muted)' }}>
-              Korpa je trenutno prazna. Generišite svoj 3D reljef u konfiguratoru i dodajte ga ovde.
+              Korpa je trenutno prazna. Generišite svoju 3D maketu u konfiguratoru i dodajte je ovde.
             </div>
           ) : (
             <>
@@ -156,7 +163,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                         </button>
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat beli reljef · Crni ram
+                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat bela maketa · Crni ram
                       </div>
                       {item.note && (
                         <div style={{ fontSize: 11.5, color: 'var(--shop-terracotta)', marginTop: 4 }}>

@@ -20,12 +20,12 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               </h1>
               <p className="shop-hero-lead">
                 Izaberi bilo koju tačku na planeti — od tvog kvarta u Beogradu do ulica Pariza i Rima. Generišemo 5
-                pregleda iz različitih uglova i animaciju gradnje, a zatim ručno izrađujemo uramljen reljef u Beogradu.
+                pregleda iz različitih uglova i animaciju gradnje, a zatim ručno izrađujemo uramljenu maketu u Beogradu.
               </p>
 
               <div className="shop-hero-cta">
                 <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
-                  Napravi svoj reljef
+                  Napravi svoju maketu
                   <ArrowRight size={15} />
                 </button>
                 <button
@@ -38,7 +38,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
               <div className="shop-hero-specs">
                 <div>
-                  <div className="shop-spec-val">Mat beli reljef</div>
+                  <div className="shop-spec-val">Mat bela maketa</div>
                   <div className="shop-spec-label">Crni ram i plava reka</div>
                 </div>
                 <div>
@@ -55,7 +55,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             <div className="shop-hero-frame">
               <img
                 src="/renders/hero-beograd.png"
-                alt="RELJEF 3D reljefna mapa Beograda i Kalemegdana na stolu"
+                alt="MAKETA — 3D arhitektonska maketa Beograda i Kalemegdana"
               />
               <div className="shop-frame-caption">
                 <span>BEOGRAD · KALEMEGDAN & UŠĆE</span>
@@ -170,7 +170,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 Vidi svaki detalj pre poručivanja
               </h3>
               <p className="shop-sub" style={{ fontSize: 13.5 }}>
-                Pregledaj reljef iz 5 različitih uglova i pusti 360° animaciju gradnje, uz polje za napomenu našem
+                Pregledaj maketu iz 5 različitih uglova i pusti 360° animaciju gradnje, uz polje za napomenu našem
                 timu.
               </p>
             </div>
@@ -184,7 +184,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 Gotov ram na tvojoj adresi
               </h3>
               <p className="shop-sub" style={{ fontSize: 13.5 }}>
-                Mat beli reljef iz jednog komada, svetloplavi papir za reke i crni ram spreman za zid ili sto.
+                Mat bela maketa iz jednog komada, svetloplavi papir za reke i crni ram spreman za zid ili sto.
               </p>
             </div>
           </div>
@@ -219,11 +219,11 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               <div>
                 <img
                   src="/renders/compare-04mm.png"
-                  alt="Mat beli reljef u crnom ramu"
+                  alt="Mat bela maketa u crnom ramu"
                   style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', border: '1px solid var(--shop-line)', marginBottom: 14 }}
                 />
                 <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
-                  Mat beli reljef, crni ram i svetloplava papirna podloga za reke — sve je već uključeno u cenu, bez
+                  Mat bela maketa, crni ram i svetloplava papirna podloga za reke — sve je već uključeno u cenu, bez
                   dodatnih troškova.
                 </p>
               </div>

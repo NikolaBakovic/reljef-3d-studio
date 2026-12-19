@@ -7,11 +7,11 @@ export default function Footer({ onNavigate }) {
         <div className="shop-footer-grid">
           <div>
             <div style={{ fontFamily: 'var(--font-serif)', fontSize: 32, letterSpacing: '0.08em', marginBottom: 10 }}>
-              RELJEF
+              MAKETA
             </div>
             <p style={{ color: '#b7afa3', fontSize: 13.5, lineHeight: 1.65, maxWidth: 340, margin: '0 0 14px' }}>
-              Domaći arhitektonski studio u Beogradu. Svaki reljef projektujemo iz realnih topografskih podataka,
-              ručno proveravamo pre štampe i uramljujemo u Srbiji.
+              Domaći arhitektonski studio u Beogradu. Svaku maketu projektujemo iz realnih topografskih podataka,
+              ručno proveravamo pre izrade i uramljujemo u Srbiji.
             </p>
             <div className="mono" style={{ fontSize: 11, color: '#8d867a' }}>
               44.8125° N · 20.4612° E · RUČNA IZRADA U SRBIJI
@@ -55,7 +55,7 @@ export default function Footer({ onNavigate }) {
             <div style={{ fontSize: 13, color: '#b7afa3', lineHeight: 1.65 }}>
               Visa · Mastercard · Apple Pay preko DodoPayments sigurnog procesora.
               <br />
-              studio@reljef3d.rs · Beograd
+              studio@maketa.rs · Beograd
             </div>
           </div>
         </div>
@@ -71,8 +71,8 @@ export default function Footer({ onNavigate }) {
             color: '#8d867a',
           }}
         >
-          <span>© {new Date().getFullYear()} RELJEF Studio Beograd · Sva prava zadržana</span>
-          <span className="mono">MAT BELI PLA · 18 / 24 CM · DODO PAYMENTS</span>
+          <span>© {new Date().getFullYear()} MAKETA Beograd · Sva prava zadržana</span>
+          <span className="mono">MAT BELA MAKETA · 18 / 24 CM · DODO PAYMENTS</span>
         </div>
       </div>
     </footer>

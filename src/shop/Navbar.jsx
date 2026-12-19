@@ -17,7 +17,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
     <header className="shop-nav">
       <div className="shop-nav-inner">
         <button className="shop-brand" onClick={() => onNavigate('/')}>
-          <span className="shop-brand-word">RELJEF</span>
+          <span className="shop-brand-word">MAKETA</span>
           <span className="shop-brand-city">Beograd · Studio</span>
         </button>
 
@@ -51,7 +51,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
             <span className="mono">Korpa ({cartCount})</span>
           </button>
           <button className="sbtn sbtn-primary sbtn-sm" onClick={() => onNavigate('/konfigurator')}>
-            Napravi svoj reljef
+            Napravi svoju maketu
           </button>
         </div>
       </div>

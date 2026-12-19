@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
 import { getSmtpConfig, sendModelEmail } from './emailService.js';
-import { createDodoCheckoutSession, isDodoConfigured } from './dodoService.js';
+import { createDodoCheckoutSession, isDodoConfigured, verifyDodoWebhookSignature } from './dodoService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,7 +22,14 @@ await fs.mkdir(EXPORTS_DIR, { recursive: true }).catch(() => {});
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '5mb' }));
+app.use(
+  express.json({
+    limit: '5mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  })
+);
 if (!IS_VERCEL) {
   app.use('/exports', express.static(EXPORTS_DIR));
 }
@@ -50,15 +57,18 @@ app.get('/api/config/email-status', (_req, res) => {
 });
 
 app.get('/api/config/shop-status', (_req, res) => {
+  const mode = process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode' ? 'live_mode' : 'test_mode';
   res.json({
     dodoConfigured: isDodoConfigured(),
-    environment: process.env.DODO_PAYMENTS_ENVIRONMENT === 'live_mode' ? 'live_mode' : 'test_mode',
+    environment: mode,
+    mode,
+    hasWebhookSecret: Boolean(process.env.DODO_PAYMENTS_WEBHOOK_SECRET),
   });
 });
 
 app.post('/api/checkout/dodo', async (req, res) => {
   try {
-    const { items = [], customer = {}, shipping = {}, totalRsd = 0, totalEur = 0, returnUrl = '' } = req.body || {};
+    const { items = [], customer = {}, shipping = {}, returnUrl = '' } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Korpa je prazna.' });
     }
@@ -72,8 +82,6 @@ app.post('/api/checkout/dodo', async (req, res) => {
       items,
       customer,
       shipping,
-      totalRsd,
-      totalEur,
       returnUrl,
     });
     res.json(result);
@@ -84,9 +92,21 @@ app.post('/api/checkout/dodo', async (req, res) => {
 });
 
 app.post('/api/webhooks/dodo', (req, res) => {
+  const rawBody = req.rawBody || JSON.stringify(req.body || {});
+  const check = verifyDodoWebhookSignature(rawBody, req.headers);
+  if (!check.verified && !check.skipped) {
+    console.warn('Dodo webhook signature rejected:', check.reason);
+    return res.status(400).json({ error: check.reason || 'Invalid webhook signature' });
+  }
   const event = req.body || {};
-  console.log('Dodo webhook event received:', event.type || event.event_type || 'unknown');
-  res.json({ received: true });
+  console.log('Dodo webhook event received:', {
+    type: event.type || event.event_type || 'unknown',
+    paymentId: event.data?.payment_id || null,
+    orderRef: event.data?.metadata?.order_ref || null,
+    status: event.data?.status || null,
+    verified: check.verified,
+  });
+  res.json({ received: true, verified: check.verified });
 });
 
 // Safe server-side MapTiler 2D basemap tile proxy (keeps API key strictly on server)

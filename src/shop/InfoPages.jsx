@@ -12,9 +12,9 @@ export function AboutPage({ onNavigate }) {
         Arhitektonska preciznost, izrađena u Srbiji.
       </h1>
       <p style={{ fontSize: 16.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)', marginBottom: 28 }}>
-        <strong>RELJEF Studio</strong> nastao je u Beogradu sa jednostavnom idejom: da uspomene na gradove, krajeve i
-        konkretne zgrade ne ostanu samo ravne mape na ekranu, već opipljive prostorne skulpture od mat
-        arhitektonskog filamenta i drveta.
+        <strong>MAKETA</strong> nastala je u Beogradu sa jednostavnom idejom: da uspomene na gradove, krajeve i
+        konkretne ulice ne ostanu samo ravne mape na ekranu, već opipljive prostorne skulpture od mat
+        arhitektonskog materijala i drveta.
       </p>
       <div className="spec-table-grid" style={{ marginTop: 28 }}>
         <div className="spec-box">
@@ -87,16 +87,16 @@ export function TermsPage({ onNavigate }) {
       </h1>
       <div className="spec-box" style={{ fontSize: 14.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)' }}>
         <p style={{ marginTop: 0 }}>
-          <strong>1. Izrada po porudžbini:</strong> Svaki reljef se proizvodi po izabranoj lokaciji, dimenziji i opciji
+          <strong>1. Izrada po porudžbini:</strong> Svaka maketa se proizvodi po izabranoj lokaciji, dimenziji i opciji
           kupca. Pre početka štampe uvažavamo napomene unete u konfiguratoru.
         </p>
         <p>
           <strong>2. Oštećenje u transportu:</strong> Ukoliko pošiljka stigne oštećena, pošaljite fotografiju na
-          studio@reljef3d.rs u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
+          studio@maketa.rs u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
         </p>
         <p style={{ marginBottom: 0 }}>
           <strong>3. Podaci i kartično plaćanje:</strong> Plaćanje platnim karticama obrađuje sertifikovani DodoPayments
-          sistem. RELJEF Studio ne čuva podatke o vašim platnim karticama.
+          sistem. MAKETA ne čuva podatke o vašim platnim karticama.
         </p>
       </div>
     </div>
@@ -116,7 +116,7 @@ export function ContactPage({ onNavigate }) {
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Mail size={18} />
-          <span className="mono">studio@reljef3d.rs</span>
+          <span className="mono">studio@maketa.rs</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <MapPin size={18} />
@@ -132,25 +132,72 @@ export function ContactPage({ onNavigate }) {
 }
 
 export function OrderSuccessPage({ orderInfo, onNavigate }) {
+  let savedOrder = null;
+  try {
+    savedOrder = JSON.parse(sessionStorage.getItem('maketa_last_order') || 'null');
+  } catch {
+    savedOrder = null;
+  }
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const status = (params.get('status') || '').toLowerCase();
+  const paymentId = params.get('payment_id') || '';
+  const queryOrderRef = params.get('order_ref') || '';
+  const mergedOrder = orderInfo || savedOrder || {};
+  const orderRef = queryOrderRef || mergedOrder.orderRef || 'MAK-POTVRDA';
+  const isFailed = status === 'failed' || status === 'cancelled' || status === 'canceled';
+
+  if (isFailed) {
+    return (
+      <div className="shop-container" style={{ padding: '72px 32px 96px', maxWidth: 760 }}>
+        <div className="spec-box" style={{ borderColor: '#9c2c23' }}>
+          <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: '#9c2c23', marginBottom: 14 }}>
+            PLAĆANJE NIJE DOVRŠENO
+          </div>
+          <h1 className="serif" style={{ fontSize: 40, margin: '0 0 12px', lineHeight: 1.08 }}>
+            Transakcija je otkazana ili neuspešna.
+          </h1>
+          <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
+            Referenca: <strong className="mono">{orderRef}</strong>
+            <br />
+            Novac nije skinut sa kartice. Možete se vratiti u konfigurator i pokušati ponovo.
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
+              Nazad na konfigurator
+            </button>
+            <button className="sbtn sbtn-outline" onClick={() => onNavigate('/')}>
+              Početna strana
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="shop-container" style={{ padding: '72px 32px 96px', maxWidth: 760 }}>
       <div className="spec-box" style={{ borderColor: 'var(--shop-ink)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#246642', marginBottom: 14 }}>
           <CheckCircle2 size={24} />
           <span className="mono" style={{ fontSize: 12, letterSpacing: '0.1em' }}>
-            PORUDŽBINA PRIMLJENA
+            {paymentId ? 'PLAĆANJE POTVRĐENO' : 'PORUDŽBINA PRIMLJENA'}
           </span>
         </div>
         <h1 className="serif" style={{ fontSize: 44, margin: '0 0 12px', lineHeight: 1.08 }}>
-          Hvala! Vaš reljef ulazi u ručnu proveru.
+          Hvala! Vaša maketa ulazi u ručnu proveru.
         </h1>
         <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
-          Referenca porudžbine:{' '}
-          <strong className="mono">{orderInfo?.orderRef || 'REL-STUDIO-POTVRDA'}</strong>
+          Referenca porudžbine: <strong className="mono">{orderRef}</strong>
+          {paymentId && (
+            <>
+              <br />
+              ID uplate (DodoPayments): <strong className="mono">{paymentId}</strong>
+            </>
+          )}
           <br />
-          Naš tim u Beogradu pregleda koordinate i eventualnu napomenu pre puštanja u 3D štampu.
+          Naš tim u Beogradu pregleda koordinate i eventualnu napomenu pre puštanja u izradu.
         </p>
-        {orderInfo?.message && (
+        {mergedOrder?.mode === 'demo_reservation' && mergedOrder?.message && (
           <div
             style={{
               padding: '12px 14px',
@@ -160,7 +207,7 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
               marginBottom: 22,
             }}
           >
-            {orderInfo.message}
+            {mergedOrder.message}
           </div>
         )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -168,7 +215,7 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
             Nazad na prodavnicu
           </button>
           <button className="sbtn sbtn-outline" onClick={() => onNavigate('/konfigurator')}>
-            Naruči još jedan reljef
+            Naruči još jednu maketu
           </button>
         </div>
       </div>

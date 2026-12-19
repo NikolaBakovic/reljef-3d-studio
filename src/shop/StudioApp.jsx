@@ -575,7 +575,7 @@ export default function StudioApp({ onNavigate }) {
       setViewMode('3d');
       await new Promise((r) => setTimeout(r, 150));
     }
-    const slug = (plaqueTitle || 'reljef-3d').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = (plaqueTitle || 'maketa-3d').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     viewportRef.current?.startAssemblyAnimation({
       recordVideo,
       filename: `${slug}-sastavljanje-3d.webm`,
@@ -686,9 +686,9 @@ export default function StudioApp({ onNavigate }) {
     <div className="studio-shell">
       <header className="studio-header">
         <div className="brand">
-          <div className="brand-mark">R</div>
+          <div className="brand-mark">M</div>
           <div>
-            <div className="brand-title">Reljef 3D Studio</div>
+            <div className="brand-title">MAKETA · Pro Studio</div>
             <div className="brand-sub">Jednobojni 3D print · Izrezana reka (papir) · LED pozadinsko svetlo</div>
           </div>
         </div>
