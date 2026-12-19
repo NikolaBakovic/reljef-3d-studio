@@ -32,7 +32,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
             Konfigurator
           </button>
           <button className="shop-nav-link" onClick={() => scrollToSection('detalji')}>
-            Detalji & LED
+            Izrada i formati
           </button>
           <button className="shop-nav-link" onClick={() => scrollToSection('faq')}>
             Česta pitanja

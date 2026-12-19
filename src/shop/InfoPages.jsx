@@ -23,7 +23,7 @@ export function AboutPage({ onNavigate }) {
           </h3>
           <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: 0 }}>
             Za razliku od potpuno automatizovanih servisa iz inostranstva, svaki model pre štampe pregleda naš tim u
-            Beogradu. Proveravamo krovove, visine reka, spajanje većih formata (40×40 i 48×48 cm) i svaku vašu napomenu.
+            Beogradu. Proveravamo krovove, visine reka, proporcije i svaku vašu napomenu.
           </p>
         </div>
         <div className="spec-box">
@@ -56,8 +56,8 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Rok izrade i slanja</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Standardni modeli (0.4 mm) izrađuju se za 3–5 radnih dana. Arhitektonski HD modeli (0.2 mm) i veći
-              formati (40×40 cm i 48×48 cm) izrađuju se za 5–8 radnih dana zbog mikro-slojeva i spajanja na podlogu.
+              Svi modeli (18 × 18 cm i 24 × 24 cm, 0.4 mm mat beli PLA) izrađuju se za 3–5 radnih dana u našoj
+              radionici u Beogradu.
             </p>
           </div>
         </div>
@@ -125,7 +125,7 @@ export function ContactPage({ onNavigate }) {
         </div>
         <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.65, margin: '8px 0 0' }}>
           Radite arhitektonske makete za investitore, hotele ili korporativne poklone u većim serijama? Javite nam se za
-          posebne dimenzije do 120 cm i prilagođene posvete.
+          posebne dimenzije i korporativne serije.
         </p>
       </div>
     </div>
@@ -149,7 +149,7 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
           Referenca porudžbine:{' '}
           <strong className="mono">{orderInfo?.orderRef || 'REL-STUDIO-POTVRDA'}</strong>
           <br />
-          Naš tim u Beogradu pregleda koordinate, eventualnu napomenu i posvetu pre puštanja u 3D štampu.
+          Naš tim u Beogradu pregleda koordinate i eventualnu napomenu pre puštanja u 3D štampu.
         </p>
         {orderInfo?.message && (
           <div

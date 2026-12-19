@@ -42,8 +42,8 @@ export const CURATED_LOCATIONS = [
     sizeMeters: 680,
     defaultPalette: 'mediterranean',
     defaultStyle: 'monochrome',
-    tag: 'Krovovi od terakote',
-    description: 'Prepoznatljivi zvonik katedrale imena Marijinog i toplina panonskih krovova starog jezgra.',
+    tag: 'Staro jezgro',
+    description: 'Prepoznatljivi zvonik katedrale imena Marijinog i čista geometrija ulica starog jezgra Novog Sada.',
     renderImage: '/renders/novi-sad.png',
   },
   {
@@ -57,8 +57,8 @@ export const CURATED_LOCATIONS = [
     sizeMeters: 820,
     defaultPalette: 'parisBotanical',
     defaultStyle: 'monochrome',
-    tag: 'HD 0.2 mm favorit',
-    description: 'Detaljna rešetka Ajfelovog tornja, Marsova polja sa gustim krošnjama i most Pont d’Iéna preko Sene.',
+    tag: 'Klasik kolekcije',
+    description: 'Silueta Ajfelovog tornja, Marsova polja sa krošnjama i most Pont d’Iéna preko Sene.',
     renderImage: '/renders/pariz-ajfel.png',
   },
   {
@@ -87,8 +87,8 @@ export const CURATED_LOCATIONS = [
     sizeMeters: 750,
     defaultPalette: 'mediterranean',
     defaultStyle: 'monochrome',
-    tag: 'Mediteranska paleta',
-    description: 'Antički amfiteatar okružen toplim rimskim blokovima i mediteranskim borovima.',
+    tag: 'Antička arhitektura',
+    description: 'Antički amfiteatar okružen karakterističnim rimskim blokovima i gradskim parkovima.',
     renderImage: '/renders/rim-koloseum.png',
   },
   {
@@ -113,11 +113,11 @@ export const SHOP_SIZES = [
     mm: 180,
     code: 'S',
     label: '18 × 18 cm',
-    tileNote: 'Štampa iz 1 komada',
+    tileNote: 'Štampa iz 1 komada · 0.4 mm Mat beli PLA',
     baseRsd: 5900,
     colorExtraRsd: 0,
-    hdExtraRsd: 1900,
-    ledExtraRsd: 2200,
+    hdExtraRsd: 0,
+    ledExtraRsd: 0,
     leadDays: '3–4 radna dana',
     description: 'Kompaktna galerijska veličina za radni sto ili policu.',
   },
@@ -125,12 +125,12 @@ export const SHOP_SIZES = [
     mm: 240,
     code: 'M',
     label: '24 × 24 cm',
-    tileNote: 'Štampa iz 1 komada (bez šava)',
+    tileNote: 'Štampa iz 1 komada · 0.4 mm Mat beli PLA',
     badge: 'Najčešći izbor',
     baseRsd: 8900,
     colorExtraRsd: 0,
-    hdExtraRsd: 2600,
-    ledExtraRsd: 2600,
+    hdExtraRsd: 0,
+    ledExtraRsd: 0,
     leadDays: '4–5 radnih dana',
     description: 'Maksimalan format bez spajanja pločica — idealan balans detalja i cene.',
   },
@@ -140,16 +140,9 @@ export const DETAIL_TIERS = [
   {
     id: 'standard',
     name: 'Standard · 0.4 mm',
-    nozzle: '0.4 mm · glatke fasade',
+    nozzle: '0.4 mm · Mat beli PLA',
     description:
-      'Minimalistički arhitektonski stil: čiste mase zgrada bez prozora, sitnih staza i ograda. Render 1:1 odgovara otisku 0.4 mm dizne.',
-  },
-  {
-    id: 'hd',
-    name: 'Arhitektonski HD · 0.2 mm',
-    nozzle: '0.2 mm · mikro-detalji',
-    description:
-      'Fizički reljefni prozori na fasadama, krovni venci, pešačke staze, ograde mostova i mikro-krošnje (identično renderu).',
+      'Minimalistički arhitektonski stil: čiste mase zgrada, ulica, mostova i parkova. Render 1:1 odgovara stvarnom otisku.',
   },
 ];
 
@@ -184,25 +177,18 @@ export function calculateOrderPrice(cfg = {}) {
   const size = SHOP_SIZES.find((s) => s.mm === Number(cfg.printSizeMm)) || SHOP_SIZES[1];
   const baseRsd = size.baseRsd;
   const colorRsd = 0;
-  const detailRsd = cfg.detailTier === 'hd' ? size.hdExtraRsd : 0;
-  const frameObj = SHOP_FRAMES.find((f) => f.id === cfg.frameId) || SHOP_FRAMES[0];
-  const frameRsd = frameObj.extraRsd || 0;
-  const ledRsd = cfg.ledEnabled ? size.ledExtraRsd : 0;
-  const plaqueRsd = cfg.includePlaque ? PLAQUE_EXTRA_RSD : 0;
-  const highlightRsd = cfg.highlightEnabled && cfg.highlightBuilding ? HIGHLIGHT_EXTRA_RSD : 0;
+  const detailRsd = 0;
+  const frameRsd = 0;
+  const ledRsd = 0;
+  const plaqueRsd = 0;
+  const highlightRsd = 0;
 
-  const subtotalRsd = baseRsd + colorRsd + detailRsd + frameRsd + ledRsd + plaqueRsd + highlightRsd;
+  const subtotalRsd = baseRsd;
   const totalEur = Math.max(10, Math.round((subtotalRsd / RSD_PER_EUR) * 100) / 100);
 
   const breakdown = [
-    { label: `Reljef ${size.label} (Mat jednobojna osnova + ram)`, amountRsd: baseRsd },
+    { label: `Reljef ${size.label} (Mat beli PLA · crni ram · 0.4 mm)`, amountRsd: baseRsd },
   ];
-  if (colorRsd > 0) breakdown.push({ label: 'Višebojna štampa (Studio Kolor paleta)', amountRsd: colorRsd });
-  if (detailRsd > 0) breakdown.push({ label: 'Arhitektonski HD (0.2 mm mikro-detalji)', amountRsd: detailRsd });
-  if (frameRsd > 0) breakdown.push({ label: `Drveni ram (${frameObj.name})`, amountRsd: frameRsd });
-  if (ledRsd > 0) breakdown.push({ label: 'Ugrađeno LED osvetljenje odozdo + USB-C dimer', amountRsd: ledRsd });
-  if (plaqueRsd > 0) breakdown.push({ label: 'Gravirana posveta i koordinate', amountRsd: plaqueRsd });
-  if (highlightRsd > 0) breakdown.push({ label: 'Istaknuta odabrana zgrada u posebnoj boji', amountRsd: highlightRsd });
 
   return {
     size,
@@ -227,7 +213,7 @@ export function formatRsd(amount) {
  * Automatically tune architectural relief settings (window pitch/visibility, building height emphasis,
  * tree density, and min print thresholds) from real location density and physical size!
  */
-export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm = 240, detailTier = 'hd' } = {}) {
+export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm = 240 } = {}) {
   const innerMm = printSizeMm;
   const mmPerMeter = innerMm / Math.max(sizeMeters, 200);
   const scaleDenominator = Math.round((sizeMeters * 1000) / innerMm);
@@ -242,11 +228,8 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
   }
   const avgHeightM = buildings.length > 0 ? sumHeightM / buildings.length : 10;
 
-  const isHd = detailTier === 'hd';
-  const nozzleMm = isHd ? 0.2 : 0.4;
-  // Enable physical window grids ONLY in HD 0.2mm mode on closer city zooms where windows print cleanly instead of looking dotty
-  const floorStepMm = 3.55 * mmPerMeter;
-  const includeWindows = isHd && sizeMeters < 1250 && floorStepMm >= 0.62;
+  const nozzleMm = 0.4;
+  const includeWindows = false;
 
   const heightScale =
     maxHeightM >= 85
@@ -261,9 +244,9 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
   const terrainExaggeration = 0.65;
 
   const windowScale = mmPerMeter < 0.24 ? 1.25 : mmPerMeter < 0.34 ? 1.1 : 1.0;
-  const windowDepthMm = isHd ? 0.24 : 0.14;
+  const windowDepthMm = 0.14;
   const windowMinHeightM = avgHeightM < 8.5 ? 6.5 : 9.5;
-  const treeDensity = isHd ? (buildings.length > 750 ? 0.9 : 1.08) : 0.72;
+  const treeDensity = 0.72;
 
   return {
     nozzleMm,
@@ -274,16 +257,16 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
     windowScale,
     windowDepthMm,
     windowMinHeightM,
-    includeRoofDetails: isHd,
+    includeRoofDetails: false,
     enhanceRoofs: true,
     enhanceLandmarks: true,
-    bridgeGuardrails: isHd,
-    minBuildingAreaMm2: isHd ? 0.22 : 0.65,
-    simpleTreeDomes: !isHd,
+    bridgeGuardrails: false,
+    minBuildingAreaMm2: 0.65,
+    simpleTreeDomes: true,
     heightScale,
     terrainExaggeration,
     treeDensity,
-    treeScale: isHd ? 1.0 : 1.12,
+    treeScale: 1.12,
     includeMainRoads: true,
     includeFootways: true,
     includeBridges: true,
@@ -303,27 +286,23 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
 export const FAQ_ITEMS = [
   {
     q: 'Zašto u konfiguratoru dobijam 3 studijske slike umesto slobodnog 3D modela?',
-    a: 'Fizički 3D reljef posmatrate sa zida ili stola iz ključnih uglova — pod kontrolisanim svetlom koje ističe dubinu ulica i senke. Tri pažljivo kadrirana studijska rendera (3/4 pogled, makro detalj i prikaz na zidu/sa LED-om) realnije pokazuju kako će gotov ram izgledati u vašem prostoru i štite samu geometriju dok naš tim ne pripremi fajl za štampu.',
+    a: 'Fizički 3D reljef posmatrate sa zida ili stola iz ključnih uglova — pod prirodnim svetlom koje ističe dubinu ulica i senke. Tri pažljivo kadrirana studijska rendera (3/4 pogled, makro detalj i prikaz u prostoru) realno pokazuju kako će gotov ram izgledati i štite samu geometriju dok naš tim ne pripremi fajl za štampu.',
   },
   {
     q: 'Šta ako mi se na pregledu neki detalj, reka ili zgrada ne dopadne?',
-    a: 'Ispod generisanih pregleda postoji polje „Napomena za majstora“. Svaku porudžbinu u našoj beogradskoj radionici lično pregleda arhitekta-operater pre nego što krene 3D štampa — po potrebi ručno korigujemo visinu objekta, naglasimo određenu zgradu, dodamo most ili vam pošaljemo korigovani pregled na potvrdu.',
+    a: 'Ispod generisanih pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj beogradskoj radionici lično pregledamo pre nego što krene 3D štampa — po potrebi ručno korigujemo kadar, visinu objekta ili most i pošaljemo vam potvrdu pre izrade.',
   },
   {
-    q: 'Koja je razlika između Standard (0.4 mm) i Arhitektonski HD (0.2 mm) štampe?',
-    a: 'Standardna 0.4 mm dizna je odlična za šire urbane celine i jednobojne reljefe gde fokus ide na opštu siluetu grada. Arhitektonski HD koristi 0.2 mm mikro-diznu i slojeve od samo 0.08 mm: prozorski otvori, rešetke tornjeva (npr. Ajfelov toranj), krovne terase i ograde mostova izlaze gotovo glatko kao liveni porcelan.',
+    q: 'Koja je razlika između manjeg (18 × 18 cm) i većeg (24 × 24 cm) modela?',
+    a: 'Oba formata štampamo iz jednog komada na 0.4 mm dizni od mat belog PLA filamenta, u crnom galerijskom ramu sa svetloplavom papirnom podlogom za reke. Model od 24 × 24 cm ima oko 78% veću površinu, pa ulice, parkovi i objekti izlaze krupnije i još čitljivije na zidu.',
   },
   {
-    q: 'Kako funkcioniše LED osvetljenje i zašto jednobojni beli modeli izgledaju posebno dobro?',
-    a: 'U donju unutrašnju ivicu rama ugrađujemo skriveni aluminijumski LED kanal sa difuzorom i USB-C kablom sa prigušivačem (dimerom). Svetlo klizi pod niskim uglom od dna nagore preko svake zgrade i baca duge dramatične senke — na jednobojnoj mat beloj slonovači taj efekat stvara izgled prave zidne skulpture.',
-  },
-  {
-    q: 'Mogu li da obeležim svoju zgradu, stan ili mesto venčanja posebnom bojom?',
-    a: 'Da. U konfiguratoru uključite opciju „Istakni jednu zgradu u boji“, izaberite nijansu (npr. Brushed Gold ili Terakota Crvena) i kliknite direktno na taj objekat na mapi. Ta zgrada će biti jasno izdvojena i na vašim pregledima i na samom fizičkom modelu.',
+    q: 'U kojoj boji i ramu stiže gotov reljef?',
+    a: 'Svi modeli iz standardne ponude dolaze u bezvremenskoj kombinaciji: jednobojni mat beli PLA reljef, spušteno korito reke sa svetloplavim galerijskim papirom i mat crni ram spreman za kačenje na zid ili postavljanje na policu.',
   },
   {
     q: 'Gde se izrađuju reljefi i koliko traje isporuka u Srbiji?',
-    a: 'Svaki RELJEF model se projektuje, 3D štampa mat arhitektonskim PLA filamentima, ručno čisti, kombinuje sa podlogom za reku i uramljuje u našoj radionici u Beogradu. Izrada traje 3 do 5 radnih dana u zavisnosti od formata i nivoa detalja, a dostava brzom poštom širom Srbije stiže za 1–2 dana u zaštitnom pakovanju.',
+    a: 'Svaki RELJEF model se projektuje, 3D štampa mat belim PLA filamentom, ručno čisti, kombinuje sa podlogom za reku i uramljuje u našoj radionici u Beogradu. Izrada traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana u zaštitnom pakovanju.',
   },
   {
     q: 'Kako funkcioniše plaćanje karticom preko DodoPayments-a?',

@@ -6,7 +6,6 @@ import {
   STANDARD_SHIPPING_RSD,
   formatRsd,
 } from '../engine/shopConfig.js';
-import { COLOR_PALETTES } from '../engine/themes.js';
 
 export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onClearCart, onOrderComplete }) {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
@@ -157,16 +156,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                         </button>
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm ·{' '}
-                        {item.renderStyle === 'studioColor'
-                          ? COLOR_PALETTES[item.colorPaletteId]?.name || 'Studio Kolor'
-                          : 'Jednobojni Mat'}{' '}
-                        · {item.detailTier === 'hd' ? '0.2 mm HD' : '0.4 mm Std'}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--shop-muted)', marginTop: 3 }}>
-                        {item.ledEnabled ? 'Sa LED osvetljenjem · ' : ''}
-                        {item.includePlaque ? `Posveta: "${item.plaqueTitle}" · ` : ''}
-                        {item.highlightBuilding ? 'Istaknuta zgrada' : ''}
+                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat beli PLA · Crni ram · 0.4 mm
                       </div>
                       {item.note && (
                         <div style={{ fontSize: 11.5, color: 'var(--shop-terracotta)', marginTop: 4 }}>

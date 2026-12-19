@@ -1,15 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Crosshair, Search, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { Camera, Check, Search, ShoppingBag, X } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
-import { COLOR_PALETTES, LED_PRESETS } from '../engine/themes.js';
 import {
   CURATED_LOCATIONS,
-  DETAIL_TIERS,
-  HIGHLIGHT_COLORS,
-  HIGHLIGHT_EXTRA_RSD,
-  MONOCHROME_SWATCHES,
-  PLAQUE_EXTRA_RSD,
-  SHOP_FRAMES,
   SHOP_SIZES,
   calculateOrderPrice,
   computeOptimalSettings,
@@ -26,28 +19,17 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [center, setCenter] = useState({ lat: startLoc.lat, lon: startLoc.lon });
   const [sizeMeters, setSizeMeters] = useState(startLoc.sizeMeters || 800);
   const [locationTitle, setLocationTitle] = useState(startLoc.title || 'BEOGRAD');
-  const [locationSubtitle, setLocationSubtitle] = useState(startLoc.subtitle || 'SRBIJA · ARHITEKTONSKI RELJEF');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
 
-  // Product options
+  // Fixed standardized production setup: 0.4 mm Matte White PLA, Black Frame, Blue River Paper
   const [printSizeMm, setPrintSizeMm] = useState(240);
   const renderStyle = 'monochrome';
-  const colorPaletteId = startLoc.defaultPalette || 'alpineClassic';
-  const [filamentId, setFilamentId] = useState('matteWhite');
-  const [detailTier, setDetailTier] = useState('hd');
-  const [frameId, setFrameId] = useState('black');
-  const [ledEnabled, setLedEnabled] = useState(false);
-  const [ledPresetId, setLedPresetId] = useState('warm');
-  const [includePlaque, setIncludePlaque] = useState(false);
-  const [plaqueTitle, setPlaqueTitle] = useState(startLoc.title || 'BEOGRAD');
-  const [plaqueSubtitle, setPlaqueSubtitle] = useState(startLoc.subtitle || 'SRBIJA');
-
-  // Single-building accent highlight option
-  const [highlightEnabled, setHighlightEnabled] = useState(false);
-  const [highlightColor, setHighlightColor] = useState(HIGHLIGHT_COLORS[0].hex);
-  const [highlightPos, setHighlightPos] = useState(null);
-  const [placingHighlight, setPlacingHighlight] = useState(false);
+  const filamentId = 'matteWhite';
+  const detailTier = 'standard';
+  const frameId = 'black';
+  const ledEnabled = false;
+  const includePlaque = false;
 
   // Preview state (3 curated static studio shots, NO free 3D orbit viewer for buyers)
   const [generating, setGenerating] = useState(false);
@@ -68,31 +50,15 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     setCenter({ lat: initialLocation.lat, lon: initialLocation.lon });
     setSizeMeters(initialLocation.sizeMeters || 800);
     setLocationTitle(initialLocation.title);
-    setLocationSubtitle(initialLocation.subtitle);
-    setPlaqueTitle(initialLocation.title);
-    setPlaqueSubtitle(initialLocation.subtitle);
     setPreviewShots(null);
   }, [initialLocation]);
 
-  // Mark preview stale if customer changes core geometry/options after generating
+  // Mark preview stale if customer changes core location or size after generating
   const configSignature = JSON.stringify({
     lat: center.lat.toFixed(5),
     lon: center.lon.toFixed(5),
     sizeMeters,
     printSizeMm,
-    renderStyle,
-    colorPaletteId,
-    filamentId,
-    detailTier,
-    frameId,
-    ledEnabled,
-    ledPresetId,
-    includePlaque,
-    plaqueTitle,
-    plaqueSubtitle,
-    highlightEnabled,
-    highlightColor,
-    highlightPos,
   });
 
   useEffect(() => {
@@ -113,20 +79,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const price = useMemo(
-    () =>
-      calculateOrderPrice({
-        printSizeMm,
-        renderStyle,
-        detailTier,
-        frameId,
-        ledEnabled,
-        includePlaque,
-        highlightEnabled,
-        highlightBuilding: highlightPos,
-      }),
-    [printSizeMm, renderStyle, detailTier, frameId, ledEnabled, includePlaque, highlightEnabled, highlightPos]
-  );
+  const price = useMemo(() => calculateOrderPrice({ printSizeMm }), [printSizeMm]);
 
   async function handleGenerateThreePreviews() {
     setError('');
@@ -145,11 +98,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       const mapData = await res.json();
       if (!res.ok) throw new Error(mapData.error || 'Lokacija nije mogla biti učitana.');
 
-      const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm, detailTier });
-      const ledHex = LED_PRESETS[ledPresetId]?.color || '#ffbe6b';
+      const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm });
 
       setPipelineStage(2);
-      setProgressText(`2/5 · Konstrukcija STL mreže i simulacija ${tuned.nozzleMm} mm dizne...`);
+      setProgressText('2/5 · Konstrukcija STL mreže i simulacija 0.4 mm dizne...');
       const lms = findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters);
       if (lms.some((l) => l.stlUrl)) {
         await loadLandmarkGeometries(lms);
@@ -159,7 +111,6 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       const built = buildCityModel(mapData, {
         printSizeMm: 200, // Keep camera proportions crisp cleanly inside studio viewport; spec scales to selected frame!
         renderStyle,
-        colorPaletteId,
         filamentId,
         riverPaperId: 'skyBlue',
         frameId,
@@ -194,14 +145,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         bridgeGuardrails: tuned.bridgeGuardrails,
         minBuildingAreaMm2: tuned.minBuildingAreaMm2,
         simpleTreeDomes: tuned.simpleTreeDomes,
-        includePlaque,
-        plaqueTitle,
-        plaqueSubtitle,
-        highlightBuilding:
-          highlightEnabled && highlightPos ? { u: highlightPos.u, v: highlightPos.v, color: highlightColor } : null,
-        ledEnabled,
-        ledPresetId,
-        ledIntensity: 1.25,
+        includePlaque: false,
+        highlightBuilding: null,
+        ledEnabled: false,
       });
 
       setPipelineStage(3);
@@ -215,18 +161,16 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       studio = new StudioViewport(offscreenHostRef.current, { staticOnly: true });
       studio.setModel(built.visualGroup, built.metrics.outerWidthMm, built.metrics.outerDepthMm);
       studio.applyStudioEnvironment({
-        filamentId,
-        eveningMood: ledEnabled,
-        ledEnabled,
-        ledColor: ledHex,
+        filamentId: 'matteWhite',
+        eveningMood: false,
+        ledEnabled: false,
       });
 
       await yieldUi(90);
       const shots = await studio.capturePreviewSet({
         caption: locationTitle,
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
-        ledEnabled,
-        ledColor: ledHex,
+        ledEnabled: false,
         useRayTracing: true,
         rtSamples: 24,
         onProgress: (step, total, label) => {
@@ -251,8 +195,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         estimatedFilamentGrams: Math.max(18, Math.round(built.metrics.estimatedFilamentGrams * areaScale)),
         estimatedPrintHours: Number(Math.max(1.2, built.metrics.estimatedPrintHours * areaScale).toFixed(1)),
         dimensionsMm: built.metrics.dimensionsMm,
-        includeWindows: tuned.includeWindows,
-        highlightedFound: built.metrics.highlightedBuildingFound,
+        includeWindows: false,
         renderEngine: shots[0]?.renderEngine || 'webgl-gtao',
       });
     } catch (err) {
@@ -275,16 +218,12 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       sizeMeters,
       printSizeMm,
       renderStyle,
-      colorPaletteId,
       filamentId,
       detailTier,
       frameId,
       ledEnabled,
-      ledPresetId,
       includePlaque,
-      plaqueTitle,
-      plaqueSubtitle,
-      highlightBuilding: highlightEnabled && highlightPos ? { ...highlightPos, color: highlightColor } : null,
+      highlightBuilding: null,
       note: note.trim(),
       priceRsd: price.subtotalRsd,
       thumbnailUrl: previewShots.shots[0].dataUrl,
@@ -338,9 +277,6 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                       onClick={() => {
                         setCenter({ lat: r.lat, lon: r.lon });
                         setLocationTitle(r.name.toUpperCase());
-                        setLocationSubtitle((r.country || 'SVET').toUpperCase());
-                        setPlaqueTitle(r.name.toUpperCase());
-                        setPlaqueSubtitle((r.country || '').toUpperCase());
                         setSearchQuery(r.name);
                         setSearchResults([]);
                       }}
@@ -373,10 +309,6 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                     setCenter({ lat: loc.lat, lon: loc.lon });
                     setSizeMeters(loc.sizeMeters);
                     setLocationTitle(loc.title);
-                    setLocationSubtitle(loc.subtitle);
-                    setPlaqueTitle(loc.title);
-                    setPlaqueSubtitle(loc.subtitle);
-                    setHighlightPos(null);
                   }}
                 >
                   {loc.city}
@@ -388,17 +320,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               <MapSelector
                 center={center}
                 sizeMeters={sizeMeters}
-                onSelectCenter={(next) => {
-                  setCenter(next);
-                  setHighlightPos(null);
-                }}
-                highlightPos={highlightEnabled ? highlightPos : null}
-                highlightColor={highlightColor}
-                placingHighlight={placingHighlight}
-                onPlaceHighlight={(pos) => {
-                  setHighlightPos(pos);
-                  setPlacingHighlight(false);
-                }}
+                onSelectCenter={setCenter}
               />
             </div>
 
@@ -427,12 +349,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                     STUDIJSKI PREGLED · {previewShots.shots[activeShotIdx]?.label?.toUpperCase()}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--shop-ink-soft)', marginTop: 2 }}>
-                    Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata ·{' '}
-                    {previewSpec?.nozzleMm === 0.4
-                      ? '0.4 mm Standard — čiste glatke fasade bez prozora (1:1 kao na štampi)'
-                      : previewSpec?.includeWindows
-                        ? '0.2 mm HD — fizički prozori, venci, staze i ograde mostova'
-                        : '0.2 mm HD — preširok kadar za pojedinačne prozore'}
+                    Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata · 0.4 mm Mat beli PLA — čiste
+                    glatke fasade (1:1 kao na štampi)
                   </div>
                   {previewSpec?.triangleCount > 0 && (
                     <div className="mono" style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 4 }}>
@@ -501,11 +419,11 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
           )}
         </div>
 
-        {/* RIGHT COLUMN: Architectural Configurator & Live RSD Pricing */}
+        {/* RIGHT COLUMN: Simple Size Selector & Standardized Setup Summary */}
         <div className="conf-panel">
           <div className="conf-group">
             <div className="conf-label">
-              <span>01 · Dimenzija rama</span>
+              <span>01 · Izaberi veličinu modela</span>
               <span>{price.size.leadDays}</span>
             </div>
             <div className="option-grid-2">
@@ -529,173 +447,31 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
           <div className="conf-group">
             <div className="conf-label">
-              <span>02 · Boja mat PLA filamenta</span>
-              <span>Uključeno · Jednobojni mat PLA</span>
+              <span>02 · Standardna izrada</span>
+              <span>Uključeno u cenu</span>
             </div>
-            <div className="swatch-row">
-              {MONOCHROME_SWATCHES.map((m) => (
-                <button
-                  key={m.id}
-                  className={`swatch-chip ${filamentId === m.id ? 'active' : ''}`}
-                  onClick={() => setFilamentId(m.id)}
-                >
-                  <span className="swatch-dot" style={{ background: m.hex }} />
-                  <span>{m.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="conf-group">
-            <div className="conf-label">
-              <span>03 · Količina detalja (dizna)</span>
-            </div>
-            <div className="option-grid-2">
-              {DETAIL_TIERS.map((dt) => (
-                <button
-                  key={dt.id}
-                  className={`option-tile ${detailTier === dt.id ? 'active' : ''}`}
-                  onClick={() => setDetailTier(dt.id)}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 13 }}>
-                    <span>{dt.name}</span>
-                    <span className="mono">{dt.id === 'hd' ? `+${formatRsd(price.size.hdExtraRsd)}` : '0 RSD'}</span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 3 }}>{dt.nozzle}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="conf-group">
-            <div className="conf-label">
-              <span>04 · Ram i pozadinsko LED svetlo</span>
-            </div>
-            <div className="swatch-row" style={{ marginTop: 0, marginBottom: 12 }}>
-              {SHOP_FRAMES.map((fr) => (
-                <button
-                  key={fr.id}
-                  className={`swatch-chip ${frameId === fr.id ? 'active' : ''}`}
-                  onClick={() => setFrameId(fr.id)}
-                >
-                  <span className="swatch-dot" style={{ background: fr.swatch }} />
-                  <span>
-                    {fr.name} ({fr.note})
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="option-grid-2">
-              <button
-                className={`option-tile ${!ledEnabled ? 'active' : ''}`}
-                onClick={() => setLedEnabled(false)}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13 }}>Bez LED trake</div>
-                <div style={{ fontSize: 11.5, color: 'var(--shop-muted)' }}>Klasično galerijsko svetlo</div>
-              </button>
-              <button
-                className={`option-tile ${ledEnabled ? 'active' : ''}`}
-                onClick={() => setLedEnabled(true)}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 13 }}>
-                  <span>Ugrađen donji LED</span>
-                  <span className="mono">+{formatRsd(price.size.ledExtraRsd)}</span>
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--shop-muted)' }}>Senke odozdo + USB-C dimer</div>
-              </button>
-            </div>
-            {ledEnabled && (
-              <div className="swatch-row">
-                {['warm', 'neutral', 'amber'].map((lid) => (
-                  <button
-                    key={lid}
-                    className={`swatch-chip ${ledPresetId === lid ? 'active' : ''}`}
-                    onClick={() => setLedPresetId(lid)}
-                  >
-                    <span className="swatch-dot" style={{ background: LED_PRESETS[lid].swatch }} />
-                    <span>{LED_PRESETS[lid].name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="conf-group">
-            <div className="conf-label">
-              <span>05 · Personalizacija (Posveta & Istaknuta zgrada)</span>
-            </div>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13.5, cursor: 'pointer', marginBottom: 10 }}>
-              <span>Gravirana pločica sa posvetom i koordinatama</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span className="mono" style={{ fontSize: 12 }}>+{formatRsd(PLAQUE_EXTRA_RSD)}</span>
-                <input type="checkbox" checked={includePlaque} onChange={(e) => setIncludePlaque(e.target.checked)} />
-              </span>
-            </label>
-            {includePlaque && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
-                <input
-                  className="shop-input"
-                  placeholder="Glavni naslov (npr. BEOGRAD)"
-                  value={plaqueTitle}
-                  onChange={(e) => setPlaqueTitle(e.target.value)}
-                />
-                <input
-                  className="shop-input"
-                  placeholder="Posveta / datum"
-                  value={plaqueSubtitle}
-                  onChange={(e) => setPlaqueSubtitle(e.target.value)}
-                />
-              </div>
-            )}
-
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}>
-              <span>Istakni jednu zgradu u posebnoj boji</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span className="mono" style={{ fontSize: 12 }}>+{formatRsd(HIGHLIGHT_EXTRA_RSD)}</span>
-                <input
-                  type="checkbox"
-                  checked={highlightEnabled}
-                  onChange={(e) => {
-                    setHighlightEnabled(e.target.checked);
-                    if (!e.target.checked) setPlacingHighlight(false);
-                  }}
-                />
-              </span>
-            </label>
-            {highlightEnabled && (
-              <div style={{ marginTop: 10 }}>
-                <div className="swatch-row" style={{ marginTop: 0, marginBottom: 10 }}>
-                  {HIGHLIGHT_COLORS.map((hc) => (
-                    <button
-                      key={hc.id}
-                      className={`swatch-chip ${highlightColor === hc.hex ? 'active' : ''}`}
-                      onClick={() => setHighlightColor(hc.hex)}
-                    >
-                      <span className="swatch-dot" style={{ background: hc.hex }} />
-                      <span>{hc.name}</span>
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="sbtn sbtn-outline sbtn-sm"
-                  onClick={() => setPlacingHighlight(!placingHighlight)}
-                >
-                  <Crosshair size={14} />
-                  {placingHighlight
-                    ? 'Klikni sada na objekat na mapi...'
-                    : highlightPos
-                      ? 'Zgrada označena — klikni da promeniš'
-                      : 'Označi zgradu klikom na mapi'}
-                </button>
-              </div>
-            )}
+            <ul
+              style={{
+                margin: 0,
+                padding: '12px 14px',
+                listStyle: 'none',
+                border: '1px solid var(--shop-line)',
+                background: '#faf8f4',
+                fontSize: 13,
+                lineHeight: 1.75,
+                color: 'var(--shop-ink-soft)',
+              }}
+            >
+              <li>• Mat beli PLA filament (0.4 mm · čiste arhitektonske mase)</li>
+              <li>• Crni galerijski ram spreman za zid ili sto</li>
+              <li>• Plava papirna podloga za reke i jezera</li>
+              <li>• Ručna provera modela u Beogradu pre štampe</li>
+            </ul>
           </div>
 
           <div style={{ paddingTop: 18 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
-              <span style={{ fontSize: 14, color: 'var(--shop-ink-soft)' }}>Ukupna cena konfiguracije</span>
+              <span style={{ fontSize: 14, color: 'var(--shop-ink-soft)' }}>Ukupna cena</span>
               <span className="mono" style={{ fontSize: 22, fontWeight: 600 }}>
                 {formatRsd(price.subtotalRsd)}
               </span>
@@ -723,14 +499,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               >
                 {[
                   { id: 1, label: 'Preuzimanje topografije i OpenStreetMap objekata' },
-                  {
-                    id: 2,
-                    label: `Konstrukcija STL mreže i simulacija ${detailTier === 'hd' ? '0.2 mm HD' : '0.4 mm'} dizne`,
-                  },
-                  {
-                    id: 3,
-                    label: `Provera zatvorenosti geometrije i slojeva (${detailTier === 'hd' ? '0.08' : '0.16'} mm)`,
-                  },
+                  { id: 2, label: 'Konstrukcija STL mreže i simulacija 0.4 mm dizne' },
+                  { id: 3, label: 'Provera zatvorenosti geometrije i slojeva (0.16 mm)' },
                   { id: 4, label: 'Supersampled studijsko renderovanje (1/3, 2/3, 3/3)' },
                   { id: 5, label: 'Priprema specifikacije za beogradsku radionicu' },
                 ].map((st) => {

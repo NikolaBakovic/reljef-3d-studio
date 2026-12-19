@@ -72,7 +72,7 @@ export default function Footer({ onNavigate }) {
           }}
         >
           <span>© {new Date().getFullYear()} RELJEF Studio Beograd · Sva prava zadržana</span>
-          <span className="mono">MAT PLA · 0.2MM HD · DODO PAYMENTS</span>
+          <span className="mono">MAT BELI PLA · 18 / 24 CM · DODO PAYMENTS</span>
         </div>
       </div>
     </footer>
