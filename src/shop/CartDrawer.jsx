@@ -156,7 +156,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                         </button>
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat beli PLA · Crni ram · 0.4 mm
+                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat beli reljef · Crni ram
                       </div>
                       {item.note && (
                         <div style={{ fontSize: 11.5, color: 'var(--shop-terracotta)', marginTop: 4 }}>

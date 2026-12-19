@@ -613,12 +613,13 @@ export class StudioViewport {
     ledEnabled = false,
     ledColor = '#ffb65c',
     useRayTracing = true,
-    rtSamples = 24,
+    rtSamples = 18,
     onProgress = null,
   } = {}) {
     const w = this.outerWidthMm || 200;
     const scale = w / 200;
     const shots = [];
+    const total = 5;
     const yieldFrame = () => new Promise((r) => requestAnimationFrame(r));
 
     this.applyStudioEnvironment({
@@ -628,73 +629,67 @@ export class StudioViewport {
       ledColor,
     });
 
-    // Shot 1: Clean Architectural Gallery Tabletop 3/4 View
-    onProgress?.(1, 3, 'Hero studio 3/4 kadar');
-    await yieldFrame();
-    this.applySceneStyle('cleanDesk');
-    this.applyStaging('tabletop', false);
-    if (this.lifestyleProps) this.lifestyleProps.visible = false;
-    this.camera.position.set(178 * scale, 162 * scale, 232 * scale);
-    this.controls.target.set(0, 8 * scale, 0);
-    this.controls.update();
-    const s1 = await this.captureStudioRender({
-      width: 1440,
-      height: 1080,
-      supersample: 1.5,
-      useRayTracing,
-      rtSamples,
-      onRtProgress: (s, t) => onProgress?.(1, 3, `GPU Ray-Tracing (${s}/${t})`),
-      caption,
-      subtitle,
-    });
-    shots.push({ id: 'hero', label: 'Studio 3/4 prikaz', dataUrl: s1.dataUrl, renderEngine: s1.renderEngine });
+    const angles = [
+      {
+        id: 'hero',
+        label: 'Glavni 3/4 ugao',
+        pos: [178 * scale, 162 * scale, 232 * scale],
+        target: [0, 8 * scale, 0],
+        withCaption: true,
+      },
+      {
+        id: 'opposite',
+        label: 'Suprotna strana',
+        pos: [-188 * scale, 154 * scale, -196 * scale],
+        target: [0, 8 * scale, 0],
+      },
+      {
+        id: 'horizon',
+        label: 'Niski ugao reljefa',
+        pos: [216 * scale, 64 * scale, 96 * scale],
+        target: [0, 10 * scale, 0],
+      },
+      {
+        id: 'detail',
+        label: 'Detalj izbliza',
+        pos: [106 * scale, 64 * scale, 126 * scale],
+        target: [0, 10 * scale, -4 * scale],
+      },
+      {
+        id: 'overhead',
+        label: 'Pogled odozgo',
+        pos: [14 * scale, 340 * scale, 62 * scale],
+        target: [0, 4 * scale, 0],
+      },
+    ];
 
-    // Shot 2: Architectural Macro Detail Close-Up
-    onProgress?.(2, 3, 'Makro detalj fasade i reljefa');
-    await yieldFrame();
-    this.applySceneStyle('cleanDesk');
-    this.applyStaging('tabletop', false);
-    if (this.lifestyleProps) this.lifestyleProps.visible = false;
-    this.camera.position.set(108 * scale, 62 * scale, 128 * scale);
-    this.controls.target.set(0, 12 * scale, -4 * scale);
-    this.controls.update();
-    const s2 = await this.captureStudioRender({
-      width: 1440,
-      height: 1080,
-      supersample: 1.5,
-      useRayTracing,
-      rtSamples,
-      onRtProgress: (s, t) => onProgress?.(2, 3, `GPU Ray-Tracing (${s}/${t})`),
-    });
-    shots.push({
-      id: 'detail',
-      label: 'Arhitektonski detalj izbliza',
-      dataUrl: s2.dataUrl,
-      renderEngine: s2.renderEngine,
-    });
-
-    // Shot 3: Gallery Wall (or Evening Sculptural LED Wall)
-    onProgress?.(3, 3, ledEnabled ? 'Noćni zidni prikaz sa LED svetlom' : 'Galerijski prikaz na zidu');
-    await yieldFrame();
-    this.applySceneStyle('galleryWall');
-    this.applyStaging('wall', false);
-    this.camera.position.set(86 * scale, 136 * scale, 365 * scale);
-    this.controls.target.set(0, 125, 0);
-    this.controls.update();
-    const s3 = await this.captureStudioRender({
-      width: 1440,
-      height: 1080,
-      supersample: 1.5,
-      useRayTracing,
-      rtSamples,
-      onRtProgress: (s, t) => onProgress?.(3, 3, `GPU Ray-Tracing (${s}/${t})`),
-    });
-    shots.push({
-      id: 'wall',
-      label: ledEnabled ? 'Na zidu — LED osvetljenje odozdo' : 'Galerijski prikaz na zidu',
-      dataUrl: s3.dataUrl,
-      renderEngine: s3.renderEngine,
-    });
+    for (let i = 0; i < angles.length; i++) {
+      const a = angles[i];
+      const step = i + 1;
+      onProgress?.(step, total, a.label);
+      await yieldFrame();
+      this.applySceneStyle('cleanDesk');
+      this.applyStaging('tabletop', false);
+      if (this.lifestyleProps) this.lifestyleProps.visible = false;
+      this.camera.position.set(a.pos[0], a.pos[1], a.pos[2]);
+      this.controls.target.set(a.target[0], a.target[1], a.target[2]);
+      this.controls.update();
+      const shot = await this.captureStudioRender({
+        width: 1440,
+        height: 1080,
+        supersample: 1.5,
+        useRayTracing,
+        rtSamples,
+        onRtProgress: (s, t) => onProgress?.(step, total, `${a.label} (${s}/${t})`),
+        ...(a.withCaption ? { caption, subtitle } : {}),
+      });
+      shots.push({
+        id: a.id,
+        label: a.label,
+        dataUrl: shot.dataUrl,
+        renderEngine: shot.renderEngine,
+      });
+    }
 
     // Reset cleanly to studio tabletop view
     if (this.lifestyleProps) this.lifestyleProps.visible = false;

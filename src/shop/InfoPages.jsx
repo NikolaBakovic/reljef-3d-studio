@@ -56,8 +56,7 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Rok izrade i slanja</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Svi modeli (18 × 18 cm i 24 × 24 cm, 0.4 mm mat beli PLA) izrađuju se za 3–5 radnih dana u našoj
-              radionici u Beogradu.
+              Svi modeli (18 × 18 cm i 24 × 24 cm) izrađuju se za 3–5 radnih dana u našoj radionici u Beogradu.
             </p>
           </div>
         </div>

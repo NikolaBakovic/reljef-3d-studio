@@ -113,7 +113,7 @@ export const SHOP_SIZES = [
     mm: 180,
     code: 'S',
     label: '18 × 18 cm',
-    tileNote: 'Štampa iz 1 komada · 0.4 mm Mat beli PLA',
+    tileNote: 'Izrađeno iz jednog komada · crni ram uključen',
     baseRsd: 5900,
     colorExtraRsd: 0,
     hdExtraRsd: 0,
@@ -125,7 +125,7 @@ export const SHOP_SIZES = [
     mm: 240,
     code: 'M',
     label: '24 × 24 cm',
-    tileNote: 'Štampa iz 1 komada · 0.4 mm Mat beli PLA',
+    tileNote: 'Izrađeno iz jednog komada · crni ram uključen',
     badge: 'Najčešći izbor',
     baseRsd: 8900,
     colorExtraRsd: 0,
@@ -187,7 +187,7 @@ export function calculateOrderPrice(cfg = {}) {
   const totalEur = Math.max(10, Math.round((subtotalRsd / RSD_PER_EUR) * 100) / 100);
 
   const breakdown = [
-    { label: `Reljef ${size.label} (Mat beli PLA · crni ram · 0.4 mm)`, amountRsd: baseRsd },
+    { label: `Reljef ${size.label} (Mat beli reljef · crni ram)`, amountRsd: baseRsd },
   ];
 
   return {
@@ -285,27 +285,23 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
 
 export const FAQ_ITEMS = [
   {
-    q: 'Zašto u konfiguratoru dobijam 3 studijske slike umesto slobodnog 3D modela?',
-    a: 'Fizički 3D reljef posmatrate sa zida ili stola iz ključnih uglova — pod prirodnim svetlom koje ističe dubinu ulica i senke. Tri pažljivo kadrirana studijska rendera (3/4 pogled, makro detalj i prikaz u prostoru) realno pokazuju kako će gotov ram izgledati i štite samu geometriju dok naš tim ne pripremi fajl za štampu.',
+    q: 'Šta dobijam u pregledu pre poručivanja?',
+    a: 'Za svaku lokaciju koju izabereš dobijaš 5 studijskih slika iz različitih uglova i 360° animaciju gradnje, plus polje za napomenu našem timu pre izrade.',
   },
   {
-    q: 'Šta ako mi se na pregledu neki detalj, reka ili zgrada ne dopadne?',
-    a: 'Ispod generisanih pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj beogradskoj radionici lično pregledamo pre nego što krene 3D štampa — po potrebi ručno korigujemo kadar, visinu objekta ili most i pošaljemo vam potvrdu pre izrade.',
+    q: 'Šta ako želim izmenu na modelu pre izrade?',
+    a: 'Ispod pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj beogradskoj radionici lično pregledamo pre izrade i po potrebi korigujemo kadar, most ili detalj.',
   },
   {
-    q: 'Koja je razlika između manjeg (18 × 18 cm) i većeg (24 × 24 cm) modela?',
-    a: 'Oba formata štampamo iz jednog komada na 0.4 mm dizni od mat belog PLA filamenta, u crnom galerijskom ramu sa svetloplavom papirnom podlogom za reke. Model od 24 × 24 cm ima oko 78% veću površinu, pa ulice, parkovi i objekti izlaze krupnije i još čitljivije na zidu.',
+    q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
+    a: 'Oba formata dolaze u mat beloj boji, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm je idealan za radni sto ili policu, dok 24 × 24 cm ima oko 78% veću površinu i snažniji utisak na zidu.',
   },
   {
-    q: 'U kojoj boji i ramu stiže gotov reljef?',
-    a: 'Svi modeli iz standardne ponude dolaze u bezvremenskoj kombinaciji: jednobojni mat beli PLA reljef, spušteno korito reke sa svetloplavim galerijskim papirom i mat crni ram spreman za kačenje na zid ili postavljanje na policu.',
+    q: 'Koliko traje izrada i isporuka u Srbiji?',
+    a: 'Ručna izrada u Beogradu traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
   },
   {
-    q: 'Gde se izrađuju reljefi i koliko traje isporuka u Srbiji?',
-    a: 'Svaki RELJEF model se projektuje, 3D štampa mat belim PLA filamentom, ručno čisti, kombinuje sa podlogom za reku i uramljuje u našoj radionici u Beogradu. Izrada traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana u zaštitnom pakovanju.',
-  },
-  {
-    q: 'Kako funkcioniše plaćanje karticom preko DodoPayments-a?',
-    a: 'Nakon potvrde u korpi otvara se bezbedna DodoPayments stranica gde plaćate Visa, Mastercard ili Apple Pay / Google Pay karticama. Odmah dobijate broj porudžbine, a po obradi u radionici i potvrdu pre puštanja u štampu.',
+    q: 'Kako funkcioniše plaćanje karticom?',
+    a: 'Nakon potvrde u korpi otvara se bezbedna DodoPayments stranica gde plaćaš Visa, Mastercard ili Apple Pay / Google Pay karticama.',
   },
 ];

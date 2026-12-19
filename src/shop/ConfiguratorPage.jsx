@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Search, ShoppingBag, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, Check, Play, RotateCcw, Search, ShoppingBag, X } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
 import {
   CURATED_LOCATIONS,
@@ -31,12 +31,14 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const ledEnabled = false;
   const includePlaque = false;
 
-  // Preview state (3 curated static studio shots, NO free 3D orbit viewer for buyers)
+  // Preview state (5 curated static angles + 360° build animation, NO free 3D orbit viewer for buyers)
   const [generating, setGenerating] = useState(false);
   const [pipelineStage, setPipelineStage] = useState(0);
   const [progressText, setProgressText] = useState('');
   const [previewShots, setPreviewShots] = useState(null);
   const [activeShotIdx, setActiveShotIdx] = useState(0);
+  const [viewMode, setViewMode] = useState('photos'); // 'photos' | 'animation'
+  const [animState, setAnimState] = useState({ playing: false, completed: false, stageLabel: '', progress: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const [previewSpec, setPreviewSpec] = useState(null);
   const [note, setNote] = useState('');
@@ -44,6 +46,122 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [addedToast, setAddedToast] = useState(false);
 
   const offscreenHostRef = useRef(null);
+  const lastMapDataRef = useRef(null);
+  const animHostRef = useRef(null);
+  const animStudioRef = useRef(null);
+
+  const buildStandardModel = useCallback(
+    (mapData, tuned) =>
+      buildCityModel(mapData, {
+        printSizeMm: 200, // Keep camera proportions crisp inside studio viewport; final output scales to selected format
+        renderStyle,
+        filamentId,
+        riverPaperId: 'skyBlue',
+        frameId,
+        heightScale: tuned.heightScale,
+        terrainExaggeration: tuned.terrainExaggeration,
+        includeMainRoads: tuned.includeMainRoads,
+        includeFootways: tuned.includeFootways,
+        includeBridges: tuned.includeBridges,
+        includeRailways: tuned.includeRailways,
+        includePiers: tuned.includePiers,
+        includePlatforms: tuned.includePlatforms,
+        includePools: tuned.includePools,
+        includeSilos: tuned.includeSilos,
+        includePitches: tuned.includePitches,
+        includePitchLines: tuned.includePitchLines,
+        cutoutRivers: true,
+        baseThicknessMm: tuned.baseThicknessMm,
+        riverDepthMm: tuned.riverDepthMm,
+        includeParkTrees: true,
+        includeBoulevardTrees: true,
+        treeDensity: tuned.treeDensity,
+        treeScale: tuned.treeScale,
+        includeWindows: tuned.includeWindows,
+        includeWindowsInStl: tuned.includeWindowsInStl,
+        windowMinHeightM: tuned.windowMinHeightM,
+        windowScale: tuned.windowScale,
+        windowDepthMm: tuned.windowDepthMm,
+        includeRoofDetails: tuned.includeRoofDetails,
+        enhanceRoofs: true,
+        enhanceLandmarks: true,
+        nozzleMm: tuned.nozzleMm,
+        bridgeGuardrails: tuned.bridgeGuardrails,
+        minBuildingAreaMm2: tuned.minBuildingAreaMm2,
+        simpleTreeDomes: tuned.simpleTreeDomes,
+        includePlaque: false,
+        highlightBuilding: null,
+        ledEnabled: false,
+      }),
+    []
+  );
+
+  const startAnimOnStudio = useCallback((studio) => {
+    if (!studio) return;
+    setAnimState({ playing: true, completed: false, stageLabel: 'Priprema gradnje...', progress: 0 });
+    studio.startAssemblyAnimation({
+      onUpdate: (st) => {
+        setAnimState({
+          playing: true,
+          completed: false,
+          stageLabel: st.stageLabel || '',
+          progress: st.progress || 0,
+        });
+      },
+      onComplete: () => {
+        if (animStudioRef.current?.controls) {
+          animStudioRef.current.controls.enabled = false;
+        }
+        setAnimState((prev) => ({
+          ...prev,
+          playing: false,
+          completed: true,
+          stageLabel: 'Završni pregled',
+          progress: 1,
+        }));
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (viewMode !== 'animation' || !previewShots || !animHostRef.current || !lastMapDataRef.current) {
+      if (animStudioRef.current) {
+        animStudioRef.current.dispose();
+        animStudioRef.current = null;
+      }
+      return;
+    }
+
+    const { mapData, tuned } = lastMapDataRef.current;
+    const built = buildStandardModel(mapData, tuned);
+    const animStudio = new StudioViewport(animHostRef.current, { staticOnly: false });
+    animStudioRef.current = animStudio;
+    animStudio.setModel(built.visualGroup, built.metrics.outerWidthMm, built.metrics.outerDepthMm);
+    animStudio.applyStudioEnvironment({
+      filamentId: 'matteWhite',
+      eveningMood: false,
+      ledEnabled: false,
+    });
+    animStudio.applySceneStyle('cleanDesk');
+    animStudio.applyStaging('tabletop', false);
+    if (animStudio.lifestyleProps) animStudio.lifestyleProps.visible = false;
+    if (animStudio.controls) animStudio.controls.enabled = false;
+
+    startAnimOnStudio(animStudio);
+
+    return () => {
+      if (animStudioRef.current) {
+        animStudioRef.current.dispose();
+        animStudioRef.current = null;
+      }
+    };
+  }, [viewMode, previewShots, buildStandardModel, startAnimOnStudio]);
+
+  function handleReplayAnimation() {
+    if (animStudioRef.current) {
+      startAnimOnStudio(animStudioRef.current);
+    }
+  }
 
   useEffect(() => {
     if (!initialLocation) return;
@@ -86,10 +204,15 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     setGenerating(true);
     setPipelineStage(1);
     setAddedToast(false);
+    setViewMode('photos');
+    if (animStudioRef.current) {
+      animStudioRef.current.dispose();
+      animStudioRef.current = null;
+    }
     let studio = null;
     const yieldUi = (ms = 80) => new Promise((r) => setTimeout(r, ms));
     try {
-      setProgressText('1/5 · Preuzimanje topografije i OpenStreetMap objekata...');
+      setProgressText('1/5 · Preuzimanje mape i reljefa terena...');
       const res = await fetch('/api/map-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -99,65 +222,24 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       if (!res.ok) throw new Error(mapData.error || 'Lokacija nije mogla biti učitana.');
 
       const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm });
+      lastMapDataRef.current = { mapData, tuned };
 
       setPipelineStage(2);
-      setProgressText('2/5 · Konstrukcija STL mreže i simulacija 0.4 mm dizne...');
+      setProgressText('2/5 · Oblikovanje zgrada, ulica i reka...');
       const lms = findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters);
       if (lms.some((l) => l.stlUrl)) {
         await loadLandmarkGeometries(lms);
       }
       await yieldUi(110);
 
-      const built = buildCityModel(mapData, {
-        printSizeMm: 200, // Keep camera proportions crisp cleanly inside studio viewport; spec scales to selected frame!
-        renderStyle,
-        filamentId,
-        riverPaperId: 'skyBlue',
-        frameId,
-        heightScale: tuned.heightScale,
-        terrainExaggeration: tuned.terrainExaggeration,
-        includeMainRoads: tuned.includeMainRoads,
-        includeFootways: tuned.includeFootways,
-        includeBridges: tuned.includeBridges,
-        includeRailways: tuned.includeRailways,
-        includePiers: tuned.includePiers,
-        includePlatforms: tuned.includePlatforms,
-        includePools: tuned.includePools,
-        includeSilos: tuned.includeSilos,
-        includePitches: tuned.includePitches,
-        includePitchLines: tuned.includePitchLines,
-        cutoutRivers: true,
-        baseThicknessMm: tuned.baseThicknessMm,
-        riverDepthMm: tuned.riverDepthMm,
-        includeParkTrees: true,
-        includeBoulevardTrees: true,
-        treeDensity: tuned.treeDensity,
-        treeScale: tuned.treeScale,
-        includeWindows: tuned.includeWindows,
-        includeWindowsInStl: tuned.includeWindowsInStl,
-        windowMinHeightM: tuned.windowMinHeightM,
-        windowScale: tuned.windowScale,
-        windowDepthMm: tuned.windowDepthMm,
-        includeRoofDetails: tuned.includeRoofDetails,
-        enhanceRoofs: true,
-        enhanceLandmarks: true,
-        nozzleMm: tuned.nozzleMm,
-        bridgeGuardrails: tuned.bridgeGuardrails,
-        minBuildingAreaMm2: tuned.minBuildingAreaMm2,
-        simpleTreeDomes: tuned.simpleTreeDomes,
-        includePlaque: false,
-        highlightBuilding: null,
-        ledEnabled: false,
-      });
+      const built = buildStandardModel(mapData, tuned);
 
       setPipelineStage(3);
-      setProgressText(
-        `3/5 · Provera zatvorenosti STL geometrije i slojeva (${built.metrics.layerHeightMm} mm)...`
-      );
+      setProgressText('3/5 · Priprema kompozicije u ramu...');
       await yieldUi(130);
 
       setPipelineStage(4);
-      setProgressText('4/5 · Supersampled studijsko renderovanje kadra (1/3)...');
+      setProgressText('4/5 · Renderovanje 5 studijskih uglova (1/5)...');
       studio = new StudioViewport(offscreenHostRef.current, { staticOnly: true });
       studio.setModel(built.visualGroup, built.metrics.outerWidthMm, built.metrics.outerDepthMm);
       studio.applyStudioEnvironment({
@@ -172,34 +254,25 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled: false,
         useRayTracing: true,
-        rtSamples: 24,
+        rtSamples: 18,
         onProgress: (step, total, label) => {
-          setProgressText(`4/5 · Studio renderovanje (${step}/${total}): ${label}`);
+          setProgressText(`4/5 · Renderovanje (${step}/${total}): ${label}`);
         },
       });
 
       setPipelineStage(5);
-      setProgressText('5/5 · Priprema specifikacije za beogradsku radionicu...');
+      setProgressText('5/5 · Priprema pregleda i animacije gradnje...');
       await yieldUi(90);
 
-      const areaScale = Math.pow(printSizeMm / 200, 2);
       setPreviewShots({ shots, signature: configSignature });
       setActiveShotIdx(0);
+      setViewMode('photos');
       setPreviewSpec({
         buildings: built.metrics.renderedBuildings,
-        trees: built.metrics.renderedTrees,
         scaleText: tuned.scaleText,
-        nozzleMm: tuned.nozzleMm,
-        layerHeightMm: built.metrics.layerHeightMm,
-        triangleCount: built.metrics.triangleCount,
-        estimatedFilamentGrams: Math.max(18, Math.round(built.metrics.estimatedFilamentGrams * areaScale)),
-        estimatedPrintHours: Number(Math.max(1.2, built.metrics.estimatedPrintHours * areaScale).toFixed(1)),
-        dimensionsMm: built.metrics.dimensionsMm,
-        includeWindows: false,
-        renderEngine: shots[0]?.renderEngine || 'webgl-gtao',
       });
     } catch (err) {
-      setError(err.message || 'Greška pri generisanju studijskih pregleda.');
+      setError(err.message || 'Greška pri generisanju pregleda.');
     } finally {
       if (studio) studio.dispose();
       setGenerating(false);
@@ -239,7 +312,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       <div style={{ paddingTop: 34, paddingBottom: 22, borderBottom: '1px solid var(--shop-line)' }}>
         <div className="shop-kicker">KONFIGURATOR PO MERI · BEOGRADSKA RADIONICA</div>
         <h1 className="serif" style={{ fontSize: 44, margin: 0, lineHeight: 1.05 }}>
-          Izaberi mesto, generiši 3 studijska pregleda i poruči
+          Izaberi mesto, pregledaj 5 uglova i poruči
         </h1>
       </div>
 
@@ -340,26 +413,20 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
             </div>
           </div>
 
-          {/* 3-Shot Static Render Preview Result */}
+          {/* 5-Shot Static Render Preview & 360° Assembly Animation */}
           {previewShots && (
             <div className="preview-studio-box">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
                 <div>
                   <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)' }}>
-                    STUDIJSKI PREGLED · {previewShots.shots[activeShotIdx]?.label?.toUpperCase()}
+                    {viewMode === 'animation'
+                      ? 'ANIMACIJA GRADNJE · 360° PREGLED'
+                      : `STUDIJSKI PREGLED · ${previewShots.shots[activeShotIdx]?.label?.toUpperCase()}`}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--shop-ink-soft)', marginTop: 2 }}>
-                    Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata · 0.4 mm Mat beli PLA — čiste
-                    glatke fasade (1:1 kao na štampi)
+                    Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata · {printSizeMm / 10} ×{' '}
+                    {printSizeMm / 10} cm
                   </div>
-                  {previewSpec?.triangleCount > 0 && (
-                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--shop-muted)', marginTop: 4 }}>
-                      STL mreža: {previewSpec.triangleCount.toLocaleString('sr-RS')} trouglova · Procena štampe: ~
-                      {previewSpec.estimatedPrintHours} h · ~{previewSpec.estimatedFilamentGrams} g Mat PLA · Sloj{' '}
-                      {previewSpec.layerHeightMm || 0.16} mm ·{' '}
-                      {previewSpec.renderEngine === 'gpu-pathtracer' ? 'GPU Ray-Tracing' : 'Studio Supersampled'}
-                    </div>
-                  )}
                 </div>
                 {isStale && (
                   <button className="sbtn sbtn-outline sbtn-sm" onClick={handleGenerateThreePreviews}>
@@ -368,31 +435,78 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 )}
               </div>
 
-              <img
-                src={previewShots.shots[activeShotIdx]?.dataUrl}
-                alt={previewShots.shots[activeShotIdx]?.label}
-                className="preview-main-img"
-                onClick={() => setLightboxUrl(previewShots.shots[activeShotIdx]?.dataUrl)}
-              />
-
-              <div className="preview-thumbs">
-                {previewShots.shots.map((sh, i) => (
-                  <button
-                    key={sh.id}
-                    className={`preview-thumb ${activeShotIdx === i ? 'active' : ''}`}
-                    onClick={() => setActiveShotIdx(i)}
-                  >
-                    <img src={sh.dataUrl} alt={sh.label} />
-                    <div className="preview-thumb-cap">
-                      0{i + 1}. {sh.label}
-                    </div>
-                  </button>
-                ))}
+              <div className="preview-mode-bar">
+                <button
+                  type="button"
+                  className={`preview-mode-btn ${viewMode === 'photos' ? 'active' : ''}`}
+                  onClick={() => setViewMode('photos')}
+                >
+                  <Camera size={14} />
+                  <span>5 uglova rendera</span>
+                </button>
+                <button
+                  type="button"
+                  className={`preview-mode-btn ${viewMode === 'animation' ? 'active' : ''}`}
+                  onClick={() => setViewMode('animation')}
+                >
+                  <Play size={14} />
+                  <span>Animacija gradnje (360°)</span>
+                </button>
               </div>
+
+              {viewMode === 'photos' ? (
+                <>
+                  <img
+                    src={previewShots.shots[activeShotIdx]?.dataUrl}
+                    alt={previewShots.shots[activeShotIdx]?.label}
+                    className="preview-main-img"
+                    onClick={() => setLightboxUrl(previewShots.shots[activeShotIdx]?.dataUrl)}
+                  />
+
+                  <div className="preview-thumbs">
+                    {previewShots.shots.map((sh, i) => (
+                      <button
+                        key={sh.id}
+                        className={`preview-thumb ${activeShotIdx === i ? 'active' : ''}`}
+                        onClick={() => setActiveShotIdx(i)}
+                      >
+                        <img src={sh.dataUrl} alt={sh.label} />
+                        <div className="preview-thumb-cap">
+                          0{i + 1}. {sh.label}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="preview-anim-stage">
+                  <div ref={animHostRef} className="preview-anim-canvas" />
+                  <div className="preview-anim-hud">
+                    <div className="preview-anim-hud-row">
+                      <span>{animState.stageLabel || 'Animacija gradnje'}</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                        <span>{Math.round((animState.progress || 0) * 100)}%</span>
+                        {animState.completed && (
+                          <button type="button" className="preview-anim-replay" onClick={handleReplayAnimation}>
+                            <RotateCcw size={12} />
+                            Pusti ponovo
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                    <div className="preview-anim-bar">
+                      <div
+                        className="preview-anim-bar-fill"
+                        style={{ width: `${Math.round((animState.progress || 0) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div style={{ marginTop: 18 }}>
                 <label className="conf-label" htmlFor="craft-note">
-                  <span>Napomena za naš tim pre štampe (opciono)</span>
+                  <span>Napomena za naš tim pre izrade (opciono)</span>
                 </label>
                 <textarea
                   id="craft-note"
@@ -462,10 +576,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 color: 'var(--shop-ink-soft)',
               }}
             >
-              <li>• Mat beli PLA filament (0.4 mm · čiste arhitektonske mase)</li>
+              <li>• Mat beli arhitektonski reljef iz jednog komada</li>
               <li>• Crni galerijski ram spreman za zid ili sto</li>
-              <li>• Plava papirna podloga za reke i jezera</li>
-              <li>• Ručna provera modela u Beogradu pre štampe</li>
+              <li>• Svetloplava papirna podloga za reke i jezera</li>
+              <li>• Ručna provera modela u Beogradu pre izrade</li>
             </ul>
           </div>
 
@@ -484,7 +598,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               onClick={handleGenerateThreePreviews}
             >
               <Camera size={16} />
-              {generating ? progressText || 'Generišem 3 studijska pregleda...' : 'Generiši 3 studijska pregleda'}
+              {generating ? progressText || 'Generišem 5 pregleda i animaciju...' : 'Generiši 5 pregleda i animaciju'}
             </button>
 
             {generating && (
@@ -498,11 +612,11 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 }}
               >
                 {[
-                  { id: 1, label: 'Preuzimanje topografije i OpenStreetMap objekata' },
-                  { id: 2, label: 'Konstrukcija STL mreže i simulacija 0.4 mm dizne' },
-                  { id: 3, label: 'Provera zatvorenosti geometrije i slojeva (0.16 mm)' },
-                  { id: 4, label: 'Supersampled studijsko renderovanje (1/3, 2/3, 3/3)' },
-                  { id: 5, label: 'Priprema specifikacije za beogradsku radionicu' },
+                  { id: 1, label: 'Preuzimanje mape i reljefa terena' },
+                  { id: 2, label: 'Oblikovanje zgrada, ulica i reka' },
+                  { id: 3, label: 'Priprema 3D kompozicije u ramu' },
+                  { id: 4, label: 'Renderovanje 5 studijskih uglova (1/5 – 5/5)' },
+                  { id: 5, label: 'Priprema pregleda i animacije gradnje' },
                 ].map((st) => {
                   const isDone = pipelineStage > st.id;
                   const isActive = pipelineStage === st.id;
