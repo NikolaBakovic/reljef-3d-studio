@@ -766,7 +766,9 @@ export default function StudioApp({ onNavigate }) {
         <div className="brand">
           <div className="brand-mark">M</div>
           <div>
-            <div className="brand-title">MAKETA · Pro Studio</div>
+            <div className="brand-title">
+              MAKETA<span className="hide-on-mobile"> · Pro Studio</span>
+            </div>
             <div className="brand-sub">Jednobojni 3D print · Izrezana reka (papir) · LED pozadinsko svetlo</div>
           </div>
         </div>

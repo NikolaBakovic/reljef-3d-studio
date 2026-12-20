@@ -561,10 +561,16 @@
   align-items: start;
 }
 
+.conf-layout > * {
+  min-width: 0;
+}
+
 .conf-map-card {
   background: var(--shop-card);
   border: 1px solid var(--shop-line);
   padding: 18px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .conf-map-frame {
@@ -1088,6 +1094,8 @@
 .conf-city-chips {
   margin-top: 0;
   margin-bottom: 12px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .conf-range-row {
@@ -1223,7 +1231,7 @@
   .conf-layout,
   .spec-table-grid,
   .compare-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .curated-grid,
@@ -1508,6 +1516,8 @@
 
   .conf-panel {
     padding: 16px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .option-tile-head {
@@ -1517,6 +1527,8 @@
 
   .preview-studio-box {
     padding: 14px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .preview-mode-bar {

@@ -1058,7 +1058,7 @@ input[type='range'] {
   position: fixed;
   top: 58px;
   right: 10px;
-  z-index: 820;
+  z-index: 860;
   min-width: 230px;
   max-width: calc(100vw - 20px);
   background: var(--bg-card);
@@ -1166,6 +1166,7 @@ input[type='range'] {
     height: 54px;
     padding: 0 10px;
     gap: 8px;
+    z-index: 750;
   }
 
   .brand {
@@ -1231,6 +1232,8 @@ input[type='range'] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    position: relative;
+    z-index: 870;
   }
 
   .studio-body {
