@@ -39,6 +39,7 @@ import {
   RIVER_PAPER_COLORS,
 } from '../engine/themes.js';
 import { buildCityModel, exportPrintReadySTL } from '../engine/modelBuilder.js';
+import { BAMBU_LAYER_PRESETS, exportBambuProject3MF } from '../engine/bambu3mfExporter.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 
@@ -105,13 +106,15 @@ export default function StudioApp({ onNavigate }) {
   const [treeDensity, setTreeDensity] = useState(1.0);
   const [treeScale, setTreeScale] = useState(1.0);
 
-  const [includeWindows, setIncludeWindows] = useState(true);
-  const [includeWindowsInStl, setIncludeWindowsInStl] = useState(true);
+  const [includeWindows, setIncludeWindows] = useState(false);
+  const [includeWindowsInStl, setIncludeWindowsInStl] = useState(false);
   const [windowMinHeightM, setWindowMinHeightM] = useState(10.5);
   const [windowScale, setWindowScale] = useState(1.0);
   const [windowDepthMm, setWindowDepthMm] = useState(0.16);
-  const [includeRoofDetails, setIncludeRoofDetails] = useState(true);
-  const [nozzleMm, setNozzleMm] = useState(0.2);
+  const [includeRoofDetails, setIncludeRoofDetails] = useState(false);
+  const [nozzleMm, setNozzleMm] = useState(0.4);
+  const [bambuLayerId, setBambuLayerId] = useState('0.16');
+  const [exporting3mf, setExporting3mf] = useState(false);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
   const [includePlaque, setIncludePlaque] = useState(false);
@@ -168,6 +171,14 @@ export default function StudioApp({ onNavigate }) {
   const [emailError, setEmailError] = useState('');
 
   const viewportRef = useRef(null);
+
+  useEffect(() => {
+    const key = nozzleMm >= 0.35 ? '0.4' : '0.2';
+    const presets = BAMBU_LAYER_PRESETS[key];
+    if (!presets.some((p) => p.id === bambuLayerId)) {
+      setBambuLayerId(key === '0.4' ? '0.16' : '0.10');
+    }
+  }, [nozzleMm, bambuLayerId]);
 
   useEffect(() => {
     fetch('/api/config/email-status')
@@ -610,6 +621,33 @@ export default function StudioApp({ onNavigate }) {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  async function handleDownloadBambu3mf() {
+    if (!builtModel?.printMesh || exporting3mf) return;
+    setExporting3mf(true);
+    try {
+      await new Promise((r) => setTimeout(r, 24));
+      const slug = (plaqueTitle || 'maketa-reljef')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'maketa-reljef';
+      const filamentHex = FILAMENT_COLORS[filamentId]?.color || '#FFFFFF';
+      const { blob } = exportBambuProject3MF(builtModel.printMesh, {
+        modelName: `${slug}-${printSizeMm}mm`,
+        nozzleMm,
+        layerPresetId: bambuLayerId,
+        filamentHex,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${slug}-${printSizeMm}mm-bambu-a1.3mf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      setExporting3mf(false);
+    }
+  }
+
   async function handleSendEmail(e) {
     e.preventDefault();
     setEmailError('');
@@ -763,6 +801,15 @@ export default function StudioApp({ onNavigate }) {
           >
             <Camera size={14} />
             {capturingRender ? 'Render...' : 'Studio Render'}
+          </button>
+          <button
+            className="btn btn-accent btn-sm"
+            disabled={!builtModel || exporting3mf}
+            onClick={handleDownloadBambu3mf}
+            title="Preuzmi gotov Bambu Studio .3mf projekat sa Arachne + Lightning podešavanjima za A1"
+          >
+            <Download size={14} />
+            {exporting3mf ? 'Pakujem .3mf...' : 'Bambu .3mf'}
           </button>
           <button
             className="btn btn-primary btn-sm"
@@ -1986,6 +2033,77 @@ export default function StudioApp({ onNavigate }) {
                 <div className="panel-section">
                   <div className="section-header">
                     <span className="section-title">
+                      <Download size={13} />
+                      Bambu Lab A1 — Gotov .3mf Projekat
+                    </span>
+                  </div>
+
+                  <p className="section-hint" style={{ margin: 0, lineHeight: 1.5 }}>
+                    Direktno otvori u <strong>Bambu Studiju</strong> i klikni <strong>Slice plate → Print plate</strong> — sva podešavanja su već upisana unutra.
+                  </p>
+
+                  <div className="field">
+                    <span className="field-label">Visina sloja (dizna {nozzleMm >= 0.35 ? '0.4' : '0.2'} mm)</span>
+                    <div
+                      className="frame-grid"
+                      style={{
+                        gridTemplateColumns:
+                          nozzleMm >= 0.35 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
+                      }}
+                    >
+                      {BAMBU_LAYER_PRESETS[nozzleMm >= 0.35 ? '0.4' : '0.2'].map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`frame-card ${bambuLayerId === preset.id ? 'active' : ''}`}
+                          onClick={() => setBambuLayerId(preset.id)}
+                        >
+                          <span>{preset.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: '#5a554c',
+                      background: '#f5f2ec',
+                      border: '1px solid #e4ddd0',
+                      borderRadius: 8,
+                      padding: '8px 10px',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Bambu Lab A1 · {nozzleMm >= 0.35 ? '0.4' : '0.2'} mm · <strong>Arachne</strong> · <strong>Lightning 15%</strong> · Top {nozzleMm >= 0.35 ? '3' : '5'} / Bottom {nozzleMm >= 0.35 ? '2' : '4'} · Support OFF · Bez brima
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-accent btn-full"
+                    disabled={!builtModel || exporting3mf}
+                    onClick={handleDownloadBambu3mf}
+                  >
+                    <Download size={15} />
+                    {exporting3mf
+                      ? 'Pakujem Bambu .3mf projekat...'
+                      : 'Preuzmi Bambu .3mf (spreman za Slice)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-full btn-sm"
+                    disabled={!builtModel}
+                    onClick={handleDownloadStlDirect}
+                  >
+                    <Download size={14} />
+                    Preuzmi običan Binary .STL
+                  </button>
+                </div>
+
+                <div className="panel-section">
+                  <div className="section-header">
+                    <span className="section-title">
                       <Mail size={13} />
                       Pošalji 3D STL za Štampu na Mejl
                     </span>
@@ -2075,16 +2193,6 @@ export default function StudioApp({ onNavigate }) {
                     >
                       <Send size={15} />
                       {sendingEmail ? 'Pakujem STL i šaljem na mejl...' : 'Pošalji 3D Fajl + Render na Mejl'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-full btn-sm"
-                      disabled={!builtModel}
-                      onClick={handleDownloadStlDirect}
-                    >
-                      <Download size={14} />
-                      Preuzmi Binary .STL direktno na računar
                     </button>
                   </form>
 
