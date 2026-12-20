@@ -10,11 +10,11 @@ export default function Footer({ onNavigate }) {
               MAKETA
             </div>
             <p style={{ color: '#b7afa3', fontSize: 13.5, lineHeight: 1.65, maxWidth: 340, margin: '0 0 14px' }}>
-              Domaći arhitektonski studio u Beogradu. Svaku maketu projektujemo iz realnih topografskih podataka,
-              ručno proveravamo pre izrade i uramljujemo u Srbiji.
+              Domaći arhitektonski studio u Srbiji. Svaku maketu projektujemo iz realnih topografskih podataka,
+              ručno proveravamo pre izrade i uramljujemo kod nas.
             </p>
             <div className="mono" style={{ fontSize: 11, color: '#8d867a' }}>
-              44.8125° N · 20.4612° E · RUČNA IZRADA U SRBIJI
+              DOMAĆI BREND · RUČNA IZRADA U SRBIJI
             </div>
           </div>
 
@@ -53,9 +53,9 @@ export default function Footer({ onNavigate }) {
               Plaćanje & Podrška
             </div>
             <div style={{ fontSize: 13, color: '#b7afa3', lineHeight: 1.65 }}>
-              Visa · Mastercard · Apple Pay preko DodoPayments sigurnog procesora.
+              Plaćanje pouzećem kuriru pri preuzimanju širom Srbije.
               <br />
-              studio@maketa.rs · Beograd
+              studio@maketa.rs · Srbija
             </div>
           </div>
         </div>
@@ -71,8 +71,8 @@ export default function Footer({ onNavigate }) {
             color: '#8d867a',
           }}
         >
-          <span>© {new Date().getFullYear()} MAKETA Beograd · Sva prava zadržana</span>
-          <span className="mono">MAT BELA MAKETA · 18 / 24 CM · DODO PAYMENTS</span>
+          <span>© {new Date().getFullYear()} MAKETA · Sva prava zadržana</span>
+          <span className="mono">MAT BELA MAKETA · 18 / 24 CM · PLAĆANJE POUZEĆEM</span>
         </div>
       </div>
     </footer>

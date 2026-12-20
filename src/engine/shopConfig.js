@@ -290,7 +290,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Šta ako želim izmenu na modelu pre izrade?',
-    a: 'Ispod pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj beogradskoj radionici lično pregledamo pre izrade i po potrebi korigujemo kadar, most ili detalj.',
+    a: 'Ispod pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj radionici u Srbiji lično pregledamo pre izrade i po potrebi korigujemo kadar, most ili detalj.',
   },
   {
     q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
@@ -298,10 +298,10 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Koliko traje izrada i isporuka u Srbiji?',
-    a: 'Ručna izrada u MAKETA radionici u Beogradu traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
+    a: 'Ručna izrada u MAKETA radionici u Srbiji traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
   },
   {
-    q: 'Kako funkcioniše plaćanje karticom?',
-    a: 'Nakon potvrde u korpi otvara se bezbedna DodoPayments stranica gde plaćaš Visa, Mastercard ili Apple Pay / Google Pay karticama.',
+    q: 'Kako se vrši plaćanje?',
+    a: 'Porudžbinu plaćaš pouzećem — gotovinom kuriru tek kada paket stigne na tvoju adresu. Nema plaćanja unapred niti ostavljanja podataka kartice.',
   },
 ];

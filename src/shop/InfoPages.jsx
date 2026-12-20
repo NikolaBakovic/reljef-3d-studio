@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, CheckCircle2, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react';
+import { formatRsd } from '../engine/shopConfig.js';
 
 export function AboutPage({ onNavigate }) {
   return (
@@ -7,12 +8,12 @@ export function AboutPage({ onNavigate }) {
       <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 28 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
-      <div className="shop-kicker">DOMAĆA RADIONICA · BEOGRAD</div>
+      <div className="shop-kicker">DOMAĆA RADIONICA · SRBIJA</div>
       <h1 className="shop-hero-h1" style={{ fontSize: 52, marginBottom: 20 }}>
         Arhitektonska preciznost, izrađena u Srbiji.
       </h1>
       <p style={{ fontSize: 16.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)', marginBottom: 28 }}>
-        <strong>MAKETA</strong> nastala je u Beogradu sa jednostavnom idejom: da uspomene na gradove, krajeve i
+        <strong>MAKETA</strong> nastala je u Srbiji sa jednostavnom idejom: da uspomene na gradove, krajeve i
         konkretne ulice ne ostanu samo ravne mape na ekranu, već opipljive prostorne skulpture od mat
         arhitektonskog materijala i drveta.
       </p>
@@ -22,8 +23,8 @@ export function AboutPage({ onNavigate }) {
             Ručna provera svake mape
           </h3>
           <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: 0 }}>
-            Za razliku od potpuno automatizovanih servisa iz inostranstva, svaki model pre štampe pregleda naš tim u
-            Beogradu. Proveravamo krovove, visine reka, proporcije i svaku vašu napomenu.
+            Za razliku od potpuno automatizovanih servisa iz inostranstva, svaki model pre izrade pregleda naš tim.
+            Proveravamo krovove, visine reka, proporcije i svaku vašu napomenu.
           </p>
         </div>
         <div className="spec-box">
@@ -56,7 +57,8 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Rok izrade i slanja</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Svi modeli (18 × 18 cm i 24 × 24 cm) izrađuju se za 3–5 radnih dana u našoj radionici u Beogradu.
+              Svi modeli (18 × 18 cm i 24 × 24 cm) izrađuju se za 3–5 radnih dana u našoj radionici u Srbiji.
+              Porudžbinu plaćate pouzećem — gotovinom kuriru prilikom preuzimanja paketa.
             </p>
           </div>
         </div>
@@ -95,8 +97,8 @@ export function TermsPage({ onNavigate }) {
           studio@maketa.rs u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
         </p>
         <p style={{ marginBottom: 0 }}>
-          <strong>3. Podaci i kartično plaćanje:</strong> Plaćanje platnim karticama obrađuje sertifikovani DodoPayments
-          sistem. MAKETA ne čuva podatke o vašim platnim karticama.
+          <strong>3. Način plaćanja:</strong> Porudžbine se plaćaju pouzećem (gotovinom kuriru prilikom preuzimanja
+          pošiljke). Sve cene su iskazane u dinarima (RSD) bez skrivenih troškova.
         </p>
       </div>
     </div>
@@ -111,7 +113,7 @@ export function ContactPage({ onNavigate }) {
       </button>
       <div className="shop-kicker">KONTAKT & KORPORATIVNI POKLONI</div>
       <h1 className="shop-hero-h1" style={{ fontSize: 50, marginBottom: 24 }}>
-        Pišite našoj radionici u Beogradu
+        Pišite našoj radionici
       </h1>
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -120,7 +122,7 @@ export function ContactPage({ onNavigate }) {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <MapPin size={18} />
-          <span>Beograd, Srbija · Radno vreme radionice: Pon–Pet 09:00–17:00</span>
+          <span>Srbija · Radno vreme radionice: Pon–Pet 09:00–17:00</span>
         </div>
         <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.65, margin: '8px 0 0' }}>
           Radite arhitektonske makete za investitore, hotele ili korporativne poklone u većim serijama? Javite nam se za
@@ -138,41 +140,9 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
   } catch {
     savedOrder = null;
   }
-  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const status = (params.get('status') || '').toLowerCase();
-  const paymentId = params.get('payment_id') || '';
-  const queryOrderRef = params.get('order_ref') || '';
   const mergedOrder = orderInfo || savedOrder || {};
-  const orderRef = queryOrderRef || mergedOrder.orderRef || 'MAK-POTVRDA';
-  const isFailed = status === 'failed' || status === 'cancelled' || status === 'canceled';
-
-  if (isFailed) {
-    return (
-      <div className="shop-container" style={{ padding: '72px 32px 96px', maxWidth: 760 }}>
-        <div className="spec-box" style={{ borderColor: '#9c2c23' }}>
-          <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: '#9c2c23', marginBottom: 14 }}>
-            PLAĆANJE NIJE DOVRŠENO
-          </div>
-          <h1 className="serif" style={{ fontSize: 40, margin: '0 0 12px', lineHeight: 1.08 }}>
-            Transakcija je otkazana ili neuspešna.
-          </h1>
-          <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
-            Referenca: <strong className="mono">{orderRef}</strong>
-            <br />
-            Novac nije skinut sa kartice. Možete se vratiti u konfigurator i pokušati ponovo.
-          </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
-              Nazad na konfigurator
-            </button>
-            <button className="sbtn sbtn-outline" onClick={() => onNavigate('/')}>
-              Početna strana
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const orderRef = mergedOrder.orderRef || 'MAK-POTVRDA';
+  const totalRsd = Number(mergedOrder.totalRsd || 0);
 
   return (
     <div className="shop-container" style={{ padding: '72px 32px 96px', maxWidth: 760 }}>
@@ -180,36 +150,24 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#246642', marginBottom: 14 }}>
           <CheckCircle2 size={24} />
           <span className="mono" style={{ fontSize: 12, letterSpacing: '0.1em' }}>
-            {paymentId ? 'PLAĆANJE POTVRĐENO' : 'PORUDŽBINA PRIMLJENA'}
+            PORUDŽBINA PRIMLJENA · POUZEĆEM
           </span>
         </div>
         <h1 className="serif" style={{ fontSize: 44, margin: '0 0 12px', lineHeight: 1.08 }}>
           Hvala! Vaša maketa ulazi u ručnu proveru.
         </h1>
         <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
-          Referenca porudžbine: <strong className="mono">{orderRef}</strong>
-          {paymentId && (
+          Broj porudžbine: <strong className="mono">{orderRef}</strong>
+          {totalRsd > 0 && (
             <>
               <br />
-              ID uplate (DodoPayments): <strong className="mono">{paymentId}</strong>
+              Iznos za plaćanje kuriru: <strong className="mono">{formatRsd(totalRsd)}</strong>
             </>
           )}
           <br />
-          Naš tim u Beogradu pregleda koordinate i eventualnu napomenu pre puštanja u izradu.
+          Plaćanje vršite kuriru tek prilikom preuzimanja paketa. Naš tim pregleda vašu lokaciju i napomenu i javlja
+          se pre početka izrade.
         </p>
-        {mergedOrder?.mode === 'demo_reservation' && mergedOrder?.message && (
-          <div
-            style={{
-              padding: '12px 14px',
-              background: 'var(--shop-surface)',
-              border: '1px solid var(--shop-line)',
-              fontSize: 13,
-              marginBottom: 22,
-            }}
-          >
-            {mergedOrder.message}
-          </div>
-        )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <button className="sbtn sbtn-primary" onClick={() => onNavigate('/')}>
             Nazad na prodavnicu

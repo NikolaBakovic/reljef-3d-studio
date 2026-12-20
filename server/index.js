@@ -8,8 +8,13 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
-import { getSmtpConfig, sendModelEmail } from './emailService.js';
-import { createDodoCheckoutSession, isDodoConfigured, verifyDodoWebhookSignature } from './dodoService.js';
+import { getSmtpConfig, sendModelEmail, sendOrderNotificationEmail } from './emailService.js';
+import {
+  computeServerTotals,
+  createDodoCheckoutSession,
+  isDodoConfigured,
+  verifyDodoWebhookSignature,
+} from './dodoService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,6 +69,93 @@ app.get('/api/config/shop-status', (_req, res) => {
     mode,
     hasWebhookSecret: Boolean(process.env.DODO_PAYMENTS_WEBHOOK_SECRET),
   });
+});
+
+app.post('/api/orders', async (req, res) => {
+  try {
+    const { items = [], customer = {}, shipping = {} } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Korpa je prazna.' });
+    }
+    const name = String(customer.name || '').trim();
+    const email = String(customer.email || '').trim();
+    const phone = String(customer.phone || '').trim();
+    const city = String(shipping.city || '').trim();
+    const address = String(shipping.address || '').trim();
+    const postalCode = String(shipping.postalCode || '').trim();
+
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'Unesite ime i prezime.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
+    }
+    if (phone.length < 6) {
+      return res.status(400).json({ error: 'Unesite broj telefona za kurira.' });
+    }
+    if (city.length < 2 || address.length < 3) {
+      return res.status(400).json({ error: 'Unesite grad i adresu za dostavu.' });
+    }
+
+    const { subtotalRsd, shippingRsd, totalRsd } = computeServerTotals(items);
+    const orderRef = `MAK-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
+      .toString(36)
+      .slice(2, 6)
+      .toUpperCase()}`;
+    const paymentMethod = 'Plaćanje pouzećem pri preuzimanju';
+
+    console.log(
+      'MAKETA ORDER RECEIVED:',
+      JSON.stringify({
+        orderRef,
+        customer: { name, email, phone },
+        shipping: { city, address, postalCode },
+        items: items.map((it) => ({
+          locationTitle: it.locationTitle,
+          lat: it.lat,
+          lon: it.lon,
+          sizeMeters: it.sizeMeters,
+          printSizeMm: it.printSizeMm,
+          note: it.note || '',
+        })),
+        subtotalRsd,
+        shippingRsd,
+        totalRsd,
+        paymentMethod,
+      })
+    );
+
+    let emailSent = false;
+    try {
+      const mailRes = await sendOrderNotificationEmail({
+        orderRef,
+        items,
+        customer: { name, email, phone },
+        shipping: { city, address, postalCode },
+        paymentMethod,
+        subtotalRsd,
+        shippingRsd,
+        totalRsd,
+      });
+      emailSent = Boolean(mailRes?.emailSent);
+    } catch (mailErr) {
+      console.warn('Order notification email failed:', mailErr.message);
+    }
+
+    res.json({
+      ok: true,
+      mode: 'cod_order',
+      orderRef,
+      paymentMethod,
+      subtotalRsd,
+      shippingRsd,
+      totalRsd,
+      emailSent,
+    });
+  } catch (err) {
+    console.error('Order creation error:', err);
+    res.status(500).json({ error: err.message || 'Slanje porudžbine nije uspelo.' });
+  }
 });
 
 app.post('/api/checkout/dodo', async (req, res) => {

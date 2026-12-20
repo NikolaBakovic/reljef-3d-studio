@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { Lock, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import {
   FREE_SHIPPING_THRESHOLD_RSD,
-  RSD_PER_EUR,
   STANDARD_SHIPPING_RSD,
   formatRsd,
 } from '../engine/shopConfig.js';
 
 export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onClearCart, onOrderComplete }) {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
-  const [shipping, setShipping] = useState({ city: 'Beograd', address: '', postalCode: '11000' });
+  const [shipping, setShipping] = useState({ city: '', address: '', postalCode: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -19,7 +18,6 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
   const shippingRsd =
     subtotalRsd === 0 || subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD ? 0 : STANDARD_SHIPPING_RSD;
   const totalRsd = subtotalRsd + shippingRsd;
-  const totalEur = Math.max(10, Math.round((totalRsd / RSD_PER_EUR) * 100) / 100);
   const remainingForFree = Math.max(0, FREE_SHIPPING_THRESHOLD_RSD - subtotalRsd);
 
   async function handleCheckout(e) {
@@ -37,33 +35,24 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
           sizeMeters: it.sizeMeters,
           printSizeMm: it.printSizeMm,
           renderStyle: it.renderStyle,
-          colorPaletteId: it.colorPaletteId,
           filamentId: it.filamentId,
           detailTier: it.detailTier,
           frameId: it.frameId,
-          ledEnabled: it.ledEnabled,
-          ledPresetId: it.ledPresetId,
-          includePlaque: it.includePlaque,
-          plaqueTitle: it.plaqueTitle,
-          plaqueSubtitle: it.plaqueSubtitle,
-          highlightBuilding: it.highlightBuilding,
           note: it.note,
           priceRsd: it.priceRsd,
         })),
         customer,
         shipping,
-        totalRsd,
-        totalEur,
-        returnUrl: `${window.location.origin}/porudzbina-uspesna`,
+        paymentMethod: 'cod',
       };
 
-      const res = await fetch('/api/checkout/dodo', {
+      const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Greška pri pokretanju plaćanja.');
+      if (!res.ok) throw new Error(data.error || 'Greška pri slanju porudžbine.');
 
       try {
         sessionStorage.setItem('maketa_last_order', JSON.stringify(data));
@@ -71,17 +60,11 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
         // ignore storage errors
       }
 
-      if (data.checkoutUrl) {
-        onClearCart();
-        onClose();
-        window.location.href = data.checkoutUrl;
-      } else {
-        onClearCart();
-        onClose();
-        onOrderComplete(data);
-      }
+      onClearCart();
+      onClose();
+      onOrderComplete(data);
     } catch (err) {
-      setError(err.message || 'Plaćanje trenutno nije dostupno.');
+      setError(err.message || 'Slanje porudžbine trenutno nije dostupno.');
     } finally {
       setSubmitting(false);
     }
@@ -178,9 +161,9 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 ))}
               </div>
 
-              <form id="dodo-checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <form id="maketa-order-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div className="mono" style={{ fontSize: 11, color: 'var(--shop-muted)', textTransform: 'uppercase' }}>
-                  Podaci za isporuku i račun
+                  Podaci za dostavu (Plaćanje pouzećem)
                 </div>
                 <input
                   className="shop-input"
@@ -199,7 +182,8 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 />
                 <input
                   className="shop-input"
-                  placeholder="Broj telefona (za kurira)"
+                  required
+                  placeholder="Broj telefona (za kurira) *"
                   value={customer.phone}
                   onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
                 />
@@ -250,19 +234,20 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
               }}
             >
               <span>Ukupno</span>
-              <span className="mono">
-                {formatRsd(totalRsd)} <span style={{ fontSize: 12, color: 'var(--shop-muted)' }}>(~€{totalEur})</span>
-              </span>
+              <span className="mono">{formatRsd(totalRsd)}</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--shop-ink-soft)', marginBottom: 10 }}>
+              Plaćanje pouzećem — gotovinom kuriru prilikom preuzimanja paketa.
             </div>
             <button
               type="submit"
-              form="dodo-checkout-form"
+              form="maketa-order-form"
               className="sbtn sbtn-primary"
               style={{ width: '100%' }}
               disabled={submitting}
             >
-              <Lock size={14} />
-              {submitting ? 'Povezujem sa DodoPayments...' : 'Plati preko DodoPayments'}
+              <Truck size={15} />
+              {submitting ? 'Šaljem porudžbinu...' : 'Potvrdi porudžbinu (Pouzećem)'}
             </button>
           </div>
         )}

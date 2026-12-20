@@ -13,14 +13,15 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
           <div className="shop-hero-grid">
             <div>
               <div className="shop-kicker">
-                <span>DOMAĆI BREND · BEOGRADSKA RADIONICA</span>
+                <span>DOMAĆI BREND · RUČNA IZRADA U SRBIJI</span>
               </div>
               <h1 className="shop-hero-h1">
                 Grad koji nosiš u sebi, <em>izvajan u milimetar.</em>
               </h1>
               <p className="shop-hero-lead">
-                Izaberi bilo koju tačku na planeti — od tvog kvarta u Beogradu do ulica Pariza i Rima. Generišemo 5
-                pregleda iz različitih uglova i animaciju gradnje, a zatim ručno izrađujemo uramljenu maketu u Beogradu.
+                Izaberi bilo koju tačku na planeti — od svog kvarta u Srbiji do ulica Pariza i Rima. Generišemo 5
+                pregleda iz različitih uglova i animaciju gradnje, a zatim ručno izrađujemo uramljenu maketu u našoj
+                radionici u Srbiji.
               </p>
 
               <div className="shop-hero-cta">
@@ -47,7 +48,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 </div>
                 <div>
                   <div className="shop-spec-val">od {formatRsd(SHOP_SIZES[0].baseRsd)}</div>
-                  <div className="shop-spec-label">Ručna izrada u Beogradu</div>
+                  <div className="shop-spec-label">Ručna izrada u Srbiji</div>
                 </div>
               </div>
             </div>
@@ -71,7 +72,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
         <div className="shop-container">
           <div className="shop-strip-grid">
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Domaća izrada u Beogradu</div>
+              <div className="shop-strip-title">Domaća izrada u Srbiji</div>
               <div className="shop-strip-desc">
                 Ručna provera svakog modela, čista mat završnica i uramljivanje bez posrednika.
               </div>
@@ -176,9 +177,9 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="compare-card">
-              <img src="/renders/hero-beograd.png" alt="Ručna izrada u Beogradu" className="compare-img" />
+              <img src="/renders/hero-beograd.png" alt="Ručna izrada u Srbiji" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
-                03 · RUČNA IZRADA U BEOGRADU
+                03 · RUČNA IZRADA U SRBIJI
               </div>
               <h3 className="serif" style={{ fontSize: 26, margin: '0 0 8px' }}>
                 Gotov ram na tvojoj adresi

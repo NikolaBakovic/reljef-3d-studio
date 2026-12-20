@@ -18,7 +18,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
       <div className="shop-nav-inner">
         <button className="shop-brand" onClick={() => onNavigate('/')}>
           <span className="shop-brand-word">MAKETA</span>
-          <span className="shop-brand-city">Beograd · Studio</span>
+          <span className="shop-brand-city">Ručna izrada · Srbija</span>
         </button>
 
         <nav className="shop-nav-links">
