@@ -55,7 +55,10 @@ export default function Footer({ onNavigate }) {
             <div style={{ fontSize: 13, color: '#b7afa3', lineHeight: 1.65 }}>
               Plaćanje pouzećem kuriru pri preuzimanju širom Srbije.
               <br />
-              studio@maketa.rs · Srbija
+              <a href="mailto:studio@maketa.rs" className="footer-mail-link">
+                studio@maketa.rs
+              </a>{' '}
+              · Srbija
             </div>
           </div>
         </div>

@@ -206,7 +206,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                     </strong>
                     <div style={{ fontSize: 12, color: 'var(--shop-muted)', marginTop: 2 }}>{s.tileNote}</div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
+                  <div className="spec-row-price">
                     <div className="mono" style={{ fontWeight: 600 }}>
                       {formatRsd(s.baseRsd)}
                     </div>
@@ -229,7 +229,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 </p>
               </div>
               <div>
-                <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
+                <button className="sbtn sbtn-primary shop-mobile-full" onClick={() => onNavigate('/konfigurator')}>
                   <Sparkles size={14} />
                   Otvori konfigurator
                 </button>

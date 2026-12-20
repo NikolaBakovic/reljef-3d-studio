@@ -22,6 +22,8 @@ export default function MapSelector({
   highlightColor = '#d4a24c',
   placingHighlight,
   onPlaceHighlight,
+  className = '',
+  onCancelPlacement,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -55,8 +57,10 @@ export default function MapSelector({
     const map = L.map(containerRef.current, {
       center: [center.lat, center.lon],
       zoom: 15,
-      zoomControl: true,
+      zoomControl: false,
+      tapTolerance: 15,
     });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     // Use MapTiler Streets v2 via safe server-side proxy (with automatic CARTO fallback)
     const mtLayer = L.tileLayer('/api/tiles/map/{z}/{x}/{y}.png', {
@@ -151,7 +155,13 @@ export default function MapSelector({
     const currentCenter = map.getCenter();
     const dist = map.distance(currentCenter, [center.lat, center.lon]);
     if (dist > sizeMeters * 0.6 || sizeMeters > 2400) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: true });
+      const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+      map.fitBounds(
+        bounds,
+        isNarrow
+          ? { paddingTopLeft: [20, 56], paddingBottomRight: [20, 62], maxZoom: 15, animate: true }
+          : { padding: [36, 36], maxZoom: 15, animate: true }
+      );
     } else if (dist > 15) {
       map.panTo([center.lat, center.lon], { animate: true });
     }
@@ -202,19 +212,33 @@ export default function MapSelector({
     }
   }, [markerPos, highlightPos, highlightColor, center.lat, center.lon, sizeMeters]);
 
+  const isPlacing = Boolean(placingHighlight || placingMarker);
+
   return (
-    <div className="stage-pane">
+    <div className={`stage-pane ${className}`.trim()}>
       <div className="floating-top-bar">
-        <div className="floating-pill">
+        <div className={`floating-pill map-hint-pill ${isPlacing ? 'floating-pill-active' : ''}`}>
           <span>
             {placingHighlight
-              ? 'Klikni tačno na zgradu koju želiš u posebnoj boji'
+              ? 'Dodirni zgradu za posebnu boju'
               : placingMarker
-                ? 'Klikni unutar okvira da postaviš 3D marker (pin)'
+                ? 'Dodirni okvir za 3D pin'
                 : 'Klikni bilo gde na mapi da pomeriš okvir reljefa'}
           </span>
+          {isPlacing && onCancelPlacement && (
+            <button
+              type="button"
+              className="floating-pill-cancel"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCancelPlacement();
+              }}
+            >
+              Otkaži
+            </button>
+          )}
         </div>
-        <div className="floating-pill">
+        <div className="floating-pill map-coords-pill">
           <span>
             {center.lat.toFixed(4)}°, {center.lon.toFixed(4)}° · {sizeMeters}×{sizeMeters} m
           </span>

@@ -1,5 +1,5 @@
-import React, { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
-import { Camera, Play, Square } from 'lucide-react';
+import React, { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
+import { Camera, ChevronDown, ChevronUp, Play, Square } from 'lucide-react';
 import { StudioViewport } from '../engine/studioRenderer.js';
 
 const Viewport3D = forwardRef(function Viewport3D(
@@ -21,11 +21,20 @@ const Viewport3D = forwardRef(function Viewport3D(
     onToggleAssembly,
     isLoading,
     loadingMessage,
+    className = '',
+    isVisible = true,
   },
   ref
 ) {
   const hostRef = useRef(null);
   const studioRef = useRef(null);
+  const [statsExpanded, setStatsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (isVisible && studioRef.current) {
+      studioRef.current.handleResize();
+    }
+  }, [isVisible]);
 
   useEffect(() => {
     if (!hostRef.current) return;
@@ -88,7 +97,7 @@ const Viewport3D = forwardRef(function Viewport3D(
   }));
 
   return (
-    <div className="stage-pane">
+    <div className={`stage-pane ${className}`.trim()}>
       <div className="floating-top-bar">
         <div className="camera-bar">
           <button
@@ -114,10 +123,10 @@ const Viewport3D = forwardRef(function Viewport3D(
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+        <div className="viewport-actions">
           {onToggleAssembly && (
             <button
-              className={`btn btn-sm ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
+              className={`btn btn-sm hide-on-mobile ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
               onClick={onToggleAssembly}
               title="Pusti 360° animaciju sastavljanja slojeva"
             >
@@ -125,9 +134,14 @@ const Viewport3D = forwardRef(function Viewport3D(
               {assemblyState?.playing ? 'Zaustavi' : 'Animiraj Sastavljanje'}
             </button>
           )}
-          <button className="btn btn-primary btn-sm" onClick={onQuickRender}>
-            <Camera size={14} />
-            Napravi Studio Render
+          <button
+            className="btn btn-primary btn-sm viewport-render-btn"
+            onClick={onQuickRender}
+            aria-label="Napravi Studio Render"
+            title="Napravi Studio Render"
+          >
+            <Camera size={15} />
+            <span className="hide-on-mobile">Napravi Studio Render</span>
           </button>
         </div>
       </div>
@@ -176,7 +190,7 @@ const Viewport3D = forwardRef(function Viewport3D(
 
       {metrics && (
         <div className="floating-bottom-stats">
-          <div className="stats-card">
+          <div className={`stats-card ${statsExpanded ? 'mobile-open' : ''}`}>
             <div className="stat-item">
               <span className="stat-label">Dimenzije za štampu</span>
               <span className="stat-val">
@@ -216,6 +230,17 @@ const Viewport3D = forwardRef(function Viewport3D(
               </span>
             </div>
           </div>
+          <button
+            type="button"
+            className="mobile-stats-pill"
+            onClick={() => setStatsExpanded((v) => !v)}
+            aria-expanded={statsExpanded}
+          >
+            <span>
+              {metrics.dimensionsMm.x}×{metrics.dimensionsMm.y} mm · {metrics.scaleText} · ~{metrics.estimatedFilamentGrams}g
+            </span>
+            {statsExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
         </div>
       )}
 

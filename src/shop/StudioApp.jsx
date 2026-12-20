@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Box,
   Camera,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   Mail,
   MapPin,
   Moon,
+  MoreHorizontal,
   Mountain,
   Palette,
   Play,
@@ -21,6 +23,7 @@ import {
   Square,
   Sun,
   Video,
+  X,
 } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
 import Viewport3D from '../components/Viewport3D.jsx';
@@ -46,8 +49,36 @@ import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 const INITIAL_PRESET = PRESET_LOCATIONS[0];
 
 export default function StudioApp({ onNavigate }) {
-  const [viewMode, setViewMode] = useState('split'); // 'map' | 'split' | '3d'
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 980
+  );
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 980 ? '3d' : 'split'
+  ); // 'map' | 'split' | '3d'
   const [activeTab, setActiveTab] = useState('design'); // 'location' | 'design' | 'render'
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 980px)');
+    const handleChange = (e) => {
+      setIsMobile(e.matches);
+      if (e.matches) {
+        setViewMode((prev) => (prev === 'split' ? '3d' : prev));
+      } else {
+        setMobileMenuOpen(false);
+        setMobileSheetOpen(false);
+      }
+    };
+    handleChange(mq);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
 
   // Location & map state
   const [mapMode, setMapMode] = useState('city'); // 'city' | 'mountain'
@@ -143,7 +174,13 @@ export default function StudioApp({ onNavigate }) {
 
   // Studio render & lighting state
   const [sceneStyle, setSceneStyle] = useState('cleanDesk'); // 'cleanDesk' | 'deskCoffee' | 'galleryWall' | 'cleanStudio'
-  const [useRayTracing, setUseRayTracing] = useState(true);
+  const [useRayTracing, setUseRayTracing] = useState(
+    () =>
+      !(
+        typeof window !== 'undefined' &&
+        (window.innerWidth <= 980 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))
+      )
+  );
   const [rtProgress, setRtProgress] = useState('');
   const [lightingId, setLightingId] = useState('gallery');
   const [sunAzimuth, setSunAzimuth] = useState(-48);
@@ -260,7 +297,10 @@ export default function StudioApp({ onNavigate }) {
         setPlaqueSubtitle((data.placeInfo.subtitle || '').toUpperCase());
       }
       if (viewMode === 'map') {
-        setViewMode('split');
+        setViewMode(isMobile ? '3d' : 'split');
+      }
+      if (isMobile) {
+        setMobileSheetOpen(false);
       }
     } catch (err) {
       setMapError(err.message || 'Nije moguće generisati 3D model za ovu lokaciju.');
@@ -562,11 +602,11 @@ export default function StudioApp({ onNavigate }) {
       const filName = FILAMENT_COLORS[filamentId]?.name?.split('(')[0]?.trim() || 'PLA';
       const ledSuffix = ledEnabled ? `  ·  LED ${LED_PRESETS[ledPresetId]?.name || ''}` : '';
       const render = await viewportRef.current.captureStudioRender({
-        width: 1920,
-        height: 1440,
-        supersample: 1.5,
+        width: isMobile ? 1280 : 1920,
+        height: isMobile ? 960 : 1440,
+        supersample: isMobile ? 1.0 : 1.5,
         useRayTracing,
-        rtSamples: 28,
+        rtSamples: isMobile ? 12 : 28,
         onRtProgress: (s, t) => setRtProgress(`Ray-Tracing ${s}/${t}`),
         caption: plaqueTitle || '3D MODEL',
         subtitle: `${plaqueSubtitle ? `${plaqueSubtitle}  ·  ` : ''}${coords}  ·  ${filName}${ledSuffix}`,
@@ -755,18 +795,45 @@ export default function StudioApp({ onNavigate }) {
           </button>
         </div>
 
+        <div className="mobile-view-switcher" role="tablist" aria-label="Prikaz">
+          <button
+            type="button"
+            className={`view-pill ${viewMode === 'map' ? 'active' : ''}`}
+            onClick={() => {
+              setViewMode('map');
+              setMobileMenuOpen(false);
+            }}
+          >
+            <MapPin size={13} />
+            Mapa
+          </button>
+          <button
+            type="button"
+            className={`view-pill ${viewMode === '3d' ? 'active' : ''}`}
+            onClick={() => {
+              setViewMode('3d');
+              setMobileMenuOpen(false);
+            }}
+          >
+            <Box size={13} />
+            3D
+          </button>
+        </div>
+
         <div className="header-actions">
           {onNavigate && (
             <button
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm studio-back-btn"
               onClick={() => onNavigate('/')}
               title="Nazad na prodavnicu"
+              aria-label="Nazad na prodavnicu"
             >
-              ← Prodavnica
+              <ArrowLeft size={14} />
+              <span className="hide-on-mobile">Prodavnica</span>
             </button>
           )}
           <button
-            className={`btn btn-sm ${mapMode === 'mountain' ? 'btn-accent' : 'btn-secondary'}`}
+            className={`btn btn-sm desktop-only-action ${mapMode === 'mountain' ? 'btn-accent' : 'btn-secondary'}`}
             onClick={() => handleSwitchMapMode(mapMode === 'mountain' ? 'city' : 'mountain')}
             title="Planinski i prirodni reljef velikih površina (2–40 km)"
           >
@@ -774,7 +841,7 @@ export default function StudioApp({ onNavigate }) {
             {mapMode === 'mountain' ? 'Planinski mod' : 'Grad / Reljef'}
           </button>
           <button
-            className={`btn btn-sm ${ledEnabled ? 'btn-accent' : 'btn-secondary'}`}
+            className={`btn btn-sm desktop-only-action ${ledEnabled ? 'btn-accent' : 'btn-secondary'}`}
             onClick={() => handleToggleLed(!ledEnabled)}
             title="Pozadinsko LED osvetljenje"
           >
@@ -782,7 +849,7 @@ export default function StudioApp({ onNavigate }) {
             LED {ledEnabled ? 'ON' : 'OFF'}
           </button>
           <button
-            className={`btn btn-sm ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
+            className={`btn btn-sm desktop-only-action ${assemblyState?.playing ? 'btn-accent' : 'btn-secondary'}`}
             disabled={!builtModel}
             onClick={() =>
               assemblyState?.playing
@@ -795,15 +862,21 @@ export default function StudioApp({ onNavigate }) {
             {assemblyState?.playing ? 'Zaustavi' : 'Animacija'}
           </button>
           <button
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm studio-render-header-btn"
             disabled={!builtModel || capturingRender}
-            onClick={() => handleCaptureRender(true)}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setMobileSheetOpen(false);
+              handleCaptureRender(true);
+            }}
+            aria-label="Studio Render"
+            title="Studio Render"
           >
             <Camera size={14} />
-            {capturingRender ? 'Render...' : 'Studio Render'}
+            <span className="hide-on-mobile">{capturingRender ? 'Render...' : 'Studio Render'}</span>
           </button>
           <button
-            className="btn btn-accent btn-sm"
+            className="btn btn-accent btn-sm desktop-only-action"
             disabled={!builtModel || exporting3mf}
             onClick={handleDownloadBambu3mf}
             title="Preuzmi gotov Bambu Studio .3mf projekat sa Arachne + Lightning podešavanjima za A1"
@@ -812,7 +885,7 @@ export default function StudioApp({ onNavigate }) {
             {exporting3mf ? 'Pakujem .3mf...' : 'Bambu .3mf'}
           </button>
           <button
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm desktop-only-action"
             onClick={() => {
               setActiveTab('render');
               if (viewMode === 'map') setViewMode('3d');
@@ -821,34 +894,173 @@ export default function StudioApp({ onNavigate }) {
             <Mail size={14} />
             Pošalji STL
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm mobile-more-btn"
+            aria-label="Više opcija"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? <X size={16} /> : <MoreHorizontal size={16} />}
+          </button>
         </div>
+
+        {mobileMenuOpen && (
+          <>
+            <div className="studio-menu-backdrop" onClick={() => setMobileMenuOpen(false)} />
+            <div className="studio-mobile-menu">
+              <button
+                type="button"
+                className="studio-menu-item"
+                disabled={!builtModel || exporting3mf}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleDownloadBambu3mf();
+                }}
+              >
+                <Download size={15} />
+                <span>{exporting3mf ? 'Pakujem .3mf...' : 'Preuzmi Bambu .3mf (A1)'}</span>
+              </button>
+              <button
+                type="button"
+                className="studio-menu-item"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setActiveTab('render');
+                  setMobileSheetOpen(true);
+                  if (viewMode === 'map') setViewMode('3d');
+                }}
+              >
+                <Mail size={15} />
+                <span>Pošalji STL na mejl</span>
+              </button>
+              <button
+                type="button"
+                className="studio-menu-item"
+                disabled={!builtModel}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setMobileSheetOpen(false);
+                  if (viewMode === 'map') setViewMode('3d');
+                  if (assemblyState?.playing) handleStopAssembly();
+                  else handleStartAssembly({ recordVideo: false });
+                }}
+              >
+                {assemblyState?.playing ? <Square size={15} /> : <Play size={15} />}
+                <span>{assemblyState?.playing ? 'Zaustavi animaciju' : '360° Animacija gradnje'}</span>
+              </button>
+              <button
+                type="button"
+                className="studio-menu-item"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleToggleLed(!ledEnabled);
+                }}
+              >
+                <Lightbulb size={15} />
+                <span>LED osvetljenje: {ledEnabled ? 'UKLJUČENO' : 'ISKLJUČENO'}</span>
+              </button>
+              <button
+                type="button"
+                className="studio-menu-item"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleSwitchMapMode(mapMode === 'mountain' ? 'city' : 'mountain');
+                }}
+              >
+                <Mountain size={15} />
+                <span>{mapMode === 'mountain' ? 'Pređi na Grad / Reljef' : 'Pređi na Planinski mod'}</span>
+              </button>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="studio-menu-item"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onNavigate('/');
+                  }}
+                >
+                  <ArrowLeft size={15} />
+                  <span>Nazad na prodavnicu</span>
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </header>
 
       <div className="studio-body">
-        <aside className="sidebar">
+        {isMobile && mobileSheetOpen && (
+          <div className="mobile-sheet-backdrop" onClick={() => setMobileSheetOpen(false)} />
+        )}
+        <aside className={`sidebar ${mobileSheetOpen ? 'mobile-open' : 'mobile-collapsed'}`}>
           <div className="sidebar-tabs">
             <button
-              className={`sidebar-tab ${activeTab === 'location' ? 'active' : ''}`}
-              onClick={() => setActiveTab('location')}
+              className={`sidebar-tab ${activeTab === 'location' && (!isMobile || mobileSheetOpen) ? 'active' : ''}`}
+              onClick={() => {
+                if (isMobile) {
+                  if (mobileSheetOpen && activeTab === 'location') setMobileSheetOpen(false);
+                  else {
+                    setActiveTab('location');
+                    setMobileSheetOpen(true);
+                  }
+                } else {
+                  setActiveTab('location');
+                }
+              }}
             >
               <MapPin size={14} />
-              1. Lokacija
+              <span className="hide-on-mobile">1. </span>Lokacija
             </button>
             <button
-              className={`sidebar-tab ${activeTab === 'design' ? 'active' : ''}`}
-              onClick={() => setActiveTab('design')}
+              className={`sidebar-tab ${activeTab === 'design' && (!isMobile || mobileSheetOpen) ? 'active' : ''}`}
+              onClick={() => {
+                if (isMobile) {
+                  if (mobileSheetOpen && activeTab === 'design') setMobileSheetOpen(false);
+                  else {
+                    setActiveTab('design');
+                    setMobileSheetOpen(true);
+                  }
+                } else {
+                  setActiveTab('design');
+                }
+              }}
             >
               <Palette size={14} />
-              2. Filament & LED
+              <span className="hide-on-mobile">2. Filament &amp; LED</span>
+              <span className="show-on-mobile">Dizajn</span>
             </button>
             <button
-              className={`sidebar-tab ${activeTab === 'render' ? 'active' : ''}`}
-              onClick={() => setActiveTab('render')}
+              className={`sidebar-tab ${activeTab === 'render' && (!isMobile || mobileSheetOpen) ? 'active' : ''}`}
+              onClick={() => {
+                if (isMobile) {
+                  if (mobileSheetOpen && activeTab === 'render') setMobileSheetOpen(false);
+                  else {
+                    setActiveTab('render');
+                    setMobileSheetOpen(true);
+                  }
+                } else {
+                  setActiveTab('render');
+                }
+              }}
             >
               <Mail size={14} />
-              3. Render & Mejl
+              <span className="hide-on-mobile">3. Render &amp; Mejl</span>
+              <span className="show-on-mobile">Export</span>
             </button>
           </div>
+
+          {isMobile && mobileSheetOpen && (
+            <button
+              type="button"
+              className="mobile-sheet-handle"
+              onClick={() => setMobileSheetOpen(false)}
+              aria-label="Zatvori panel"
+            >
+              <span className="mobile-sheet-pill" />
+              <span className="mobile-sheet-close-label">Sakrij kontrole</span>
+            </button>
+          )}
 
           <div className="sidebar-scroll">
             {/* TAB 1: LOCATION */}
@@ -925,7 +1137,7 @@ export default function StudioApp({ onNavigate }) {
                   </div>
 
                   <div className="section-hint">
-                    Ili klikni direktno na mapu desno da precizno postaviš okvir isečka.
+                    Ili dodirni direktno na mapi da precizno postaviš okvir isečka.
                   </div>
                 </div>
 
@@ -1570,6 +1782,7 @@ export default function StudioApp({ onNavigate }) {
                         className="btn btn-secondary btn-sm btn-full"
                         onClick={() => {
                           if (viewMode === 'map') setViewMode('3d');
+                          if (isMobile) setMobileSheetOpen(false);
                           handleChangeCameraView('wall');
                         }}
                       >
@@ -1842,8 +2055,14 @@ export default function StudioApp({ onNavigate }) {
                       className={`btn btn-sm ${placingMarker ? 'btn-accent' : 'btn-secondary'}`}
                       style={{ flex: 1 }}
                       onClick={() => {
-                        setPlacingMarker((v) => !v);
-                        if (viewMode === '3d') setViewMode('split');
+                        const next = !placingMarker;
+                        setPlacingMarker(next);
+                        if (next && viewMode === '3d') {
+                          setViewMode(isMobile ? 'map' : 'split');
+                        }
+                        if (next && isMobile) {
+                          setMobileSheetOpen(false);
+                        }
                       }}
                     >
                       <MapPin size={14} />
@@ -2246,48 +2465,52 @@ export default function StudioApp({ onNavigate }) {
         </aside>
 
         <main className="stage-area">
-          {(viewMode === 'map' || viewMode === 'split') && (
-            <div className={`stage-pane ${viewMode === 'split' ? 'split-left' : ''}`}>
-              <MapSelector
-                center={center}
-                sizeMeters={sizeMeters}
-                onSelectCenter={(next) => setCenter(next)}
-                markerPos={markerPos}
-                placingMarker={placingMarker}
-                onPlaceMarker={(pos) => {
-                  setMarkerPos(pos);
-                  setPlacingMarker(false);
-                }}
-              />
-            </div>
-          )}
+          <MapSelector
+            className={
+              viewMode === 'split'
+                ? 'split-left'
+                : viewMode === 'map'
+                  ? ''
+                  : 'pane-hidden'
+            }
+            center={center}
+            sizeMeters={sizeMeters}
+            onSelectCenter={(next) => setCenter(next)}
+            markerPos={markerPos}
+            placingMarker={placingMarker}
+            onPlaceMarker={(pos) => {
+              setMarkerPos(pos);
+              setPlacingMarker(false);
+            }}
+            onCancelPlacement={() => setPlacingMarker(false)}
+          />
 
-          {(viewMode === '3d' || viewMode === 'split') && (
-            <Viewport3D
-              ref={viewportRef}
-              visualGroup={builtModel?.visualGroup || null}
-              metrics={builtModel?.metrics || null}
-              filamentId={filamentId}
-              eveningMood={eveningMood}
-              ledEnabled={ledEnabled}
-              ledColor={LED_PRESETS[ledPresetId]?.color}
-              sceneStyle={sceneStyle}
-              lightingId={lightingId}
-              sunAzimuth={sunAzimuth}
-              sunElevation={sunElevation}
-              staging={staging}
-              onChangeCameraView={handleChangeCameraView}
-              onQuickRender={() => handleCaptureRender(true)}
-              assemblyState={assemblyState}
-              onToggleAssembly={() =>
-                assemblyState?.playing
-                  ? handleStopAssembly()
-                  : handleStartAssembly({ recordVideo: false })
-              }
-              isLoading={loadingMap}
-              loadingMessage="Preuzimamo 3D geometriju mesta i teren..."
-            />
-          )}
+          <Viewport3D
+            className={viewMode === '3d' || viewMode === 'split' ? '' : 'pane-hidden'}
+            isVisible={viewMode === '3d' || viewMode === 'split'}
+            ref={viewportRef}
+            visualGroup={builtModel?.visualGroup || null}
+            metrics={builtModel?.metrics || null}
+            filamentId={filamentId}
+            eveningMood={eveningMood}
+            ledEnabled={ledEnabled}
+            ledColor={LED_PRESETS[ledPresetId]?.color}
+            sceneStyle={sceneStyle}
+            lightingId={lightingId}
+            sunAzimuth={sunAzimuth}
+            sunElevation={sunElevation}
+            staging={staging}
+            onChangeCameraView={handleChangeCameraView}
+            onQuickRender={() => handleCaptureRender(true)}
+            assemblyState={assemblyState}
+            onToggleAssembly={() =>
+              assemblyState?.playing
+                ? handleStopAssembly()
+                : handleStartAssembly({ recordVideo: false })
+            }
+            isLoading={loadingMap}
+            loadingMessage="Preuzimamo 3D geometriju mesta i teren..."
+          />
         </main>
       </div>
 

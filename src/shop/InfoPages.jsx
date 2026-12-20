@@ -4,12 +4,12 @@ import { formatRsd } from '../engine/shopConfig.js';
 
 export function AboutPage({ onNavigate }) {
   return (
-    <div className="shop-container" style={{ padding: '56px 32px 84px', maxWidth: 920 }}>
-      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 28 }}>
+    <div className="shop-container info-page-shell">
+      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
       <div className="shop-kicker">DOMAĆA RADIONICA · SRBIJA</div>
-      <h1 className="shop-hero-h1" style={{ fontSize: 52, marginBottom: 20 }}>
+      <h1 className="shop-hero-h1 info-page-h1">
         Arhitektonska preciznost, izrađena u Srbiji.
       </h1>
       <p style={{ fontSize: 16.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)', marginBottom: 28 }}>
@@ -43,12 +43,12 @@ export function AboutPage({ onNavigate }) {
 
 export function ShippingPage({ onNavigate }) {
   return (
-    <div className="shop-container" style={{ padding: '56px 32px 84px', maxWidth: 920 }}>
-      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 28 }}>
+    <div className="shop-container info-page-shell">
+      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
       <div className="shop-kicker">LOGISTIKA · DOSTAVA ŠIROM SRBIJE</div>
-      <h1 className="shop-hero-h1" style={{ fontSize: 50, marginBottom: 24 }}>
+      <h1 className="shop-hero-h1 info-page-h1">
         Izrada, pakovanje i isporuka
       </h1>
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -79,12 +79,12 @@ export function ShippingPage({ onNavigate }) {
 
 export function TermsPage({ onNavigate }) {
   return (
-    <div className="shop-container" style={{ padding: '56px 32px 84px', maxWidth: 920 }}>
-      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 28 }}>
+    <div className="shop-container info-page-shell">
+      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
       <div className="shop-kicker">PRAVILA & PRIVATNOST</div>
-      <h1 className="shop-hero-h1" style={{ fontSize: 50, marginBottom: 24 }}>
+      <h1 className="shop-hero-h1 info-page-h1">
         Uslovi korišćenja i garancija kvaliteta
       </h1>
       <div className="spec-box" style={{ fontSize: 14.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)' }}>
@@ -107,18 +107,20 @@ export function TermsPage({ onNavigate }) {
 
 export function ContactPage({ onNavigate }) {
   return (
-    <div className="shop-container" style={{ padding: '56px 32px 84px', maxWidth: 920 }}>
-      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 28 }}>
+    <div className="shop-container info-page-shell">
+      <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
       <div className="shop-kicker">KONTAKT & KORPORATIVNI POKLONI</div>
-      <h1 className="shop-hero-h1" style={{ fontSize: 50, marginBottom: 24 }}>
+      <h1 className="shop-hero-h1 info-page-h1">
         Pišite našoj radionici
       </h1>
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Mail size={18} />
-          <span className="mono">studio@maketa.rs</span>
+          <Mail size={18} style={{ flexShrink: 0 }} />
+          <a href="mailto:studio@maketa.rs" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
+            studio@maketa.rs
+          </a>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <MapPin size={18} />
@@ -145,15 +147,15 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
   const totalRsd = Number(mergedOrder.totalRsd || 0);
 
   return (
-    <div className="shop-container" style={{ padding: '72px 32px 96px', maxWidth: 760 }}>
+    <div className="shop-container info-page-shell" style={{ maxWidth: 760 }}>
       <div className="spec-box" style={{ borderColor: 'var(--shop-ink)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#246642', marginBottom: 14 }}>
-          <CheckCircle2 size={24} />
+          <CheckCircle2 size={24} style={{ flexShrink: 0 }} />
           <span className="mono" style={{ fontSize: 12, letterSpacing: '0.1em' }}>
             PORUDŽBINA PRIMLJENA · POUZEĆEM
           </span>
         </div>
-        <h1 className="serif" style={{ fontSize: 44, margin: '0 0 12px', lineHeight: 1.08 }}>
+        <h1 className="serif info-page-h1" style={{ marginBottom: 12 }}>
           Hvala! Vaša maketa ulazi u ručnu proveru.
         </h1>
         <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
@@ -168,7 +170,7 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
           Plaćanje vršite kuriru tek prilikom preuzimanja paketa. Naš tim pregleda vašu lokaciju i napomenu i javlja
           se pre početka izrade.
         </p>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <div className="info-action-row">
           <button className="sbtn sbtn-primary" onClick={() => onNavigate('/')}>
             Nazad na prodavnicu
           </button>

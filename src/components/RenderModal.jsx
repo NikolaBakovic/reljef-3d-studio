@@ -1,7 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Download, Mail, X } from 'lucide-react';
 
 export default function RenderModal({ renderData, locationTitle, onClose, onDownloadPng, onGoToEmail }) {
+  useEffect(() => {
+    if (!renderData) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [renderData, onClose]);
+
   if (!renderData) return null;
 
   return (
@@ -14,8 +23,8 @@ export default function RenderModal({ renderData, locationTitle, onClose, onDown
             </div>
             <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{locationTitle || '3D Model'}</div>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Zatvori">
-            <X size={16} />
+          <button className="btn btn-secondary btn-sm modal-close-btn" onClick={onClose} aria-label="Zatvori">
+            <X size={18} />
           </button>
         </div>
 
@@ -27,7 +36,7 @@ export default function RenderModal({ renderData, locationTitle, onClose, onDown
           <span style={{ fontSize: 12.5, color: '#6b655c' }}>
             Ovaj render je spreman za preuzimanje i automatski će biti priložen uz mejl sa 3D STL fajlom.
           </span>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="modal-actions">
             <button className="btn btn-secondary" onClick={onDownloadPng}>
               <Download size={15} />
               Preuzmi PNG

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import {
   FREE_SHIPPING_THRESHOLD_RSD,
@@ -11,6 +11,20 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
   const [shipping, setShipping] = useState({ city: '', address: '', postalCode: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -80,8 +94,13 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
               Vaša korpa ({items.length})
             </span>
           </div>
-          <button className="sbtn sbtn-outline sbtn-sm" onClick={onClose} style={{ padding: '6px 10px' }}>
-            <X size={16} />
+          <button
+            type="button"
+            className="sbtn sbtn-outline sbtn-sm drawer-close-btn"
+            aria-label="Zatvori korpu"
+            onClick={onClose}
+          >
+            <X size={18} />
           </button>
         </div>
 
@@ -112,37 +131,23 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 22 }}>
                 {items.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      border: '1px solid var(--shop-line)',
-                      background: 'var(--shop-card)',
-                      padding: 12,
-                      display: 'grid',
-                      gridTemplateColumns: '92px 1fr',
-                      gap: 12,
-                    }}
-                  >
+                  <div key={item.id} className="cart-item-card">
                     <img
                       src={item.thumbnailUrl}
                       alt={item.locationTitle}
-                      style={{ width: 92, height: 69, objectFit: 'cover', border: '1px solid var(--shop-line)' }}
+                      className="cart-item-thumb"
                     />
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                        <strong style={{ fontSize: 14 }}>{item.locationTitle}</strong>
+                    <div className="cart-item-info">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                        <strong style={{ fontSize: 14, minWidth: 0 }}>{item.locationTitle}</strong>
                         <button
+                          type="button"
+                          className="cart-item-remove"
                           onClick={() => onRemoveItem(item.id)}
+                          aria-label="Ukloni stavku"
                           title="Ukloni"
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--shop-muted)',
-                            padding: 2,
-                          }}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={15} />
                         </button>
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
@@ -168,6 +173,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 <input
                   className="shop-input"
                   required
+                  autoComplete="name"
                   placeholder="Ime i prezime *"
                   value={customer.name}
                   onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
@@ -175,6 +181,8 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 <input
                   className="shop-input"
                   type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
                   required
                   placeholder="Email adresa *"
                   value={customer.email}
@@ -182,15 +190,19 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 />
                 <input
                   className="shop-input"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   placeholder="Broj telefona (za kurira) *"
                   value={customer.phone}
                   onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
                 />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 8 }}>
+                <div className="cart-city-grid">
                   <input
                     className="shop-input"
                     required
+                    autoComplete="address-level2"
                     placeholder="Grad / Opština *"
                     value={shipping.city}
                     onChange={(e) => setShipping({ ...shipping, city: e.target.value })}
@@ -198,7 +210,10 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                   <input
                     className="shop-input"
                     required
-                    placeholder="Poštanski br."
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="postal-code"
+                    placeholder="Pošt. br. *"
                     value={shipping.postalCode}
                     onChange={(e) => setShipping({ ...shipping, postalCode: e.target.value })}
                   />
@@ -206,6 +221,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 <input
                   className="shop-input"
                   required
+                  autoComplete="street-address"
                   placeholder="Ulica i broj *"
                   value={shipping.address}
                   onChange={(e) => setShipping({ ...shipping, address: e.target.value })}

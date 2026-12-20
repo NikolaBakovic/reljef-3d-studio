@@ -49,6 +49,21 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const lastMapDataRef = useRef(null);
   const animHostRef = useRef(null);
   const animStudioRef = useRef(null);
+  const previewSectionRef = useRef(null);
+
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLightboxUrl(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxUrl]);
 
   const buildStandardModel = useCallback(
     (mapData, tuned) =>
@@ -249,12 +264,13 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       });
 
       await yieldUi(90);
+      const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
       const shots = await studio.capturePreviewSet({
         caption: locationTitle,
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled: false,
         useRayTracing: true,
-        rtSamples: 18,
+        rtSamples: isNarrowMobile ? 10 : 18,
         onProgress: (step, total, label) => {
           setProgressText(`4/5 · Renderovanje (${step}/${total}): ${label}`);
         },
@@ -271,6 +287,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         buildings: built.metrics.renderedBuildings,
         scaleText: tuned.scaleText,
       });
+      setTimeout(() => {
+        previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     } catch (err) {
       setError(err.message || 'Greška pri generisanju pregleda.');
     } finally {
@@ -309,60 +328,52 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
   return (
     <div className="shop-container">
-      <div style={{ paddingTop: 34, paddingBottom: 22, borderBottom: '1px solid var(--shop-line)' }}>
+      <div className="conf-header">
         <div className="shop-kicker">KONFIGURATOR PO MERI · MAKETA SRBIJA</div>
-        <h1 className="serif" style={{ fontSize: 44, margin: 0, lineHeight: 1.05 }}>
+        <h1 className="serif conf-h1">
           Izaberi mesto, pregledaj 5 uglova i poruči
         </h1>
       </div>
 
       <div className="conf-layout">
-        {/* LEFT COLUMN: Map + Search + 3 Static Preview Renders */}
+        {/* LEFT COLUMN: Map + Search + 5 Static Preview Renders */}
         <div>
           <div className="conf-map-card">
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, position: 'relative' }}>
-              <div style={{ flex: 1, display: 'flex', alignItems: 'center', border: '1px solid var(--shop-line-strong)', background: '#fff', padding: '0 10px' }}>
-                <Search size={15} color="#8a8378" />
+            <div className="conf-search-wrap">
+              <div className="conf-search-box">
+                <Search size={15} color="#8a8378" style={{ flexShrink: 0 }} />
                 <input
-                  style={{ border: 'none', outline: 'none', width: '100%', padding: '10px 8px', fontSize: 13.5 }}
-                  placeholder="Pretraži grad, ulicu ili adresu (npr. Knez Mihailova, Novi Sad, Rim)..."
+                  className="conf-search-input"
+                  placeholder="Grad, ulica ili adresa..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="conf-search-clear"
+                    aria-label="Obriši pretragu"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchResults([]);
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
               {searchResults.length > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    background: '#fff',
-                    border: '1px solid var(--shop-ink)',
-                    zIndex: 80,
-                    maxHeight: 240,
-                    overflowY: 'auto',
-                  }}
-                >
+                <div className="conf-search-dropdown">
                   {searchResults.map((r, i) => (
                     <button
                       key={i}
+                      type="button"
+                      className="conf-search-result"
                       onClick={() => {
                         setCenter({ lat: r.lat, lon: r.lon });
                         setLocationTitle(r.name.toUpperCase());
                         setSearchQuery(r.name);
                         setSearchResults([]);
-                      }}
-                      style={{
-                        display: 'block',
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '10px 12px',
-                        border: 'none',
-                        borderBottom: '1px solid var(--shop-line)',
-                        background: 'none',
-                        cursor: 'pointer',
-                        fontSize: 13,
                       }}
                     >
                       <strong>{r.name}</strong>{' '}
@@ -373,20 +384,29 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               )}
             </div>
 
-            <div className="swatch-row" style={{ marginBottom: 12 }}>
-              {CURATED_LOCATIONS.map((loc) => (
-                <button
-                  key={loc.id}
-                  className="swatch-chip"
-                  onClick={() => {
-                    setCenter({ lat: loc.lat, lon: loc.lon });
-                    setSizeMeters(loc.sizeMeters);
-                    setLocationTitle(loc.title);
-                  }}
-                >
-                  {loc.city}
-                </button>
-              ))}
+            <div className="swatch-row conf-city-chips">
+              {CURATED_LOCATIONS.map((loc) => {
+                const chipLabel =
+                  loc.id === 'beograd-kalemegdan'
+                    ? 'Kalemegdan'
+                    : loc.id === 'beograd-hram'
+                      ? 'Hram Sv. Save'
+                      : loc.city;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    className={`swatch-chip ${locationTitle === loc.title ? 'active' : ''}`}
+                    onClick={() => {
+                      setCenter({ lat: loc.lat, lon: loc.lon });
+                      setSizeMeters(loc.sizeMeters);
+                      setLocationTitle(loc.title);
+                    }}
+                  >
+                    {chipLabel}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="conf-map-frame">
@@ -397,25 +417,25 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, gap: 16 }}>
+            <div className="conf-range-row">
               <span className="mono" style={{ fontSize: 12, color: 'var(--shop-ink-soft)' }}>
                 Obuhvat na mapi: <strong>{sizeMeters} × {sizeMeters} m</strong>
               </span>
               <input
                 type="range"
+                className="conf-range-input"
                 min="450"
                 max="2200"
                 step="50"
                 value={sizeMeters}
                 onChange={(e) => setSizeMeters(Number(e.target.value))}
-                style={{ flex: 1, maxWidth: 260 }}
               />
             </div>
           </div>
 
           {/* 5-Shot Static Render Preview & 360° Assembly Animation */}
           {previewShots && (
-            <div className="preview-studio-box">
+            <div ref={previewSectionRef} className="preview-studio-box">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
                 <div>
                   <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)' }}>
@@ -442,7 +462,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   onClick={() => setViewMode('photos')}
                 >
                   <Camera size={14} />
-                  <span>5 uglova rendera</span>
+                  <span>5 uglova</span>
                 </button>
                 <button
                   type="button"
@@ -450,7 +470,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   onClick={() => setViewMode('animation')}
                 >
                   <Play size={14} />
-                  <span>Animacija gradnje (360°)</span>
+                  <span>360° animacija</span>
                 </button>
               </div>
 
@@ -547,7 +567,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   className={`option-tile ${printSizeMm === s.mm ? 'active' : ''}`}
                   onClick={() => setPrintSizeMm(s.mm)}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 13.5 }}>
+                  <div className="option-tile-head">
                     <span>
                       {s.code} · {s.label}
                     </span>
@@ -655,25 +675,53 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         </div>
       </div>
 
+      {/* Sticky mobile bottom summary & CTA bar (visible <= 1024px) */}
+      <div className="conf-mobile-bar">
+        <div className="conf-mobile-bar-meta">
+          <span className="mono conf-mobile-bar-size">{printSizeMm / 10} × {printSizeMm / 10} cm</span>
+          <span className="mono conf-mobile-bar-price">{formatRsd(price.subtotalRsd)}</span>
+        </div>
+        {previewShots && !isStale ? (
+          <button
+            type="button"
+            className="sbtn sbtn-terracotta conf-mobile-bar-cta"
+            onClick={handleAddCurrentToCart}
+          >
+            <ShoppingBag size={15} />
+            {addedToast ? 'Dodato ✓' : 'Dodaj u korpu'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="sbtn sbtn-primary conf-mobile-bar-cta"
+            disabled={generating}
+            onClick={handleGenerateThreePreviews}
+          >
+            <Camera size={15} />
+            {generating ? 'Renderujem...' : isStale ? 'Osveži preglede' : 'Generiši 5 pregleda'}
+          </button>
+        )}
+      </div>
+
       {/* Offscreen WebGL renderer host for generating static studio shots cleanly */}
       <div ref={offscreenHostRef} className="offscreen-render-host" />
 
       {/* Fullscreen Lightbox for Static Studio Photos */}
       {lightboxUrl && (
         <div
-          className="drawer-backdrop"
-          style={{ justifyContent: 'center', alignItems: 'center', padding: 24 }}
+          className="drawer-backdrop conf-lightbox-backdrop"
           onClick={() => setLightboxUrl(null)}
         >
-          <div style={{ position: 'relative', maxWidth: 'min(1080px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
+          <div className="conf-lightbox-inner" onClick={(e) => e.stopPropagation()}>
             <button
-              className="sbtn sbtn-primary sbtn-sm"
-              style={{ position: 'absolute', top: 12, right: 12 }}
+              type="button"
+              className="sbtn sbtn-primary sbtn-sm conf-lightbox-close"
+              aria-label="Zatvori pregled"
               onClick={() => setLightboxUrl(null)}
             >
-              <X size={15} /> Zatvori
+              <X size={16} /> Zatvori
             </button>
-            <img src={lightboxUrl} alt="Studio pregled" style={{ width: '100%', display: 'block', border: '1px solid #fff' }} />
+            <img src={lightboxUrl} alt="Studio pregled" className="conf-lightbox-img" />
           </div>
         </div>
       )}

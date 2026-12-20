@@ -18,6 +18,12 @@ export class StudioViewport {
   constructor(container, { staticOnly = false } = {}) {
     this.container = container;
     this.staticOnly = staticOnly;
+    this.isMobile =
+      typeof window !== 'undefined' &&
+      (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
+        window.innerWidth <= 980 ||
+        Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+    this.maxDpr = this.isMobile ? 1.5 : 2;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#e2ddd4');
 
@@ -33,7 +39,7 @@ export class StudioViewport {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxDpr));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -61,7 +67,9 @@ export class StudioViewport {
     this.sunLight.castShadow = true;
     const shadowSize = staticOnly
       ? 2048
-      : Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
+      : this.isMobile
+        ? 1536
+        : Math.min(4096, this.renderer.capabilities.maxTextureSize || 2048);
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 1800;
@@ -124,6 +132,10 @@ export class StudioViewport {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
+    this.controls.rotateSpeed = this.isMobile ? 0.72 : 1.0;
+    this.controls.zoomSpeed = this.isMobile ? 0.85 : 1.0;
+    this.controls.panSpeed = this.isMobile ? 0.75 : 1.0;
+    this.controls.screenSpacePanning = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.minDistance = 75;
     this.controls.maxDistance = 1650;
@@ -143,7 +155,7 @@ export class StudioViewport {
     this.gtaoPass = null;
     try {
       const composer = new EffectComposer(this.renderer);
-      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxDpr));
       composer.setSize(width, height);
 
       const renderPass = new RenderPass(this.scene, this.camera);
@@ -156,7 +168,7 @@ export class StudioViewport {
         distanceExponent: 1.5,
         thickness: 1.6,
         scale: 1.0,
-        samples: 16,
+        samples: this.isMobile ? 8 : 16,
         distanceFallOff: 1.0,
       });
       gtaoPass.updatePdMaterial({
@@ -166,7 +178,7 @@ export class StudioViewport {
         radius: 2.5,
         radiusExponent: 1,
         rings: 2,
-        samples: 12,
+        samples: this.isMobile ? 6 : 12,
       });
       gtaoPass.blendIntensity = 0.68;
       composer.addPass(gtaoPass);
@@ -212,8 +224,10 @@ export class StudioViewport {
     if (w < 10 || h < 10) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxDpr));
     this.renderer.setSize(w, h);
     if (this.composer) {
+      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxDpr));
       this.composer.setSize(w, h);
     }
   }
@@ -390,6 +404,8 @@ export class StudioViewport {
     const ledSpacer = this.ledEnabled ? 5.5 : 0;
     const s = Math.max(this.outerWidthMm || 200, this.outerDepthMm || 220) / 200;
     const wallY = Math.max(125, (this.outerDepthMm || 220) * 0.62);
+    const portraitBoost =
+      this.camera.aspect < 1 ? Math.min(1.52, 1 / Math.max(this.camera.aspect, 0.66)) : 1;
 
     if (mode === 'wall') {
       this.modelPivot.rotation.set(Math.PI / 2, 0, 0);
@@ -400,7 +416,11 @@ export class StudioViewport {
       if (this.lifestyleProps) this.lifestyleProps.visible = false;
       this.controls.maxPolarAngle = Math.PI * 0.85;
       if (animateCamera) {
-        this.camera.position.set(85 * s, wallY + 13 * s, 335 * s);
+        this.camera.position.set(
+          85 * s * portraitBoost,
+          wallY + 13 * s * portraitBoost,
+          335 * s * portraitBoost
+        );
         this.controls.target.set(0, wallY, 0);
       }
     } else if (mode === 'topdown') {
@@ -411,7 +431,7 @@ export class StudioViewport {
       if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
       this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
       if (animateCamera) {
-        this.camera.position.set(0, 395 * s, 22 * s);
+        this.camera.position.set(0, 395 * s * portraitBoost, 22 * s * portraitBoost);
         this.controls.target.set(0, 4 * s, 0);
       }
     } else {
@@ -422,7 +442,11 @@ export class StudioViewport {
       if (this.lifestyleProps) this.lifestyleProps.visible = this.sceneStyle === 'deskCoffee';
       this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
       if (animateCamera) {
-        this.camera.position.set(195 * s, 178 * s, 250 * s);
+        this.camera.position.set(
+          195 * s * portraitBoost,
+          178 * s * portraitBoost,
+          250 * s * portraitBoost
+        );
         this.controls.target.set(0, 8 * s, 0);
       }
     }
@@ -433,6 +457,8 @@ export class StudioViewport {
   setCameraView(view) {
     this.assemblyAnimator?.stop();
     const s = Math.max(this.outerWidthMm || 200, this.outerDepthMm || 220) / 200;
+    const portraitBoost =
+      this.camera.aspect < 1 ? Math.min(1.52, 1 / Math.max(this.camera.aspect, 0.66)) : 1;
     if (view === 'hero') {
       this.applyStaging('tabletop', true);
     } else if (view === 'wall') {
@@ -441,7 +467,11 @@ export class StudioViewport {
       this.applyStaging('topdown', true);
     } else if (view === 'low') {
       this.applyStaging('tabletop', false);
-      this.camera.position.set(165 * s, 76 * s, 195 * s);
+      this.camera.position.set(
+        165 * s * portraitBoost,
+        76 * s * portraitBoost,
+        195 * s * portraitBoost
+      );
       this.controls.target.set(0, 12 * s, 0);
       this.controls.update();
     }
@@ -709,6 +739,14 @@ export class StudioViewport {
   animate() {
     if (this.disposed) return;
     requestAnimationFrame(this.animate);
+    if (
+      document.hidden ||
+      !this.container ||
+      this.container.clientWidth === 0 ||
+      this.container.clientHeight === 0
+    ) {
+      return;
+    }
     if (this.assemblyAnimator?.isPlaying()) {
       this.assemblyAnimator.tick(performance.now());
     } else {
