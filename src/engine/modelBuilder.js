@@ -1119,7 +1119,9 @@ export function buildCityModel(mapData, options) {
     includePitches = true,
     includePitchLines = false,
     cutoutRivers = true,
+    riverMode = 'cutout',
     riverDepthMm = 1.65,
+    visualOnly = false,
     includeParkTrees = true,
     includeBoulevardTrees = true,
     treeDensity = 1.0,
@@ -1383,10 +1385,20 @@ export function buildCityModel(mapData, options) {
   terrainMesh.castShadow = true;
   terrainMesh.userData = { animStage: 'terrain', animStyle: 'growY', animSubDelay: 0 };
   visualGroup.add(terrainMesh);
-  printGeometries.push(terrainGeometry.clone());
+  if (!visualOnly) {
+    printGeometries.push(terrainGeometry.clone());
+  }
 
-  // 2b. Smooth Conformal Light-Blue Water Surface seated cleanly inside the beveled -1.65mm channel
-  // (Visual studio preview ONLY — NOT in STL, so the printed STL has the clean smoothly recessed riverbed!)
+  // Optional 0.6 mm full-footprint base plate for 1-pause Light Blue -> Matte White PLA swap on A1
+  const isFilamentSwapRiver = cutoutRivers && riverMode === 'filamentSwap' && hasRecessedWater;
+  if (isFilamentSwapRiver && !visualOnly) {
+    const riverSlab = new THREE.BoxGeometry(innerSizeMm, 0.6, innerSizeMm);
+    riverSlab.translate(0, 0.3, 0);
+    printGeometries.push(riverSlab);
+  }
+
+  // 2b. Smooth Conformal Light-Blue Water Surface seated cleanly inside the beveled channel
+  // (Visual studio preview ONLY — NOT in STL, so the printed STL has either Z=0 cutout or 0.6mm base!)
   if (waterGeometry) {
     const paperTex = createPaperTexture(riverPaper.color);
     const waterMat = new THREE.MeshStandardMaterial({
@@ -1399,6 +1411,9 @@ export function buildCityModel(mapData, options) {
     });
     const waterMesh = new THREE.Mesh(waterGeometry, waterMat);
     waterMesh.name = 'ReljefWaterMesh';
+    if (isFilamentSwapRiver) {
+      waterMesh.position.y = 0.62;
+    }
     waterMesh.receiveShadow = true;
     waterMesh.userData = { animStage: 'water', animStyle: 'growY', animSubDelay: 0 };
     visualGroup.add(waterMesh);
@@ -2703,8 +2718,8 @@ export function buildCityModel(mapData, options) {
     }
   }
 
-  // Merge all 3D-PRINTABLE geometries into a single clean Z-up watertight STL mesh
-  const mergedPrint = mergeBufferGeometries(printGeometries);
+  // Merge all 3D-PRINTABLE geometries into a single clean Z-up watertight STL mesh (skipped when visualOnly=true)
+  const mergedPrint = visualOnly ? null : mergeBufferGeometries(printGeometries);
   let printMesh = null;
   let triangleCount = 0;
   let dimensionsMm = { x: innerSizeMm, y: innerSizeMm, z: Math.round(maxTopY) };
@@ -2743,6 +2758,7 @@ export function buildCityModel(mapData, options) {
       renderedBuildings,
       renderedTrees,
       hasWaterCutout: hasRecessedWater,
+      riverMode: isFilamentSwapRiver ? 'filamentSwap' : 'cutout',
       waterCutoutPercent: waterPercent,
       paperCutSizeMm: Math.round(innerSizeMm),
       landmarks: landmarkNames,

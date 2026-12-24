@@ -8,7 +8,7 @@ export function getSmtpConfig() {
   const secure = String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
-  const from = process.env.SMTP_FROM?.trim() || (user ? `MAKETA Studio <${user}>` : 'MAKETA Studio <studio@maketa.rs>');
+  const from = process.env.SMTP_FROM?.trim() || (user ? `MAKETA Studio <${user}>` : 'MAKETA Studio <nikolabakovic30@gmail.com>');
 
   const configured = Boolean(host && user && pass);
   return { configured, host, port, secure, user, pass, from };
@@ -308,7 +308,7 @@ export async function sendOrderNotificationEmail({
       <p style="margin:0 0 12px;">Broj porudžbine: <strong>${escapeHtml(orderRef)}</strong><br/>
       Iznos za plaćanje pouzećem: <strong>${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</strong></p>
       <p style="margin:0 0 12px;">Naš tim pregleda vašu lokaciju i eventualnu napomenu i javlja se pre početka izrade. Plaćanje vršite gotovinom kuriru prilikom preuzimanja paketa.</p>
-      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Ručna izrada u Srbiji · studio@maketa.rs</p>
+      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
     </div>
   </div>
 </body>

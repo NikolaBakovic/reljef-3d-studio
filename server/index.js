@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -48,6 +49,60 @@ const upload = multer({
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
+});
+
+function getStudioPassword() {
+  return (process.env.STUDIO_PASSWORD || 'Nikola123').trim();
+}
+
+function sha256Digest(val) {
+  return crypto.createHash('sha256').update(String(val || '')).digest();
+}
+
+function signStudioToken(expiresAt) {
+  return crypto
+    .createHmac('sha256', getStudioPassword())
+    .update(`maketa-studio-v1:${expiresAt}`)
+    .digest('hex');
+}
+
+function createStudioToken() {
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const sig = signStudioToken(expiresAt);
+  return `${expiresAt}.${sig}`;
+}
+
+function verifyStudioToken(token) {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [expStr, sigHex] = parts;
+  const expiresAt = Number(expStr);
+  if (!Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
+  const expectedHex = signStudioToken(expiresAt);
+  const sigBuf = Buffer.from(sigHex, 'utf8');
+  const expBuf = Buffer.from(expectedHex, 'utf8');
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
+app.post('/api/studio-auth', (req, res) => {
+  const submitted = String(req.body?.password || '').trim();
+  const expected = getStudioPassword();
+  const ok = crypto.timingSafeEqual(sha256Digest(submitted), sha256Digest(expected));
+  if (!ok) {
+    return res.status(401).json({ ok: false, error: 'Pogrešna šifra.' });
+  }
+  return res.json({ ok: true, token: createStudioToken() });
+});
+
+app.get('/api/studio-auth', (req, res) => {
+  const auth = String(req.headers.authorization || '');
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!verifyStudioToken(token)) {
+    return res.status(401).json({ authenticated: false });
+  }
+  return res.json({ authenticated: true });
 });
 
 app.get('/api/config/email-status', (_req, res) => {

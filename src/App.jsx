@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import Navbar from './shop/Navbar.jsx';
 import Footer from './shop/Footer.jsx';
 import HomePage from './shop/HomePage.jsx';
 import ConfiguratorPage from './shop/ConfiguratorPage.jsx';
 import CartDrawer from './shop/CartDrawer.jsx';
-import StudioApp from './shop/StudioApp.jsx';
 import {
   AboutPage,
   ContactPage,
@@ -18,6 +18,133 @@ import { buildCityModel } from './engine/modelBuilder.js';
 import { findLandmarksInBounds } from './engine/landmarks.js';
 import { loadLandmarkGeometries } from './engine/stlLandmarkLoader.js';
 import { StudioViewport } from './engine/studioRenderer.js';
+
+const StudioApp = React.lazy(() => import('./shop/StudioApp.jsx'));
+
+const STUDIO_TOKEN_KEY = 'maketa_studio_token';
+
+function StudioAuthGate({ onNavigate }) {
+  const [checking, setChecking] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const token = sessionStorage.getItem(STUDIO_TOKEN_KEY) || '';
+    if (!token) {
+      setChecking(false);
+      return;
+    }
+    fetch('/api/studio-auth', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setAuthenticated(true);
+        } else {
+          sessionStorage.removeItem(STUDIO_TOKEN_KEY);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/studio-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.token) {
+        throw new Error(data?.error || 'Pogrešna šifra.');
+      }
+      sessionStorage.setItem(STUDIO_TOKEN_KEY, data.token);
+      setAuthenticated(true);
+      setPassword('');
+    } catch (err) {
+      setError(err.message || 'Pristup nije uspeo.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (authenticated) {
+    return (
+      <Suspense
+        fallback={
+          <div className="studio-auth-shell">
+            <div className="studio-auth-card" style={{ textAlign: 'center' }}>
+              <div className="mono" style={{ fontSize: 12, color: '#8a8378' }}>
+                Učitavanje Pro Studija...
+              </div>
+            </div>
+          </div>
+        }
+      >
+        <StudioApp onNavigate={onNavigate} />
+      </Suspense>
+    );
+  }
+
+  return (
+    <div className="studio-auth-shell">
+      <div className="studio-auth-card">
+        <div className="studio-auth-icon">
+          <Lock size={18} />
+        </div>
+        <div className="studio-auth-kicker mono">MAKETA · PRO STUDIO</div>
+        <h1 className="studio-auth-title serif">Pristup za tim</h1>
+        <p className="studio-auth-desc">
+          Unesi šifru za otključavanje STL / Bambu .3mf generatora i naprednih studijskih podešavanja.
+        </p>
+
+        {checking ? (
+          <div className="mono" style={{ fontSize: 12, color: '#8a8378', padding: '18px 0' }}>
+            Provera sesije...
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="studio-auth-form">
+            <input
+              type="password"
+              className="shop-input"
+              autoFocus
+              required
+              placeholder="Unesi šifru..."
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {error && <div className="studio-auth-error">{error}</div>}
+            <button type="submit" className="sbtn sbtn-primary" style={{ width: '100%' }} disabled={submitting}>
+              {submitting ? 'Proveravam...' : 'Otključaj Pro Studio'}
+            </button>
+          </form>
+        )}
+
+        <button
+          type="button"
+          className="sbtn sbtn-outline sbtn-sm"
+          style={{ width: '100%', marginTop: 12 }}
+          onClick={() => onNavigate('/')}
+        >
+          <ArrowLeft size={14} /> Nazad na prodavnicu
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function CaptureStage() {
   const hostRef = useRef(null);
@@ -210,7 +337,7 @@ export default function App() {
   }
 
   if (route === '/studio') {
-    return <StudioApp onNavigate={navigate} />;
+    return <StudioAuthGate onNavigate={navigate} />;
   }
 
   return (

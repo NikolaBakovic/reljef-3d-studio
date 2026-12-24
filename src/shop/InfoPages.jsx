@@ -94,7 +94,7 @@ export function TermsPage({ onNavigate }) {
         </p>
         <p>
           <strong>2. Oštećenje u transportu:</strong> Ukoliko pošiljka stigne oštećena, pošaljite fotografiju na
-          studio@maketa.rs u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
+          nikolabakovic30@gmail.com u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
         </p>
         <p style={{ marginBottom: 0 }}>
           <strong>3. Način plaćanja:</strong> Porudžbine se plaćaju pouzećem (gotovinom kuriru prilikom preuzimanja
@@ -118,8 +118,8 @@ export function ContactPage({ onNavigate }) {
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
-          <a href="mailto:studio@maketa.rs" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
-            studio@maketa.rs
+          <a href="mailto:nikolabakovic30@gmail.com" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
+            nikolabakovic30@gmail.com
           </a>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

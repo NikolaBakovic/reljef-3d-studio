@@ -43,9 +43,6 @@ export default function Footer({ onNavigate }) {
             <button className="footer-link" onClick={() => onNavigate('/kontakt')}>
               Kontakt i posebni zahtevi
             </button>
-            <button className="footer-link" onClick={() => onNavigate('/studio')}>
-              Pro Studio (STL alat)
-            </button>
           </div>
 
           <div>
@@ -55,8 +52,8 @@ export default function Footer({ onNavigate }) {
             <div style={{ fontSize: 13, color: '#b7afa3', lineHeight: 1.65 }}>
               Plaćanje pouzećem kuriru pri preuzimanju širom Srbije.
               <br />
-              <a href="mailto:studio@maketa.rs" className="footer-mail-link">
-                studio@maketa.rs
+              <a href="mailto:nikolabakovic30@gmail.com" className="footer-mail-link">
+                nikolabakovic30@gmail.com
               </a>{' '}
               · Srbija
             </div>

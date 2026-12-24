@@ -388,21 +388,88 @@ function buildPobednikMeters() {
 
 /**
  * GENEKS KULA / ZAPADNA KAPIJA BEOGRADA (Novi Beograd)
+ * Sculptural brutalist twin-tower portal (watertight, FDM-friendly):
+ * - Stepped concrete podium unifying both towers
+ * - 30-story residential tower (left, 114m) & 26-story business tower (right, 94m)
+ *   with horizontal concrete floor ledges, vertical corner buttress fins & roof penthouses
+ * - Outer cylindrical stair/elevator cores embedded into tower flanks with ring collars
+ * - Two-story portal skybridge at 80–91m with stepped 45° corbels/haunches underneath
+ * - Cantilevered circular "Vidikovac" revolving restaurant & sturdy crown spire (124m)
  */
 function buildGeneksKulaMeters() {
   const parts = [];
-  // Two iconic brutalist towers connected at top by skybridge + cylindrical restaurant
-  parts.push(makeBox(24, 115, 22, -16, 57.5, 0));
-  parts.push(makeBox(24, 96, 22, 16, 48, 0));
-  // Side stair cores
-  parts.push(makeCyl(4.5, 4.5, 115, 12, -29, 57.5, 0));
-  parts.push(makeCyl(4.5, 4.5, 96, 12, 29, 48, 0));
-  // Upper skybridge connecting both towers
-  parts.push(makeBox(36, 10, 18, 0, 88, 0));
-  // Iconic cylindrical revolving restaurant perched on top
-  parts.push(makeCyl(5.5, 5.5, 8, 16, 0, 96, 0));
-  parts.push(makeCyl(12.5, 11.5, 9, 20, 0, 104, 0));
-  parts.push(makeCyl(1.4, 2.2, 18, 10, 0, 116, 0));
+
+  // 1. Stepped brutalist concrete podium uniting both towers
+  parts.push(makeBox(66, 4.5, 30, 0, 2.25, 0));
+  parts.push(makeBox(60, 3.5, 25, 0, 5.25, 0));
+
+  // 2. Taller residential tower (left: x=-16.5, h=114m)
+  const leftX = -16.5;
+  const leftH = 114;
+  parts.push(makeBox(22, leftH, 20, leftX, leftH / 2, 0));
+  // Corner brutalist vertical fins
+  for (const fx of [-10.4, 10.4]) {
+    for (const fz of [-9.4, 9.4]) {
+      parts.push(makeBox(2.4, leftH - 2, 2.4, leftX + fx, (leftH - 2) / 2, fz));
+    }
+  }
+  // Rhythmic horizontal brutalist balcony/floor bands
+  for (let y = 14; y <= 102; y += 8) {
+    parts.push(makeBox(23.8, 1.5, 21.8, leftX, y, 0));
+  }
+  // Roof mechanical penthouse
+  parts.push(makeBox(15, 4.5, 14, leftX, leftH + 2.25, 0));
+  parts.push(makeBox(9, 2.8, 9, leftX, leftH + 5.6, 0));
+
+  // 3. Shorter business tower (right: x=+16.5, h=94m)
+  const rightX = 16.5;
+  const rightH = 94;
+  parts.push(makeBox(20.5, rightH, 19.5, rightX, rightH / 2, 0));
+  for (const fx of [-9.7, 9.7]) {
+    for (const fz of [-9.1, 9.1]) {
+      parts.push(makeBox(2.3, rightH - 2, 2.3, rightX + fx, (rightH - 2) / 2, fz));
+    }
+  }
+  for (let y = 14; y <= 82; y += 8) {
+    parts.push(makeBox(22.2, 1.5, 21.2, rightX, y, 0));
+  }
+  parts.push(makeBox(14, 4.0, 13, rightX, rightH + 2.0, 0));
+
+  // 4. Cylindrical concrete stair/elevator cores overlapping cleanly into outer flanks
+  const leftCoreX = -27.5;
+  const rightCoreX = 26.8;
+  parts.push(makeCyl(4.6, 4.8, leftH - 1, 18, leftCoreX, (leftH - 1) / 2, 0));
+  parts.push(makeCyl(4.6, 4.8, rightH - 1, 18, rightCoreX, (rightH - 1) / 2, 0));
+  // Connecting shear webs so cores never detach in slicer
+  parts.push(makeBox(6, leftH - 2, 6.2, -25.2, (leftH - 2) / 2, 0));
+  parts.push(makeBox(6, rightH - 2, 6.2, 24.5, (rightH - 2) / 2, 0));
+  // Horizontal concrete ring collars on both cores
+  for (let y = 18; y <= 106; y += 16) {
+    parts.push(makeCyl(5.2, 5.2, 1.6, 18, leftCoreX, y, 0));
+  }
+  for (let y = 18; y <= 84; y += 16) {
+    parts.push(makeCyl(5.2, 5.2, 1.6, 18, rightCoreX, y, 0));
+  }
+
+  // 5. Two-story portal skybridge (80–91m) + stepped 45° corbels/haunches underneath
+  parts.push(makeBox(36, 11.2, 16.5, 0, 85.6, 0));
+  parts.push(makeBox(36.8, 1.8, 18.2, 0, 91.2, 0)); // roof parapet cornice
+  parts.push(makeBox(36.8, 1.8, 18.2, 0, 80.2, 0)); // lower soffit ledge
+  // Stepped 45°-friendly corbel brackets supporting the skybridge from both towers
+  for (const [sx, dir] of [[-7.2, 1], [7.2, -1]]) {
+    parts.push(makeBox(6.8, 4.2, 14.5, sx, 78.2, 0));
+    parts.push(makeBox(4.8, 4.2, 13.5, sx + dir * -1.4, 74.5, 0));
+    parts.push(makeBox(3.0, 4.2, 12.2, sx + dir * -2.6, 70.8, 0));
+  }
+
+  // 6. Iconic cantilevered circular "Vidikovac" revolving restaurant & crown spire
+  parts.push(makeCyl(6.2, 7.0, 10.5, 20, -1.5, 96.0, 0)); // sturdy pedestal shaft on portal crown
+  parts.push(makeCyl(9.2, 6.8, 5.2, 24, -1.5, 102.2, 0)); // flared lower concrete bowl (45° friendly)
+  parts.push(makeCyl(11.4, 10.2, 7.2, 24, -1.5, 108.0, 0)); // main restaurant drum
+  parts.push(makeCyl(11.8, 11.4, 2.0, 24, -1.5, 112.2, 0)); // upper roof rim
+  parts.push(makeCyl(6.2, 8.8, 3.2, 20, -1.5, 114.6, 0)); // recessed penthouse hub
+  parts.push(makeCyl(1.9, 2.8, 8.8, 12, -1.5, 119.8, 0)); // sturdy crown spire
+
   return mergeBufferGeometries(parts);
 }
 

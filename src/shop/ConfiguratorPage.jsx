@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Play, RotateCcw, Search, ShoppingBag, X } from 'lucide-react';
+import { Box, Camera, Check, Play, RotateCcw, Search, ShoppingBag, X } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
 import {
   CURATED_LOCATIONS,
@@ -37,7 +37,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [progressText, setProgressText] = useState('');
   const [previewShots, setPreviewShots] = useState(null);
   const [activeShotIdx, setActiveShotIdx] = useState(0);
-  const [viewMode, setViewMode] = useState('photos'); // 'photos' | 'animation'
+  const [viewMode, setViewMode] = useState('photos'); // 'photos' | 'orbit3d' | 'animation'
   const [animState, setAnimState] = useState({ playing: false, completed: false, stageLabel: '', progress: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const [previewSpec, setPreviewSpec] = useState(null);
@@ -49,6 +49,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const lastMapDataRef = useRef(null);
   const animHostRef = useRef(null);
   const animStudioRef = useRef(null);
+  const orbitHostRef = useRef(null);
+  const orbitStudioRef = useRef(null);
   const previewSectionRef = useRef(null);
 
   useEffect(() => {
@@ -107,6 +109,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         includePlaque: false,
         highlightBuilding: null,
         ledEnabled: false,
+        visualOnly: true,
       }),
     []
   );
@@ -171,6 +174,47 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       }
     };
   }, [viewMode, previewShots, buildStandardModel, startAnimOnStudio]);
+
+  useEffect(() => {
+    if (viewMode !== 'orbit3d' || !previewShots || !orbitHostRef.current || !lastMapDataRef.current) {
+      if (orbitStudioRef.current) {
+        orbitStudioRef.current.dispose();
+        orbitStudioRef.current = null;
+      }
+      return;
+    }
+
+    const { mapData, tuned } = lastMapDataRef.current;
+    const built = buildStandardModel(mapData, tuned);
+    const orbitStudio = new StudioViewport(orbitHostRef.current, { staticOnly: false });
+    orbitStudioRef.current = orbitStudio;
+    orbitStudio.setModel(built.visualGroup, built.metrics.outerWidthMm, built.metrics.outerDepthMm);
+    orbitStudio.applyStudioEnvironment({
+      filamentId: 'matteWhite',
+      eveningMood: false,
+      ledEnabled: false,
+    });
+    orbitStudio.applySceneStyle('cleanDesk');
+    orbitStudio.applyStaging('tabletop', true);
+    if (orbitStudio.lifestyleProps) orbitStudio.lifestyleProps.visible = false;
+    if (orbitStudio.controls) {
+      orbitStudio.controls.enabled = true;
+      orbitStudio.controls.minDistance = 120;
+      orbitStudio.controls.maxDistance = 560;
+      orbitStudio.controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    }
+
+    return () => {
+      if (orbitStudioRef.current) {
+        orbitStudioRef.current.dispose();
+        orbitStudioRef.current = null;
+      }
+    };
+  }, [viewMode, previewShots, buildStandardModel]);
+
+  function handleResetOrbitView() {
+    orbitStudioRef.current?.applyStaging('tabletop', true);
+  }
 
   function handleReplayAnimation() {
     if (animStudioRef.current) {
@@ -441,7 +485,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)' }}>
                     {viewMode === 'animation'
                       ? 'ANIMACIJA GRADNJE · 360° PREGLED'
-                      : `STUDIJSKI PREGLED · ${previewShots.shots[activeShotIdx]?.label?.toUpperCase()}`}
+                      : viewMode === 'orbit3d'
+                        ? 'INTERAKTIVNI 3D PREGLED · OKREĆI SA SVIH STRANA'
+                        : `STUDIJSKI PREGLED · ${previewShots.shots[activeShotIdx]?.label?.toUpperCase()}`}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--shop-ink-soft)', marginTop: 2 }}>
                     Razmera {previewSpec?.scaleText} · {previewSpec?.buildings} objekata · {printSizeMm / 10} ×{' '}
@@ -466,11 +512,19 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 </button>
                 <button
                   type="button"
+                  className={`preview-mode-btn ${viewMode === 'orbit3d' ? 'active' : ''}`}
+                  onClick={() => setViewMode('orbit3d')}
+                >
+                  <Box size={14} />
+                  <span>3D pregled</span>
+                </button>
+                <button
+                  type="button"
                   className={`preview-mode-btn ${viewMode === 'animation' ? 'active' : ''}`}
                   onClick={() => setViewMode('animation')}
                 >
                   <Play size={14} />
-                  <span>360° animacija</span>
+                  <span>Animacija</span>
                 </button>
               </div>
 
@@ -498,6 +552,17 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                     ))}
                   </div>
                 </>
+              ) : viewMode === 'orbit3d' ? (
+                <div className="preview-orbit-stage">
+                  <div ref={orbitHostRef} className="preview-orbit-canvas" />
+                  <div className="preview-orbit-hud">
+                    <span>Pomeraj prstom ili mišem za 360° pregled</span>
+                    <button type="button" className="preview-anim-replay" onClick={handleResetOrbitView}>
+                      <RotateCcw size={12} />
+                      Resetuj pogled
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="preview-anim-stage">
                   <div ref={animHostRef} className="preview-anim-canvas" />

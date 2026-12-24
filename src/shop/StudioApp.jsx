@@ -130,6 +130,7 @@ export default function StudioApp({ onNavigate }) {
   const [includePitches, setIncludePitches] = useState(true);
   const [includePitchLines, setIncludePitchLines] = useState(false);
   const [cutoutRivers, setCutoutRivers] = useState(true);
+  const [riverMode, setRiverMode] = useState('cutout'); // 'cutout' | 'filamentSwap'
   const [baseThicknessMm, setBaseThicknessMm] = useState(1.6);
 
   const [includeParkTrees, setIncludeParkTrees] = useState(true);
@@ -145,6 +146,7 @@ export default function StudioApp({ onNavigate }) {
   const [includeRoofDetails, setIncludeRoofDetails] = useState(false);
   const [nozzleMm, setNozzleMm] = useState(0.4);
   const [bambuLayerId, setBambuLayerId] = useState('0.16');
+  const [bambuTreeSupport, setBambuTreeSupport] = useState(false);
   const [exporting3mf, setExporting3mf] = useState(false);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
@@ -397,6 +399,7 @@ export default function StudioApp({ onNavigate }) {
       includePitches,
       includePitchLines,
       cutoutRivers,
+      riverMode,
       baseThicknessMm,
       riverDepthMm: baseThicknessMm,
       includeParkTrees,
@@ -456,6 +459,7 @@ export default function StudioApp({ onNavigate }) {
     includePitches,
     includePitchLines,
     cutoutRivers,
+    riverMode,
     baseThicknessMm,
     includeParkTrees,
     includeBoulevardTrees,
@@ -676,6 +680,7 @@ export default function StudioApp({ onNavigate }) {
         nozzleMm,
         layerPresetId: bambuLayerId,
         filamentHex,
+        enableSupport: bambuTreeSupport,
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1421,18 +1426,44 @@ export default function StudioApp({ onNavigate }) {
                     />
                   </label>
                   {cutoutRivers && (
-                    <div className="frame-grid">
-                      {Object.values(RIVER_PAPER_COLORS).map((rp) => (
-                        <button
-                          key={rp.id}
-                          className={`frame-card ${riverPaperId === rp.id ? 'active' : ''}`}
-                          onClick={() => setRiverPaperId(rp.id)}
-                        >
-                          <span className="frame-swatch" style={{ background: rp.swatch }} />
-                          <span>{rp.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <>
+                      <div className="field" style={{ marginTop: 8 }}>
+                        <span className="field-label">Način štampe reke (za A1)</span>
+                        <div className="frame-grid">
+                          <button
+                            type="button"
+                            className={`frame-card ${riverMode === 'cutout' ? 'active' : ''}`}
+                            onClick={() => setRiverMode('cutout')}
+                          >
+                            <span>Izrez za papir (Z=0)</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`frame-card ${riverMode === 'filamentSwap' ? 'active' : ''}`}
+                            onClick={() => setRiverMode('filamentSwap')}
+                          >
+                            <span>Plava baza 0.6 mm</span>
+                          </button>
+                        </div>
+                        {riverMode === 'filamentSwap' && (
+                          <div className="section-hint" style={{ marginTop: 6 }}>
+                            Prva 3–4 sloja (0.6 mm) u plavom PLA → dodaj <strong>Pause</strong> u Bambu Studiju na 0.8 mm → mat beli PLA odozgo. Sve izlazi iz 1 čvrstog komada!
+                          </div>
+                        )}
+                      </div>
+                      <div className="frame-grid">
+                        {Object.values(RIVER_PAPER_COLORS).map((rp) => (
+                          <button
+                            key={rp.id}
+                            className={`frame-card ${riverPaperId === rp.id ? 'active' : ''}`}
+                            onClick={() => setRiverPaperId(rp.id)}
+                          >
+                            <span className="frame-swatch" style={{ background: rp.swatch }} />
+                            <span>{rp.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -2285,6 +2316,15 @@ export default function StudioApp({ onNavigate }) {
                     </div>
                   </div>
 
+                  <label className="toggle-row">
+                    <span>Tree Support (samo za velike mostove / Geneks)</span>
+                    <input
+                      type="checkbox"
+                      checked={bambuTreeSupport}
+                      onChange={(e) => setBambuTreeSupport(e.target.checked)}
+                    />
+                  </label>
+
                   <div
                     style={{
                       fontSize: 11.5,
@@ -2296,7 +2336,7 @@ export default function StudioApp({ onNavigate }) {
                       lineHeight: 1.45,
                     }}
                   >
-                    Bambu Lab A1 · {nozzleMm >= 0.35 ? '0.4' : '0.2'} mm · <strong>Arachne</strong> · <strong>Lightning 15%</strong> · Top {nozzleMm >= 0.35 ? '3' : '5'} / Bottom {nozzleMm >= 0.35 ? '2' : '4'} · Support OFF · Bez brima
+                    Bambu Lab A1 · {nozzleMm >= 0.35 ? '0.4' : '0.2'} mm · <strong>Arachne</strong> · <strong>Lightning 15%</strong> · Top {nozzleMm >= 0.35 ? '3' : '5'} / Bottom {nozzleMm >= 0.35 ? '2' : '4'} · {bambuTreeSupport ? <strong>Support: Tree</strong> : 'Support OFF'} · Bez brima
                   </div>
 
                   <button

@@ -428,6 +428,9 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     'wall_generator',
     'wall_loops',
   ];
+  if (enableSupport) {
+    processOverrides.push('support_on_build_plate_only', 'support_type');
+  }
 
   const projectSettings = JSON.parse(JSON.stringify(BAMBU_A1_PROJECT_TEMPLATE));
   Object.assign(projectSettings, {
@@ -448,6 +451,12 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     top_shell_layers: String(effectiveTopShellLayers),
     bottom_shell_layers: String(effectiveBottomShellLayers),
     enable_support: enableSupport ? '1' : '0',
+    ...(enableSupport
+      ? {
+          support_type: 'tree(auto)',
+          support_on_build_plate_only: '1',
+        }
+      : {}),
     brim_type: String(brimType),
     different_settings_to_system: [processOverrides.join(';'), '', ''],
   });
