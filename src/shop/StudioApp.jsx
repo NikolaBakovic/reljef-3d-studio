@@ -325,7 +325,7 @@ export default function StudioApp({ onNavigate }) {
       setNewsletterCopied(true);
       setTimeout(() => setNewsletterCopied(false), 2000);
     } catch {
-      setNewsletterError('Kopiranje nije uspelo — preuzmi CSV fajl.');
+      setNewsletterError('Kopiranje nije uspelo. Preuzmi CSV fajl.');
     }
   }
 
@@ -1807,7 +1807,7 @@ export default function StudioApp({ onNavigate }) {
                   </div>
                   <div className="section-hint">
                     {renderStyle === 'monochrome'
-                      ? 'Jedna realna boja Matte PLA filamenta — render odgovara 1:1 jednobojnom otisku.'
+                      ? 'Jedna realna boja Matte PLA filamenta, render odgovara 1:1 jednobojnom otisku.'
                       : 'Multi-color prikaz sa porcelan zgradama, krovovima, reljefnim tlom i parkovima.'}
                   </div>
                   {renderStyle === 'studioColor' && mapMode !== 'mountain' && (
@@ -1857,10 +1857,10 @@ export default function StudioApp({ onNavigate }) {
 
                 <div className="panel-section">
                   <div className="section-header">
-                    <span className="section-title">Reka — Otvoren izrez do Z = 0 (plavi papir)</span>
+                    <span className="section-title">Reka: otvoren izrez do Z = 0 (plavi papir)</span>
                   </div>
                   <label className="toggle-row">
-                    <span>Izreži reku skroz do podloge (0 mm štampe — plavi papir ispod)</span>
+                    <span>Izreži reku skroz do podloge (0 mm štampe, plavi papir ispod)</span>
                     <input
                       type="checkbox"
                       checked={cutoutRivers}
@@ -2419,7 +2419,7 @@ export default function StudioApp({ onNavigate }) {
                           value={windowMinHeightM}
                           onChange={(e) => setWindowMinHeightM(Number(e.target.value))}
                         >
-                          <option value={10.5}>Zgrade 3+ sprata (Preporuka — čiste male kuće)</option>
+                          <option value={10.5}>Zgrade 3+ sprata (preporuka: čiste male kuće)</option>
                           <option value={6}>Sve zgrade (i manje kuće od 6 m+)</option>
                           <option value={16}>Samo visoke zgrade i kule (16 m+)</option>
                         </select>
@@ -2728,12 +2728,12 @@ export default function StudioApp({ onNavigate }) {
                   <div className="section-header">
                     <span className="section-title">
                       <Download size={13} />
-                      Bambu Lab A1 — Gotov .3mf Projekat
+                      Bambu Lab A1: gotov .3mf projekat
                     </span>
                   </div>
 
                   <p className="section-hint" style={{ margin: 0, lineHeight: 1.5 }}>
-                    Direktno otvori u <strong>Bambu Studiju</strong> i klikni <strong>Slice plate → Print plate</strong> — sva podešavanja su već upisana unutra.
+                    Direktno otvori u <strong>Bambu Studiju</strong> i klikni <strong>Slice plate → Print plate</strong>. Sva podešavanja su već upisana unutra.
                   </p>
 
                   <div className="field">
@@ -2892,7 +2892,7 @@ export default function StudioApp({ onNavigate }) {
                         <strong style={{ color: '#2b7a52' }}>Pravi SMTP aktivan ({emailStatus.host})</strong>
                       ) : (
                         <span>
-                          Test Inbox mod (Ethereal preview) — ili unesi svoj SMTP ispod / u <code>.env</code>.
+                          Test Inbox mod (Ethereal preview) ili unesi svoj SMTP ispod / u <code>.env</code>.
                         </span>
                       )}
                     </div>

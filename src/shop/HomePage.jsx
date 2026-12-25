@@ -16,7 +16,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
   return (
     <div>
-      {/* 1. Editorial Hero — Hormozi Dream Outcome + Attraction Offer + Risk Reversal */}
+      {/* 1. Editorial Hero: Dream Outcome + Attraction Offer + Risk Reversal */}
       <section className="shop-hero">
         <div className="shop-container">
           <div className="shop-hero-grid">
@@ -27,12 +27,12 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 </span>
               </div>
               <h1 className="shop-hero-h1">
-                Mesto koje nosiš u sebi — <em>poklon koji se pamti ceo život.</em>
+                Ulica koju pamtiš, <em>uramljena u 3D reljefu.</em>
               </h1>
               <p className="shop-hero-lead">
-                Izaberi ulicu gde ste se upoznali, rodni grad ili prvi zajednički stan. Za 30 sekundi{' '}
-                <strong>besplatno</strong> vidi 3D pregled iz 5 uglova i 360° animaciju — a plaćaš tek kad gotov ram
-                stigne u tvoje ruke.
+                Izaberi mesto gde ste se upoznali, rodni kraj ili prvi zajednički stan. Za 30 sekundi dobijaš
+                besplatan pregled iz 5 uglova, a unosom mejla otključavaš interaktivni 360° 3D pregled sa svih strana i
+                animaciju gradnje. Ne plaćaš ništa unapred.
               </p>
 
               <div className="shop-hero-cta">
@@ -44,7 +44,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   className="sbtn sbtn-outline"
                   onClick={() => document.getElementById('ponuda')?.scrollIntoView({ behavior: 'smooth' })}
                 >
-                  Pogledaj paket i cene
+                  Pogledaj šta sve dobijaš
                 </button>
               </div>
 
@@ -67,10 +67,10 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             <div className="shop-hero-frame">
               <img
                 src="/renders/hero-beograd.png"
-                alt="MAKETA — 3D arhitektonska maketa Beograda i Kalemegdana"
+                alt="MAKETA: 3D maketa Beograda i Kalemegdana"
               />
               <div className="shop-frame-caption">
-                <span>BEOGRAD · KALEMEGDAN & UŠĆE</span>
+                <span>BEOGRAD · KALEMEGDAN I UŠĆE</span>
                 <span>24 × 24 CM · GARANCIJA 1:1</span>
               </div>
             </div>
@@ -83,27 +83,27 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
         <div className="shop-container">
           <div className="shop-strip-grid">
             <div className="shop-strip-item">
-              <div className="shop-strip-title">0 dinara unapred</div>
+              <div className="shop-strip-title">0 RSD unapred</div>
               <div className="shop-strip-desc">
-                Bez kartice i rizika — plaćaš gotovinom kuriru tek kad otvoriš vrata i preuzmeš paket.
+                Bez kartice i bez kapare. Plaćaš gotovinom kuriru tek kad otvoriš vrata i preuzmeš paket.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Garancija zamene 1:1</div>
+              <div className="shop-strip-title">Garancija 1:1</div>
               <div className="shop-strip-desc">
                 Ako uživo ne izgleda kao na tvom 3D pregledu, pravimo novu o našem trošku ili vraćamo 100% novca.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Par maketa -{formatRsd(PAIR_DISCOUNT_RSD)}</div>
+              <div className="shop-strip-title">2 lokacije: -{formatRsd(PAIR_DISCOUNT_RSD)}</div>
               <div className="shop-strip-desc">
-                Naruči 2 lokacije (npr. gde ste se upoznali + gde živite) i automatski dobijaš besplatnu dostavu.
+                Ubaci dve lokacije u korpu (na primer gde ste se upoznali i gde živite) i dostava je besplatna.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Ručna izrada u Srbiji 3–5 dana</div>
+              <div className="shop-strip-title">Ručna izrada za 3 do 5 dana</div>
               <div className="shop-strip-desc">
-                Lično proveravamo svaku mapu pre štampe i javljamo se na Viber/WhatsApp pre nego što krene izrada.
+                Svaku mapu pregledamo pre štampe i javljamo se na Viber ili WhatsApp pre nego što krene izrada.
               </div>
             </div>
           </div>
@@ -115,19 +115,19 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
         <div className="shop-container">
           <div className="shop-section-head">
             <div>
-              <div className="shop-kicker">MAKETA POKLON PAKET · BEZ SKRIVENIH TROŠKOVA</div>
-              <h2 className="shop-h2">Platiš samo maketu — sve ostalo ide gratis.</h2>
+              <div className="shop-kicker">MAKETA POKLON PAKET</div>
+              <h2 className="shop-h2">U cenu makete ulaze i 3 dodatka gratis.</h2>
             </div>
             <p className="shop-sub">
-              Većina poklona završi u fioci za 7 dana. Ovo je jedini poklon zbog kog svaki gost u stanu zastane i pita:
-              <em> „Gde si ovo nabavio?”</em>
+              Većina poklona završi u fioci za nedelju dana. Zbog ovoga svaki gost u stanu zastane i pita:{' '}
+              <em>„Gde si ovo našao?”</em>
             </p>
           </div>
 
           <div className="value-stack-grid">
             <div className="spec-box value-stack-card">
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 8 }}>
-                ŠTA SVE DOBIJAŠ U SVAKOJ PORUDŽBINI
+                SVE ŠTO STIŽE U KUTIJI
               </div>
               <h3 className="serif" style={{ fontSize: 28, margin: '0 0 18px' }}>
                 Kompletan poklon spreman za zid
@@ -143,8 +143,8 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
               <div className="value-bonus-row">
                 <div>
-                  <strong>BONUS 1: Kartica sa koordinatama i tvojom posvetom</strong>
-                  <div className="value-bonus-sub">Ime lokacije, tačna širina/dužina i poruka po tvom izboru</div>
+                  <strong>GRATIS 1: Kartica sa koordinatama i tvojom posvetom</strong>
+                  <div className="value-bonus-sub">Ime lokacije, tačne koordinate i poruka po tvom izboru</div>
                 </div>
                 <div className="mono value-bonus-price">
                   <span className="value-strike">800 RSD</span>
@@ -154,8 +154,8 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
               <div className="value-bonus-row">
                 <div>
-                  <strong>BONUS 2: 360° video gradnje tvoje ulice</strong>
-                  <div className="value-bonus-sub">Šaljemo na Viber/WhatsApp — podeli dok paket stiže</div>
+                  <strong>GRATIS 2: 360° video gradnje tvoje ulice</strong>
+                  <div className="value-bonus-sub">Šaljemo ti ga na Viber ili WhatsApp dok paket putuje do tebe</div>
                 </div>
                 <div className="mono value-bonus-price">
                   <span className="value-strike">1.000 RSD</span>
@@ -165,8 +165,8 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
               <div className="value-bonus-row" style={{ borderBottom: 'none' }}>
                 <div>
-                  <strong>BONUS 3: Ručna provera + zaštitna kutija i tipl za zid</strong>
-                  <div className="value-bonus-sub">Svaki most i zgrada provereni ručno + sve spremno za kačenje</div>
+                  <strong>GRATIS 3: Ručna provera, zaštitna kutija i tipl za zid</strong>
+                  <div className="value-bonus-sub">Svaki most i zgradu proveravamo ručno, sve stiže spremno za kačenje</div>
                 </div>
                 <div className="mono value-bonus-price">
                   <span className="value-strike">900 RSD</span>
@@ -175,7 +175,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               </div>
 
               <div className="value-stack-foot">
-                <span>Ukupna vrednost bonusa: <s>2.700 RSD</s></span>
+                <span>Ukupna vrednost dodataka: <s>2.700 RSD</s></span>
                 <strong className="value-free">Tvoja doplata: 0 RSD</strong>
               </div>
             </div>
@@ -186,11 +186,11 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   100% GARANCIJA BEZ RIZIKA
                 </div>
                 <h3 className="serif" style={{ fontSize: 27, margin: '0 0 10px' }}>
-                  Garancija 1:1 — uživo ili vraćamo novac
+                  Garancija 1:1: ili si oduševljen ili vraćamo novac
                 </h3>
                 <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '0 0 14px' }}>
-                  Ako tvoja maketa uživo ne izgleda kao na 3D pregledu, stigne oštećena ili prosto nisi oduševljen kad
-                  otvoriš kutiju — javi nam se u roku od 48 sati. Šaljemo novu o našem trošku ili vraćamo 100% iznosa.
+                  Ako maketa uživo ne izgleda kao na 3D pregledu, stigne oštećena ili prosto nisi oduševljen kad
+                  otvoriš kutiju, javi nam se u roku od 48 sati. Pravimo novu o našem trošku ili vraćamo 100% iznosa.
                 </p>
                 <div className="mono" style={{ fontSize: 11.5, color: '#246642', fontWeight: 600 }}>
                   ✓ 0 RSD unapred · Plaćanje tek pri preuzimanju
@@ -202,11 +202,11 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   NAJPOPULARNIJI IZBOR · PRIČA U PARU
                 </div>
                 <h3 className="serif" style={{ fontSize: 26, margin: '0 0 8px' }}>
-                  2 lokacije = -{formatRsd(PAIR_DISCOUNT_RSD)} + besplatna dostava
+                  2 lokacije: -{formatRsd(PAIR_DISCOUNT_RSD)} i besplatna dostava
                 </h3>
                 <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
-                  Spoji <strong>„gde smo se upoznali”</strong> i <strong>„gde sada živimo”</strong> — ili rodni grad i
-                  grad gde radiš. Popust se automatski aktivira u korpi.
+                  Spoji <strong>„gde smo se upoznali”</strong> i <strong>„gde sada živimo”</strong>, ili rodni grad i
+                  grad gde radiš. Popust se automatski uključuje u korpi.
                 </p>
                 <button className="sbtn sbtn-primary shop-mobile-full" onClick={() => onNavigate('/konfigurator')}>
                   Napravi besplatan 3D pregled
@@ -230,10 +230,10 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
           <div className="crowd-grid">
             <div className="crowd-card">
-              <div className="mono crowd-num">01 · GODIŠNJICE & USELJENJA</div>
+              <div className="mono crowd-num">01 · GODIŠNJICE I USELJENJA</div>
               <h3 className="serif crowd-title">Mesto gde je počela vaša priča</h3>
               <p className="crowd-desc">
-                Prvi sastanak, veridba ili novi stan. Poklon zbog kog se zastane i koji ostaje na zidu decenijama.
+                Prvi sastanak, veridba ili novi stan. Poklon koji ne završava u fioci, nego ostaje na zidu godinama.
               </p>
               <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/konfigurator')}>
                 Pronađi vašu ulicu →
@@ -241,10 +241,10 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="crowd-card">
-              <div className="mono crowd-num">02 · RODNI KRAJ & DIJASPORA</div>
-              <h3 className="serif crowd-title">Komad Srbije na tvom zidu</h3>
+              <div className="mono crowd-num">02 · RODNI KRAJ I DIJASPORA</div>
+              <h3 className="serif crowd-title">Parče Srbije na tvom zidu</h3>
               <p className="crowd-desc">
-                Za ljude koji žive u inostranstvu ili drugom gradu — tvoje selo, kraj ili reka u preciznom reljefu.
+                Za ljude koji žive u inostranstvu ili drugom gradu: rodno selo, kraj ili reka u preciznom reljefu.
               </p>
               <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/konfigurator')}>
                 Pronađi rodni grad →
@@ -252,10 +252,10 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="crowd-card">
-              <div className="mono crowd-num">03 · INVESTITORI & ARHITEKTE</div>
+              <div className="mono crowd-num">03 · INVESTITORI, AGENCIJE I ARHITEKTE</div>
               <h3 className="serif crowd-title">Poklon kupcu uz ključeve stana</h3>
               <p className="crowd-desc">
-                Uramljena maketa vaše zgrade ili bloka sa logotipom firme — popust na serije od 5+ komada.
+                Uramljena maketa vaše zgrade ili bloka sa logotipom firme, uz popust na serije od 5 i više komada.
               </p>
               <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/kontakt')}>
                 Zatraži B2B ponudu →
@@ -283,18 +283,18 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             {CURATED_LOCATIONS.map((loc, idx) => (
               <article key={loc.id} className={`curated-card ${idx === 0 ? 'featured' : ''}`}>
                 <div className="curated-img-wrap">
-                  <img src={loc.renderImage} alt={`${loc.city} — ${loc.name}`} loading="lazy" />
+                  <img src={loc.renderImage} alt={`${loc.city}: ${loc.name}`} loading="lazy" />
                   <span className="curated-tag">{loc.tag}</span>
                 </div>
                 <div className="curated-body">
                   <h3 className="curated-title">
-                    {loc.city} — {loc.name}
+                    {loc.city}: {loc.name}
                   </h3>
                   <p className="curated-desc">{loc.description}</p>
                   <div className="curated-foot">
                     <span className="curated-price">Od {formatRsd(SHOP_SIZES[0].baseRsd)}</span>
                     <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onSelectLocation(loc)}>
-                      Prilagodi lokaciju →
+                      Otvori u konfiguratoru →
                     </button>
                   </div>
                 </div>
@@ -329,16 +329,16 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="compare-card">
-              <img src="/renders/pariz-ajfel.png" alt="5 uglova i 360 animacija gradnje" className="compare-img" />
+              <img src="/renders/pariz-ajfel.png" alt="5 uglova i besplatan 360° 3D pregled" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
-                02 · 5 UGLOVA I ANIMACIJA
+                02 · 5 UGLOVA + 360° 3D
               </div>
               <h3 className="serif" style={{ fontSize: 26, margin: '0 0 8px' }}>
                 Vidi svaki detalj pre poručivanja
               </h3>
               <p className="shop-sub" style={{ fontSize: 13.5 }}>
-                Pregledaj maketu iz 5 različitih uglova i pusti 360° animaciju gradnje, uz polje za napomenu našem
-                timu.
+                Odmah besplatno vidiš 5 studijskih slika. Unosom mejla otključavaš interaktivni 360° 3D pregled sa
+                svih strana i animaciju gradnje, uz polje za napomenu našem timu.
               </p>
             </div>
 
@@ -390,8 +390,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', border: '1px solid var(--shop-line)', marginBottom: 14 }}
                 />
                 <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
-                  Mat bela maketa, crni ram i svetloplava papirna podloga za reke — sve je već uključeno u cenu, bez
-                  dodatnih troškova.
+                  Mat bela maketa, crni ram i svetloplava papirna podloga za reke. Sve je već uključeno u cenu.
                 </p>
               </div>
               <div>
@@ -413,7 +412,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
         <div className="shop-container">
           <div className="shop-section-head">
             <div>
-              <div className="shop-kicker">PITANJA & ODGOVORI</div>
+              <div className="shop-kicker">PITANJA I ODGOVORI</div>
               <h2 className="shop-h2">Sve što kupci pitaju pre poručivanja</h2>
             </div>
           </div>

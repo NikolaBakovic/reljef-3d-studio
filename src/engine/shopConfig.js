@@ -4,9 +4,9 @@ export const CURATED_LOCATIONS = [
   {
     id: 'beograd-kalemegdan',
     city: 'Beograd',
-    name: 'Kalemegdan & Ušće Save u Dunav',
+    name: 'Kalemegdan i ušće Save u Dunav',
     title: 'BEOGRAD',
-    subtitle: 'SRBIJA · KALEMEGDAN & UŠĆE',
+    subtitle: 'SRBIJA · KALEMEGDAN I UŠĆE',
     lat: 44.8215,
     lon: 20.4515,
     sizeMeters: 850,
@@ -19,7 +19,7 @@ export const CURATED_LOCATIONS = [
   {
     id: 'beograd-hram',
     city: 'Beograd',
-    name: 'Hram Svetog Save & Vračar',
+    name: 'Hram Svetog Save i Vračar',
     title: 'BEOGRAD',
     subtitle: 'VRAČAR · HRAM SV. SAVE',
     lat: 44.79805,
@@ -34,7 +34,7 @@ export const CURATED_LOCATIONS = [
   {
     id: 'novi-sad',
     city: 'Novi Sad',
-    name: 'Trg Slobode & Katedrala',
+    name: 'Trg slobode i Katedrala',
     title: 'NOVI SAD',
     subtitle: 'VOJVODINA · CENTAR',
     lat: 45.2553,
@@ -43,13 +43,13 @@ export const CURATED_LOCATIONS = [
     defaultPalette: 'mediterranean',
     defaultStyle: 'monochrome',
     tag: 'Staro jezgro',
-    description: 'Prepoznatljivi zvonik katedrale imena Marijinog i čista geometrija ulica starog jezgra Novog Sada.',
+    description: 'Prepoznatljivi zvonik Katedrale Imena Marijinog i čista geometrija ulica starog jezgra Novog Sada.',
     renderImage: '/renders/novi-sad.png',
   },
   {
     id: 'pariz-ajfel',
     city: 'Pariz',
-    name: 'Ajfelov toranj & Sena',
+    name: 'Ajfelov toranj i Sena',
     title: 'PARIS',
     subtitle: 'FRANCE · TOUR EIFFEL',
     lat: 48.85826,
@@ -64,7 +64,7 @@ export const CURATED_LOCATIONS = [
   {
     id: 'milano-duomo',
     city: 'Milano',
-    name: 'Duomo di Milano & Galleria',
+    name: 'Duomo di Milano i Galleria',
     title: 'MILANO',
     subtitle: 'ITALIA · PIAZZA DEL DUOMO',
     lat: 45.4642,
@@ -72,14 +72,14 @@ export const CURATED_LOCATIONS = [
     sizeMeters: 650,
     defaultPalette: 'alpineClassic',
     defaultStyle: 'monochrome',
-    tag: 'Gotička čipka',
+    tag: 'Detalji katedrale',
     description: 'Precizno poravnata katedrala Duomo di Milano u srcu istorijskog milanskog trga.',
     renderImage: '/renders/milano-duomo.png',
   },
   {
     id: 'rim-koloseum',
     city: 'Rim',
-    name: 'Koloseum & Rimski Forum',
+    name: 'Koloseum i Rimski forum',
     title: 'ROMA',
     subtitle: 'ITALIA · COLOSSEO',
     lat: 41.8902,
@@ -94,7 +94,7 @@ export const CURATED_LOCATIONS = [
   {
     id: 'kotor',
     city: 'Kotor',
-    name: 'Stari Grad & Boka Kotorska',
+    name: 'Stari grad i Boka Kotorska',
     title: 'KOTOR',
     subtitle: 'JADRAN · BOKA KOTORSKA',
     lat: 42.4247,
@@ -132,7 +132,7 @@ export const SHOP_SIZES = [
     hdExtraRsd: 0,
     ledExtraRsd: 0,
     leadDays: '4–5 radnih dana',
-    description: 'Maksimalan format bez spajanja pločica — idealan balans detalja i cene.',
+    description: 'Najveći format iz jednog komada, pravi odnos detalja i cene.',
   },
 ];
 
@@ -147,24 +147,24 @@ export const DETAIL_TIERS = [
 ];
 
 export const SHOP_FRAMES = [
-  { id: 'black', name: 'Mat Crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
-  { id: 'white', name: 'Mat Beli', note: 'Uključeno', extraRsd: 0, swatch: '#f4f2ed' },
-  { id: 'oak', name: 'Prirodni Hrast', note: '+1.600 RSD', extraRsd: 1600, swatch: '#b68f63' },
-  { id: 'walnut', name: 'Tamni Orah', note: '+1.900 RSD', extraRsd: 1900, swatch: '#5a3d2b' },
+  { id: 'black', name: 'Mat crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
+  { id: 'white', name: 'Mat beli', note: 'Uključeno', extraRsd: 0, swatch: '#f4f2ed' },
+  { id: 'oak', name: 'Prirodni hrast', note: '+1.600 RSD', extraRsd: 1600, swatch: '#b68f63' },
+  { id: 'walnut', name: 'Tamni orah', note: '+1.900 RSD', extraRsd: 1900, swatch: '#5a3d2b' },
 ];
 
 export const HIGHLIGHT_COLORS = [
-  { id: 'gold', name: 'Brushed Gold', hex: '#d4a24c' },
-  { id: 'terracotta', name: 'Terakota Crvena', hex: '#c44536' },
-  { id: 'cobalt', name: 'Kraljevsko Plava', hex: '#2d5fa8' },
-  { id: 'emerald', name: 'Smaragdno Zelena', hex: '#1f7a53' },
+  { id: 'gold', name: 'Brušeno zlato', hex: '#d4a24c' },
+  { id: 'terracotta', name: 'Terakota crvena', hex: '#c44536' },
+  { id: 'cobalt', name: 'Kraljevsko plava', hex: '#2d5fa8' },
+  { id: 'emerald', name: 'Smaragdno zelena', hex: '#1f7a53' },
 ];
 
 export const MONOCHROME_SWATCHES = [
-  { id: 'matteWhite', name: 'Mat Slonovača (Preporuka za LED)', hex: '#f4f2ec' },
-  { id: 'warmStone', name: 'Topli Krečnjak', hex: '#e5dfd3' },
-  { id: 'sandstone', name: 'Peščar Terakota', hex: '#d9c5a9' },
-  { id: 'charcoal', name: 'Mat Grafit', hex: '#282a2e' },
+  { id: 'matteWhite', name: 'Mat slonovača', hex: '#f4f2ec' },
+  { id: 'warmStone', name: 'Topli krečnjak', hex: '#e5dfd3' },
+  { id: 'sandstone', name: 'Peščar terakota', hex: '#d9c5a9' },
+  { id: 'charcoal', name: 'Mat grafit', hex: '#282a2e' },
 ];
 
 export const PLAQUE_EXTRA_RSD = 1400;
@@ -320,27 +320,31 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
 
 export const FAQ_ITEMS = [
   {
+    q: 'Kako funkcioniše besplatan 3D pregled i 360° prikaz?',
+    a: 'Izabereš ulicu ili grad na mapi i za oko 30 sekundi dobijaš 5 studijskih slika potpuno besplatno. Ako želiš da okreneš maketu za 360° sa svih strana i pogledaš animaciju gradnje sloj po sloj, uneseš mejl adresu bez ikakve obaveze kupovine i prikaz se odmah otključava.',
+  },
+  {
     q: 'Da li plaćam išta unapred?',
-    a: 'Ne — 0 RSD unapred. Porudžbinu plaćaš pouzećem, gotovinom kuriru tek kada paket stigne u tvoje ruke. Pre početka štampe javljamo ti se na Viber ili WhatsApp da potvrdimo adresu i pošaljemo završni pregled.',
+    a: 'Ne, 0 RSD unapred. Porudžbinu plaćaš pouzećem, gotovinom kuriru tek kad paket stigne na tvoju adresu. Pre nego što pustimo štampu, javljamo ti se na Viber ili WhatsApp da potvrdimo detalje i adresu.',
   },
   {
     q: 'Kako funkcioniše Garancija 1:1?',
-    a: 'Ako maketa uživo ne odgovara tvom 3D pregledu ili nisi potpuno zadovoljan kad otvoriš kutiju, javi nam se u roku od 48 sati — pravimo zamenski komad o našem trošku ili vraćamo 100% iznosa.',
+    a: 'Ako maketa uživo ne odgovara tvom 3D pregledu ili nisi zadovoljan kad otvoriš kutiju, javi nam se u roku od 48 sati. Pravimo zamenski komad o našem trošku ili vraćamo 100% iznosa.',
   },
   {
     q: 'Kako radi popust „Priča u paru” (-2.000 RSD)?',
-    a: 'Kad ubaciš bilo koje 2 lokacije u korpu (npr. gde ste se upoznali + gde živite, ili rodni grad + grad gde studiraš), automatski dobijaš -2.000 RSD popusta i besplatnu dostavu širom Srbije.',
+    a: 'Kad ubaciš bilo koje 2 lokacije u korpu (na primer gde ste se upoznali i gde sada živite, ili rodni grad i grad gde radiš), automatski dobijaš -2.000 RSD popusta i besplatnu dostavu širom Srbije.',
   },
   {
     q: 'Šta dobijam gratis uz svaku maketu?',
-    a: 'Uz uramljenu 3D maketu sa plavom papirnom rekom dobijaš 3 gratis bonusa: štampanu karticu sa tačnim koordinatama i tvojom posvetom, 360° video gradnje tvoje ulice na Viber/WhatsApp, i ručnu proveru modela + zaštitno pakovanje sa tiplom za zid.',
+    a: 'Uz uramljenu 3D maketu sa plavom papirnom rekom dobijaš i 3 dodatka gratis: štampanu karticu sa tačnim koordinatama i tvojom posvetom, 360° video gradnje tvoje ulice na Viber ili WhatsApp, kao i ručnu proveru modela, zaštitno pakovanje i tipl za zid.',
   },
   {
     q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
-    a: 'Oba formata su mat bela maketa iz jednog komada, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm (5.900 RSD) je savršen za sto ili policu, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i dominantan izgled na zidu.',
+    a: 'Oba formata su mat bela maketa iz jednog komada, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm (5.900 RSD) lepo stoji na stolu ili polici, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i jači utisak na zidu.',
   },
   {
     q: 'Radite li veće serije za firme, investitore i arhitekte (B2B)?',
-    a: 'Da. Za agencije za nekretnine, investitore novogradnje, arhitektonske biroe i hotele pravimo makete zgrada/blokova kao poklon kupcima pri primopredaji ključeva, sa popustom na količinu. Pošalji upit na stranici Kontakt.',
+    a: 'Da. Za agencije za nekretnine, investitore novogradnje, arhitektonske biroe i hotele pravimo makete zgrada ili blokova kao poklon kupcima uz ključeve stana, sa popustom na količinu. Pošalji upit na stranici Kontakt.',
   },
 ];

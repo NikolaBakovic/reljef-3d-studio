@@ -11,8 +11,8 @@ export default function Footer({ onNavigate }) {
               MAKETA
             </div>
             <p style={{ color: '#b7afa3', fontSize: 13.5, lineHeight: 1.65, maxWidth: 340, margin: '0 0 14px' }}>
-              Domaći arhitektonski studio u Srbiji. Svaku maketu projektujemo iz realnih topografskih podataka,
-              ručno proveravamo pre izrade i uramljujemo kod nas.
+              Domaća radionica u Srbiji. Svaku maketu pravimo po pravim mapama i visinama terena,
+              ručno proveravamo pre štampe i uramljujemo kod nas.
             </p>
             <div className="mono" style={{ fontSize: 11, color: '#8d867a' }}>
               DOMAĆI BREND · RUČNA IZRADA U SRBIJI
@@ -48,7 +48,7 @@ export default function Footer({ onNavigate }) {
 
           <div>
             <div className="mono" style={{ fontSize: 11, color: '#8d867a', marginBottom: 12, textTransform: 'uppercase' }}>
-              Plaćanje & Podrška
+              Plaćanje i podrška
             </div>
             <div style={{ fontSize: 13, color: '#b7afa3', lineHeight: 1.65 }}>
               Plaćanje pouzećem kuriru pri preuzimanju širom Srbije.
@@ -74,7 +74,7 @@ export default function Footer({ onNavigate }) {
           }}
         >
           <span>© {new Date().getFullYear()} MAKETA · Sva prava zadržana</span>
-          <span className="mono">MAT BELA MAKETA · 18 / 24 CM · PLAĆANJE POUZEĆEM</span>
+          <span className="mono">MAT BELA MAKETA · 18 / 24 CM · 0 RSD UNAPRED</span>
         </div>
       </div>
     </footer>

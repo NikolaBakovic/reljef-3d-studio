@@ -145,7 +145,7 @@ export default function CartDrawer({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <ShoppingBag size={18} />
             <span className="serif" style={{ fontSize: 24 }}>
-              Vaša korpa ({items.length})
+              Tvoja korpa ({items.length})
             </span>
           </div>
           <button
@@ -161,7 +161,7 @@ export default function CartDrawer({
         <div className="drawer-body">
           {items.length === 0 ? (
             <div style={{ padding: '48px 12px', textAlign: 'center', color: 'var(--shop-muted)' }}>
-              Korpa je trenutno prazna. Generišite svoju 3D maketu u konfiguratoru i dodajte je ovde.
+              Korpa je prazna. Pronađi svoju lokaciju u konfiguratoru i besplatno pogledaj 3D model.
             </div>
           ) : (
             <>
@@ -175,7 +175,7 @@ export default function CartDrawer({
                 }}
               >
                 {remainingForFree === 0 ? (
-                  <span>Ostvarili ste <strong>besplatnu dostavu</strong> širom Srbije.</span>
+                  <span>Imaš <strong>besplatnu dostavu</strong> širom Srbije.</span>
                 ) : (
                   <span>
                     Još <strong>{formatRsd(remainingForFree)}</strong> do besplatne dostave u Srbiji.
@@ -276,7 +276,7 @@ export default function CartDrawer({
                       <span className="mono cart-bump-price">+{formatRsd(GIFT_BOX_EXTRA_RSD)}</span>
                     </div>
                     <div className="cart-bump-desc">
-                      Spremno za uručenje bez pakovanja — sa tvrdom karticom i tvojom posvetom.
+                      Stiže spremno za poklanjanje bez dodatnog uvijanja u ukrasni papir, sa tvrđom karticom za posvetu.
                     </div>
                   </div>
                 </label>
@@ -305,7 +305,7 @@ export default function CartDrawer({
                       <span className="mono cart-bump-price">+{formatRsd(PRIORITY_48H_EXTRA_RSD)}</span>
                     </div>
                     <div className="cart-bump-desc">
-                      Tvoja maketa ide prva na štampač — idealno kad je poklon hitan.
+                      Tvoja maketa ide prva na štampač, idealno kad je poklon hitan.
                     </div>
                   </div>
                 </label>
@@ -377,7 +377,7 @@ export default function CartDrawer({
                     checked={newsletterOptIn}
                     onChange={(e) => setNewsletterOptIn(e.target.checked)}
                   />
-                  <span>Obavesti me mejlom o novim gradovima i akcijama (newsletter)</span>
+                  <span>Šaljite mi mejlom nove gradove i popuste</span>
                 </label>
                 {error && (
                   <div style={{ padding: 10, background: '#f9e3e1', color: '#9c2c23', fontSize: 12.5 }}>{error}</div>
@@ -440,7 +440,7 @@ export default function CartDrawer({
               disabled={submitting}
             >
               <Truck size={15} />
-              {submitting ? 'Pripremam i šaljem porudžbinu...' : 'Potvrdi porudžbinu (Pouzećem)'}
+              {submitting ? 'Šaljem porudžbinu...' : 'Potvrdi porudžbinu (Pouzećem)'}
             </button>
           </div>
         )}

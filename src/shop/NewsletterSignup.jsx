@@ -29,9 +29,13 @@ export default function NewsletterSignup({ variant = 'section', source = 'homepa
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'Prijava trenutno nije uspela.');
       }
+      try {
+        localStorage.setItem('maketa_360_unlocked_v1', '1');
+        window.dispatchEvent(new Event('maketa-360-unlocked'));
+      } catch {}
       setStatus({
         type: data.alreadySubscribed ? 'already' : 'success',
-        text: data.message || 'Hvala! Uspešno si prijavljen na MAKETA newsletter.',
+        text: data.message || 'Hvala! Prijavljen si na listu, a 360° 3D pregled ti je sada otključan.',
       });
       setEmail('');
       setName('');
@@ -48,8 +52,8 @@ export default function NewsletterSignup({ variant = 'section', source = 'homepa
   if (variant === 'footer') {
     return (
       <div className="footer-newsletter">
-        <div className="mono footer-newsletter-kicker">NEWSLETTER</div>
-        <p className="footer-newsletter-desc">Novi gradovi i popusti — bez spama.</p>
+        <div className="mono footer-newsletter-kicker">NOVI GRADOVI I POPUSTI</div>
+        <p className="footer-newsletter-desc">Prvi saznaj kad ubacimo nove lokacije i akcije.</p>
         <form onSubmit={handleSubmit} className="footer-newsletter-form">
           <input
             type="text"
@@ -74,7 +78,7 @@ export default function NewsletterSignup({ variant = 'section', source = 'homepa
               disabled={submitting}
             />
             <button type="submit" className="footer-newsletter-btn" disabled={submitting}>
-              {submitting ? '...' : 'Prijavi se'}
+              {submitting ? '...' : 'Prijavi me'}
             </button>
           </div>
           {status && (
@@ -92,13 +96,12 @@ export default function NewsletterSignup({ variant = 'section', source = 'homepa
       <div className="shop-container">
         <div className="newsletter-card">
           <div className="newsletter-copy">
-            <div className="shop-kicker">MAKETA PISMO · NOVI GRADOVI I AKCIJE</div>
+            <div className="shop-kicker">NOVI GRADOVI I POPUSTI</div>
             <h2 className="shop-h2 newsletter-h2">
-              Prvi saznaj za nove gradove i ograničene serije.
+              Prvi saznaj kad ubacimo nove lokacije i akcije.
             </h2>
             <p className="shop-sub newsletter-desc">
-              Bez spama — javljamo se samo kada dodamo nove lokacije, sezonske popuste ili nova
-              izdanja iz naše radionice.
+              Javljamo se samo kad dodamo nove gradove, sezonske popuste ili ograničene serije iz naše radionice.
             </p>
           </div>
 
@@ -136,11 +139,11 @@ export default function NewsletterSignup({ variant = 'section', source = 'homepa
               />
             </div>
             <button type="submit" className="sbtn sbtn-primary newsletter-btn" disabled={submitting}>
-              {submitting ? 'Prijavljujem...' : 'Prijavi se'}
+              {submitting ? 'Prijavljujem...' : 'Prijavi me'}
               {!submitting && <ArrowRight size={15} />}
             </button>
             <div className="newsletter-note">
-              Možeš se odjaviti u bilo kom trenutku. Adrese čuvamo privatno i ne delimo ih sa trećim licima.
+              Možeš da se odjaviš kad god želiš. Adrese čuvamo privatno i ne delimo ih ni sa kim.
             </div>
             {status && (
               <div className={`newsletter-status ${status.type}`} role="status">

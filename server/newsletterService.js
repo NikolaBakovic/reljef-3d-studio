@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const BLOB_PATH = 'newsletter/subscribers.json';
 const LOCAL_DATA_FILE = path.join(ROOT_DIR, 'data', 'subscribers.json');
-const ALLOWED_SOURCES = new Set(['homepage', 'footer', 'checkout', 'studio']);
+const ALLOWED_SOURCES = new Set(['homepage', 'footer', 'checkout', 'studio', '360-pregled']);
 
 export function hasBlobStorage() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN);

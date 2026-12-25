@@ -21,7 +21,6 @@ import {
   subscribeEmail,
   subscribersToCsv,
 } from './newsletterService.js';
-import { buildOrderEmailAttachments } from './orderModelService.js';
 import {
   computeServerTotals,
   createDodoCheckoutSession,
@@ -386,23 +385,13 @@ app.post('/api/orders', async (req, res) => {
       })
     );
 
-    let emailSent = false;
-    let attachmentsCount = 0;
-    try {
-      const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-      const siteUrl = (process.env.SITE_URL || (host ? `${proto}://${host}` : 'https://reljef-3d-studio.vercel.app')).replace(/\/$/, '');
+    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const siteUrl = (process.env.SITE_URL || (host ? `${proto}://${host}` : 'https://reljef-3d-studio.vercel.app')).replace(/\/$/, '');
+    const shouldSubscribe = Boolean(req.body?.newsletterOptIn || customer?.newsletterOptIn);
 
-      let attachments = [];
-      let attachmentNotes = [];
-      if (getSmtpConfig().configured) {
-        const builtFiles = await buildOrderEmailAttachments(items, { baseUrl: siteUrl });
-        attachments = builtFiles.attachments || [];
-        attachmentNotes = builtFiles.attachmentNotes || [];
-        attachmentsCount = attachments.length;
-      }
-
-      const mailRes = await sendOrderNotificationEmail({
+    const sideEffectTasks = [
+      sendOrderNotificationEmail({
         orderRef,
         items,
         customer: { name, email, phone },
@@ -417,20 +406,44 @@ app.post('/api/orders', async (req, res) => {
         shippingRsd,
         totalRsd,
         siteUrl,
-        attachments,
-        attachmentNotes,
-      });
-      emailSent = Boolean(mailRes?.emailSent);
-    } catch (mailErr) {
-      console.warn('Order notification email failed:', mailErr.message);
+      }).catch((mailErr) => {
+        console.warn('Order notification email failed:', mailErr.message);
+        return { emailSent: false };
+      }),
+    ];
+
+    if (shouldSubscribe) {
+      sideEffectTasks.push(
+        subscribeEmail({ email, name, source: 'checkout' }).catch((subErr) => {
+          console.warn('Checkout newsletter opt-in failed:', subErr.message);
+          return null;
+        })
+      );
     }
 
-    if (Boolean(req.body?.newsletterOptIn || customer?.newsletterOptIn)) {
-      try {
-        await subscribeEmail({ email, name, source: 'checkout' });
-      } catch (subErr) {
-        console.warn('Checkout newsletter opt-in failed:', subErr.message);
+    let emailSent = false;
+    const attachmentsCount = 0;
+    let timeoutId;
+    try {
+      const timeoutPromise = new Promise((resolve) => {
+        timeoutId = setTimeout(() => resolve({ timedOut: true }), 4500);
+      });
+      const outcome = await Promise.race([
+        Promise.allSettled(sideEffectTasks).then((results) => ({ timedOut: false, results })),
+        timeoutPromise,
+      ]);
+      if (outcome.timedOut) {
+        console.warn(`Order ${orderRef} side effects exceeded 4500ms timeout; responding immediately.`);
+      } else {
+        const mailOutcome = outcome.results[0];
+        if (mailOutcome?.status === 'fulfilled') {
+          emailSent = Boolean(mailOutcome.value?.emailSent);
+        }
       }
+    } catch (sideErr) {
+      console.warn('Order side effects failed:', sideErr.message);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
 
     res.json({

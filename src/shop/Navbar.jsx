@@ -45,7 +45,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
         <div className="shop-nav-inner">
           <button className="shop-brand" onClick={() => navigateAndClose('/')}>
             <span className="shop-brand-word">MAKETA</span>
-            <span className="shop-brand-city">Ručna izrada · Srbija</span>
+            <span className="shop-brand-city">Radionica u Srbiji</span>
           </button>
 
           <nav className="shop-nav-links">
@@ -59,10 +59,10 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
               Konfigurator
             </button>
             <button className="shop-nav-link" onClick={() => scrollToSection('detalji')}>
-              Izrada i formati
+              Formati i izrada
             </button>
             <button className="shop-nav-link" onClick={() => scrollToSection('faq')}>
-              Česta pitanja
+              Pitanja
             </button>
             <button
               className={`shop-nav-link ${route === '/o-nama' ? 'active' : ''}`}
@@ -86,7 +86,7 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
               className="sbtn sbtn-primary sbtn-sm shop-nav-cta-desktop"
               onClick={() => navigateAndClose('/konfigurator')}
             >
-              Napravi svoju maketu
+              Besplatan 3D pregled
             </button>
             <button
               className="shop-menu-btn"
@@ -131,10 +131,10 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
                 Konfigurator
               </button>
               <button className="shop-mobile-link" onClick={() => scrollToSection('detalji')}>
-                Izrada i formati
+                Formati i izrada
               </button>
               <button className="shop-mobile-link" onClick={() => scrollToSection('faq')}>
-                Česta pitanja
+                Pitanja
               </button>
               <button
                 className={`shop-mobile-link ${route === '/o-nama' ? 'active' : ''}`}
@@ -162,10 +162,10 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
                 style={{ width: '100%' }}
                 onClick={() => navigateAndClose('/konfigurator')}
               >
-                Napravi svoju maketu
+                Besplatan 3D pregled
               </button>
               <div className="shop-mobile-drawer-note mono">
-                Plaćanje pouzećem · Ručna izrada u Srbiji
+                0 RSD unapred · Plaćanje pouzećem kuriru
               </div>
             </div>
           </nav>

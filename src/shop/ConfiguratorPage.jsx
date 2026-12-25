@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Camera, Check, Play, RotateCcw, Search, ShoppingBag, X } from 'lucide-react';
+import { Box, Camera, Check, Lock, Play, RotateCcw, Search, ShoppingBag, X } from 'lucide-react';
 import MapSelector from '../components/MapSelector.jsx';
 import {
   CURATED_LOCATIONS,
@@ -13,6 +13,8 @@ import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 import { StudioViewport } from '../engine/studioRenderer.js';
 import { parseCoordinatesInput } from '../engine/coordParser.js';
+
+export const UNLOCK_360_STORAGE_KEY = 'maketa_360_unlocked_v1';
 
 export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const startLoc = initialLocation || CURATED_LOCATIONS[0];
@@ -48,6 +50,19 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [error, setError] = useState('');
   const [addedToast, setAddedToast] = useState(false);
 
+  // Email lead magnet gate for 360° 3D orbit viewer and build animation
+  const [unlocked360, setUnlocked360] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem(UNLOCK_360_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [gateEmail, setGateEmail] = useState('');
+  const [gateWebsite, setGateWebsite] = useState('');
+  const [gateSubmitting, setGateSubmitting] = useState(false);
+  const [gateError, setGateError] = useState('');
+
   const offscreenHostRef = useRef(null);
   const lastMapDataRef = useRef(null);
   const animHostRef = useRef(null);
@@ -55,6 +70,27 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const orbitHostRef = useRef(null);
   const orbitStudioRef = useRef(null);
   const previewSectionRef = useRef(null);
+
+  useEffect(() => {
+    const syncUnlock = () => {
+      try {
+        if (localStorage.getItem(UNLOCK_360_STORAGE_KEY) === '1') {
+          setUnlocked360(true);
+        }
+      } catch {
+        // Ignore storage access errors
+      }
+    };
+    const onStorage = (e) => {
+      if (!e.key || e.key === UNLOCK_360_STORAGE_KEY) syncUnlock();
+    };
+    window.addEventListener('maketa-360-unlocked', syncUnlock);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('maketa-360-unlocked', syncUnlock);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     if (!lightboxUrl) return;
@@ -145,7 +181,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   }, []);
 
   useEffect(() => {
-    if (viewMode !== 'animation' || !previewShots || !animHostRef.current || !lastMapDataRef.current) {
+    if (viewMode !== 'animation' || !unlocked360 || !previewShots || !animHostRef.current || !lastMapDataRef.current) {
       if (animStudioRef.current) {
         animStudioRef.current.dispose();
         animStudioRef.current = null;
@@ -176,10 +212,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         animStudioRef.current = null;
       }
     };
-  }, [viewMode, previewShots, buildStandardModel, startAnimOnStudio]);
+  }, [viewMode, unlocked360, previewShots, buildStandardModel, startAnimOnStudio]);
 
   useEffect(() => {
-    if (viewMode !== 'orbit3d' || !previewShots || !orbitHostRef.current || !lastMapDataRef.current) {
+    if (viewMode !== 'orbit3d' || !unlocked360 || !previewShots || !orbitHostRef.current || !lastMapDataRef.current) {
       if (orbitStudioRef.current) {
         orbitStudioRef.current.dispose();
         orbitStudioRef.current = null;
@@ -213,7 +249,45 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         orbitStudioRef.current = null;
       }
     };
-  }, [viewMode, previewShots, buildStandardModel]);
+  }, [viewMode, unlocked360, previewShots, buildStandardModel]);
+
+  async function handleUnlock360Submit(e) {
+    e.preventDefault();
+    const email = gateEmail.trim();
+    if (!email) {
+      setGateError('Unesi ispravnu mejl adresu.');
+      return;
+    }
+    setGateError('');
+    setGateSubmitting(true);
+    try {
+      const res = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          source: '360-pregled',
+          website: gateWebsite,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setGateError(data.error || 'Došlo je do greške. Pokušaj ponovo.');
+        return;
+      }
+      try {
+        localStorage.setItem(UNLOCK_360_STORAGE_KEY, '1');
+      } catch {
+        // Ignore storage access errors
+      }
+      setUnlocked360(true);
+      window.dispatchEvent(new Event('maketa-360-unlocked'));
+    } catch {
+      setGateError('Došlo je do greške pri slanju. Proveri konekciju i pokušaj ponovo.');
+    } finally {
+      setGateSubmitting(false);
+    }
+  }
 
   function handleResetOrbitView() {
     orbitStudioRef.current?.applyStaging('tabletop', true);
@@ -635,7 +709,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   onClick={() => setViewMode('orbit3d')}
                 >
                   <Box size={14} />
-                  <span>3D pregled</span>
+                  <span>360° pregled</span>
+                  {!unlocked360 && <Lock size={12} />}
                 </button>
                 <button
                   type="button"
@@ -643,7 +718,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   onClick={() => setViewMode('animation')}
                 >
                   <Play size={14} />
-                  <span>Animacija</span>
+                  <span>360° animacija</span>
+                  {!unlocked360 && <Lock size={12} />}
                 </button>
               </div>
 
@@ -670,7 +746,82 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                       </button>
                     ))}
                   </div>
+
+                  {!unlocked360 && (
+                    <div className="preview-unlock-banner">
+                      <p className="preview-unlock-banner-text">
+                        Želiš da okreneš maketu za 360° sa svih strana i vidiš animaciju gradnje? Otključaj besplatno uz mejl.
+                      </p>
+                      <button
+                        type="button"
+                        className="sbtn sbtn-primary sbtn-sm"
+                        onClick={() => setViewMode('orbit3d')}
+                      >
+                        <Lock size={13} />
+                        Otključaj 360° pregled
+                      </button>
+                    </div>
+                  )}
                 </>
+              ) : !unlocked360 ? (
+                <div className="preview-unlock-stage">
+                  {previewShots.shots[0]?.dataUrl && (
+                    <img
+                      src={previewShots.shots[0].dataUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="preview-unlock-bg"
+                    />
+                  )}
+                  <div className="preview-unlock-card">
+                    <div className="preview-unlock-kicker mono">
+                      BESPLATAN 360° PRIKAZ UŽIVO
+                    </div>
+                    <h3 className="preview-unlock-title serif">
+                      Okreni maketu svoje ulice sa svih strana
+                    </h3>
+                    <p className="preview-unlock-desc">
+                      Upiši mejl adresu i odmah otključaj interaktivni 360° 3D model (rotacija i zumiranje prstom ili mišem) i animaciju gradnje sloj po sloj.
+                    </p>
+                    <form className="preview-unlock-form" onSubmit={handleUnlock360Submit}>
+                      <input
+                        type="text"
+                        name="website"
+                        className="newsletter-hp"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        aria-hidden="true"
+                        value={gateWebsite}
+                        onChange={(e) => setGateWebsite(e.target.value)}
+                      />
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        placeholder="Unesi svoj mejl..."
+                        className="shop-input"
+                        value={gateEmail}
+                        onChange={(e) => setGateEmail(e.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        className="sbtn sbtn-primary"
+                        disabled={gateSubmitting}
+                      >
+                        {gateSubmitting ? 'Otključavam...' : 'Otključaj 360° pregled odmah'}
+                      </button>
+                      {gateError && (
+                        <div className="newsletter-status error" role="alert">
+                          {gateError}
+                        </div>
+                      )}
+                      <div className="preview-unlock-note">
+                        Otključavaš prikaz za sve lokacije. Bez spama.
+                      </div>
+                    </form>
+                  </div>
+                </div>
               ) : viewMode === 'orbit3d' ? (
                 <div className="preview-orbit-stage">
                   <div ref={orbitHostRef} className="preview-orbit-canvas" />
@@ -716,7 +867,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   id="craft-note"
                   rows={2}
                   className="shop-input"
-                  placeholder="Nešto sa rendera želite drugačije (npr. pomerite kadar levo, naglasite most ili korigujte objekat)..."
+                  placeholder="Želiš nešto drugačije na renderu? Npr. pomeri kadar levo, naglasi most ili proveri određenu zgradu."
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
@@ -725,7 +876,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 16, flexWrap: 'wrap' }}>
                 <button className="sbtn sbtn-terracotta" style={{ flex: 1 }} onClick={handleAddCurrentToCart}>
                   <ShoppingBag size={16} />
-                  Dodaj u korpu — {formatRsd(price.subtotalRsd)}
+                  Dodaj u korpu · {formatRsd(price.subtotalRsd)}
                 </button>
                 {addedToast && (
                   <span className="mono" style={{ fontSize: 12, color: '#246642', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -794,7 +945,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 type="text"
                 className="shop-input"
                 maxLength={120}
-                placeholder="npr. Za Anu — mesto gde je sve počelo"
+                placeholder="npr. Za Anu, mesto gde je sve počelo"
                 value={dedication}
                 onChange={(e) => setDedication(e.target.value)}
               />
@@ -816,7 +967,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               onClick={handleGenerateThreePreviews}
             >
               <Camera size={16} />
-              {generating ? progressText || 'Generišem 5 pregleda i animaciju...' : 'Generiši besplatan 3D pregled'}
+              {generating ? progressText || 'Generišem 5 pregleda i animaciju...' : 'Prikaži besplatan 3D pregled'}
             </button>
 
             <button
@@ -827,7 +978,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               onClick={handleQuickAddToCart}
             >
               <ShoppingBag size={14} />
-              Dodaj odmah u korpu bez čekanja rendera
+              Već znaš lokaciju? Dodaj odmah u korpu
             </button>
 
             {generating && (
@@ -844,7 +995,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   { id: 1, label: 'Preuzimanje mape i reljefa terena' },
                   { id: 2, label: 'Oblikovanje zgrada, ulica i reka' },
                   { id: 3, label: 'Priprema 3D kompozicije u ramu' },
-                  { id: 4, label: 'Renderovanje 5 studijskih uglova (1/5 – 5/5)' },
+                  { id: 4, label: 'Renderovanje 5 studijskih uglova (1 do 5)' },
                   { id: 5, label: 'Priprema pregleda i animacije gradnje' },
                 ].map((st) => {
                   const isDone = pipelineStage > st.id;
@@ -907,7 +1058,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
             onClick={handleGenerateThreePreviews}
           >
             <Camera size={15} />
-            {generating ? 'Renderujem...' : isStale ? 'Osveži preglede' : 'Generiši 5 pregleda'}
+            {generating ? 'Renderujem...' : isStale ? 'Osveži preglede' : 'Besplatan 3D pregled'}
           </button>
         )}
       </div>

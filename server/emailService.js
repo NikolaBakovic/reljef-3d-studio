@@ -161,7 +161,7 @@ export async function sendModelEmail({
     });
     renderBlockHtml = `
       <div style="margin:24px 0;text-align:center;">
-        <img src="cid:studiorender@reljef3d" alt="Studio Render — ${escapeHtml(safeTitle)}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
+        <img src="cid:studiorender@reljef3d" alt="Studio Render: ${escapeHtml(safeTitle)}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
       </div>
     `;
   }
@@ -199,7 +199,7 @@ export async function sendModelEmail({
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Koordinate</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(coordinates || '—')}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(coordinates || 'nije uneto')}</td>
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Dimenzije za štampu</td>
@@ -207,7 +207,7 @@ export async function sendModelEmail({
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Razmera</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(scaleText || '—')}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(scaleText || 'nije uneto')}</td>
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Objekti / Trouglovi</td>
@@ -219,7 +219,7 @@ export async function sendModelEmail({
       <div style="background:#f5f2eb;border-left:3px solid #9e845c;padding:14px 16px;border-radius:0 8px 8px 0;margin-top:20px;">
         <div style="font-weight:600;font-size:13px;margin-bottom:6px;color:#1d1b18;">Preporučena podešavanja za 3D štampu & montažu u ram</div>
         <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.65;color:#4a453e;">
-          <li><strong>Bambu .3mf:</strong> Otvori direktno u Bambu Studiju — podešavanja (Arachne, Lightning 15%, slojevi) su već upisana unutra.</li>
+          <li><strong>Bambu .3mf:</strong> Otvori direktno u Bambu Studiju: podešavanja (Arachne, Lightning 15%, slojevi) su već upisana unutra.</li>
           <li><strong>Orijentacija:</strong> Ravno na podlozi (Z = 0 je poravnato, bez supporta osim za velike mostove/Geneks).</li>
           <li><strong>Filament:</strong> Jednobojni Matte PLA (Mat Bela, Slonovača, Siva ili Antracit).</li>
           <li><strong>Reka (papir ispod modela):</strong> Iseci svetloplavi papir (160–250 g) i postavi direktno iza 3D modela u ramu.</li>
@@ -300,6 +300,9 @@ export async function sendOrderNotificationEmail({
     host: cfg.host,
     port: cfg.port,
     secure: cfg.secure,
+    connectionTimeout: 4000,
+    greetingTimeout: 4000,
+    socketTimeout: 6000,
     auth: {
       user: cfg.user,
       pass: cfg.pass,
@@ -324,7 +327,7 @@ export async function sendOrderNotificationEmail({
       const coords =
         Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lon))
           ? `${Number(it.lat).toFixed(5)}, ${Number(it.lon).toFixed(5)}`
-          : '—';
+          : 'nije uneto';
       const noteHtml = it.note
         ? `<div style="margin-top:4px;color:#9c2c23;font-size:12px;">Napomena: ${escapeHtml(it.note)}</div>`
         : '';
@@ -352,7 +355,7 @@ export async function sendOrderNotificationEmail({
     .join('');
 
   const priorityBannerHtml = isPriority
-    ? `<div style="background:#b5382a;color:#ffffff;padding:10px 26px;font-size:12.5px;font-weight:700;letter-spacing:0.06em;">⚡ PRIORITETNA IZRADA 48h — OVA PORUDŽBINA IDE PRVA NA ŠTAMPAČ</div>`
+    ? `<div style="background:#b5382a;color:#ffffff;padding:10px 26px;font-size:12.5px;font-weight:700;letter-spacing:0.06em;">⚡ PRIORITETNA IZRADA 48h: OVA PORUDŽBINA IDE PRVA NA ŠTAMPAČ</div>`
     : '';
 
   const giftBoxHtml =
@@ -388,16 +391,10 @@ export async function sendOrderNotificationEmail({
     `REF: ${orderRef}${isPriority ? ' [HITNO 48h]' : ''}${isGiftBox ? ' [POKLON]' : ''}`,
   ].join('\n');
 
-  const attachmentNotesHtml =
-    attachmentNotes.length > 0
-      ? `
-      <div style="background:#f5f2eb;border-left:3px solid #9e845c;padding:12px 14px;margin:14px 0;font-size:12.5px;line-height:1.55;color:#4a453e;">
-        <div style="font-weight:700;color:#1d1b18;margin-bottom:4px;">Fajlovi za štampu (${attachments.length} prilog${attachments.length === 1 ? '' : 'a'})</div>
-        <ul style="margin:0;padding-left:18px;">
-          ${attachmentNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}
-        </ul>
-      </div>`
-      : '';
+  const attachmentNotesHtml = `
+      <div style="background:#f5f2eb;border-left:3px solid #9e845c;padding:10px 14px;margin:14px 0;font-size:12.5px;line-height:1.55;color:#4a453e;">
+        Za preuzimanje .3mf ili .stl fajla klikni na dugme <strong>Otvori u Pro Studiju</strong> iznad.
+      </div>`;
 
   const totalsLines = [
     baseSubtotalRsd > 0 ? `Makete: ${Math.round(baseSubtotalRsd).toLocaleString('sr-RS')} RSD` : null,
@@ -417,7 +414,7 @@ export async function sendOrderNotificationEmail({
   <div style="max-width:620px;margin:0 auto;background:#fff;border:1px solid #e6e2da;">
     <div style="background:#181715;color:#f7f5f0;padding:22px 26px;">
       <div style="font-size:11px;letter-spacing:0.2em;color:#c8b89a;">MAKETA · NOVA PORUDŽBINA</div>
-      <h1 style="margin:6px 0 0;font-size:22px;">${escapeHtml(orderRef)} — ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</h1>
+      <h1 style="margin:6px 0 0;font-size:22px;">${escapeHtml(orderRef)}: ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</h1>
     </div>
     ${priorityBannerHtml}
     <div style="padding:22px 26px;font-size:14px;line-height:1.6;">
@@ -444,22 +441,19 @@ export async function sendOrderNotificationEmail({
 </body>
 </html>`.trim();
 
-  await transporter.sendMail({
-    from: cfg.from,
-    to: workshopTo,
-    replyTo: customer.email || undefined,
-    subject: `${isPriority ? '[HITNO 48h] ' : ''}Nova MAKETA porudžbina ${orderRef} (${Math.round(totalRsd).toLocaleString('sr-RS')} RSD)`,
-    html: workshopHtml,
-    attachments: Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined,
-  });
+  const mailTasks = [
+    transporter.sendMail({
+      from: cfg.from,
+      to: workshopTo,
+      replyTo: customer.email || undefined,
+      subject: `${isPriority ? '[HITNO 48h] ' : ''}Nova MAKETA porudžbina ${orderRef} (${Math.round(totalRsd).toLocaleString('sr-RS')} RSD)`,
+      html: workshopHtml,
+      ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
+    }),
+  ];
 
   if (customer.email) {
-    try {
-      await transporter.sendMail({
-        from: cfg.from,
-        to: customer.email,
-        subject: `MAKETA — Potvrda porudžbine ${orderRef}`,
-        html: `
+    const customerHtml = `
 <!DOCTYPE html>
 <html lang="sr">
 <head><meta charset="utf-8" /></head>
@@ -477,14 +471,30 @@ export async function sendOrderNotificationEmail({
     </div>
   </div>
 </body>
-</html>`.trim(),
-      });
-    } catch (custErr) {
-      console.warn('Customer confirmation email failed:', custErr.message);
-    }
+</html>`.trim();
+
+    mailTasks.push(
+      transporter.sendMail({
+        from: cfg.from,
+        to: customer.email,
+        subject: `MAKETA: Potvrda porudžbine ${orderRef}`,
+        html: customerHtml,
+      })
+    );
   }
 
-  return { emailSent: true };
+  const results = await Promise.allSettled(mailTasks);
+  const workshopResult = results[0];
+  const customerResult = results[1];
+
+  if (workshopResult.status === 'rejected') {
+    console.warn('Workshop order email failed:', workshopResult.reason?.message || workshopResult.reason);
+  }
+  if (customerResult && customerResult.status === 'rejected') {
+    console.warn('Customer confirmation email failed:', customerResult.reason?.message || customerResult.reason);
+  }
+
+  return { emailSent: workshopResult.status === 'fulfilled' };
 }
 
 export async function sendB2bInquiryEmail({
@@ -505,6 +515,9 @@ export async function sendB2bInquiryEmail({
     host: cfg.host,
     port: cfg.port,
     secure: cfg.secure,
+    connectionTimeout: 4000,
+    greetingTimeout: 4000,
+    socketTimeout: 6000,
     auth: {
       user: cfg.user,
       pass: cfg.pass,
@@ -530,11 +543,11 @@ export async function sendB2bInquiryEmail({
     <div style="padding:20px 24px;font-size:14px;line-height:1.65;">
       <p style="margin:0 0 12px;">
         <strong>Kontakt:</strong> ${escapeHtml(name)}<br/>
-        <strong>Firma:</strong> ${escapeHtml(company || '—')}<br/>
-        <strong>Email:</strong> ${escapeHtml(email || '—')}<br/>
-        <strong>Telefon:</strong> ${escapeHtml(phone || '—')}<br/>
-        <strong>Količina:</strong> ${escapeHtml(quantity || '—')}<br/>
-        <strong>Projekat / Grad:</strong> ${escapeHtml(cityOrProject || '—')}
+        <strong>Firma:</strong> ${escapeHtml(company || 'nije uneto')}<br/>
+        <strong>Email:</strong> ${escapeHtml(email || 'nije uneto')}<br/>
+        <strong>Telefon:</strong> ${escapeHtml(phone || 'nije uneto')}<br/>
+        <strong>Količina:</strong> ${escapeHtml(quantity || 'nije uneto')}<br/>
+        <strong>Projekat / Grad:</strong> ${escapeHtml(cityOrProject || 'nije uneto')}
       </p>
       ${message ? `<div style="background:#faf8f4;border-left:3px solid #9e845c;padding:10px 14px;margin:12px 0;">${escapeHtml(message)}</div>` : ''}
       ${waUrl ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;background:#1e7a48;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:4px;">Odgovori na WhatsApp-u →</a>` : ''}

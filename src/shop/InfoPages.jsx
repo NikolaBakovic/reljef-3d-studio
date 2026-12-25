@@ -10,12 +10,11 @@ export function AboutPage({ onNavigate }) {
       </button>
       <div className="shop-kicker">DOMAĆA RADIONICA · SRBIJA</div>
       <h1 className="shop-hero-h1 info-page-h1">
-        Arhitektonska preciznost, izrađena u Srbiji.
+        Pravimo makete ulica i gradova, ručno u Srbiji.
       </h1>
       <p style={{ fontSize: 16.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)', marginBottom: 28 }}>
-        <strong>MAKETA</strong> nastala je u Srbiji sa jednostavnom idejom: da uspomene na gradove, krajeve i
-        konkretne ulice ne ostanu samo ravne mape na ekranu, već opipljive prostorne skulpture od mat
-        arhitektonskog materijala i drveta.
+        <strong>MAKETA</strong> je nastala u Srbiji sa prostom idejom: da mesta koja voliš ne ostanu samo ravne mape
+        na ekranu, nego pravi 3D reljef od mat materijala i rama koji možeš da okačiš na zid ili držiš na polici.
       </p>
       <div className="spec-table-grid" style={{ marginTop: 28 }}>
         <div className="spec-box">
@@ -24,7 +23,7 @@ export function AboutPage({ onNavigate }) {
           </h3>
           <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: 0 }}>
             Za razliku od potpuno automatizovanih servisa iz inostranstva, svaki model pre izrade pregleda naš tim.
-            Proveravamo krovove, visine reka, proporcije i svaku vašu napomenu.
+            Proveravamo krovove, visine reka, proporcije i svaku tvoju napomenu.
           </p>
         </div>
         <div className="spec-box">
@@ -57,8 +56,8 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Rok izrade i slanja</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Svi modeli (18 × 18 cm i 24 × 24 cm) izrađuju se za 3–5 radnih dana u našoj radionici u Srbiji.
-              Porudžbinu plaćate pouzećem — gotovinom kuriru prilikom preuzimanja paketa.
+              Svi modeli (18 × 18 cm i 24 × 24 cm) izrađuju se za 3 do 5 radnih dana u našoj radionici u Srbiji.
+              Porudžbinu plaćaš pouzećem, gotovinom kuriru kad preuzmeš paket.
             </p>
           </div>
         </div>
@@ -67,8 +66,9 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Troškovi dostave i zaštitno pakovanje</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Za sve porudžbine iznad 10.000 RSD dostava u Srbiji je besplatna. Za manje porudžbine poštarina iznosi 550
-              RSD. Svaki ram je upakovan u višeslojnu penastu zaštitu i dvoslojnu kartonsku kutiju.
+              Dostava u Srbiji je besplatna za 2 ili više maketa (kao i za porudžbine iznad 10.000 RSD). Za jednu
+              maketu poštarina iznosi 550 RSD. Svaki ram pakujemo u višeslojnu penastu zaštitu i dvoslojnu kartonsku
+              kutiju.
             </p>
           </div>
         </div>
@@ -83,22 +83,24 @@ export function TermsPage({ onNavigate }) {
       <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
-      <div className="shop-kicker">PRAVILA & PRIVATNOST</div>
+      <div className="shop-kicker">PRAVILA I GARANCIJA</div>
       <h1 className="shop-hero-h1 info-page-h1">
-        Uslovi korišćenja i garancija kvaliteta
+        Uslovi korišćenja i Garancija 1:1
       </h1>
       <div className="spec-box" style={{ fontSize: 14.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)' }}>
         <p style={{ marginTop: 0 }}>
-          <strong>1. Izrada po porudžbini:</strong> Svaka maketa se proizvodi po izabranoj lokaciji, dimenziji i opciji
-          kupca. Pre početka štampe uvažavamo napomene unete u konfiguratoru.
+          <strong>1. Izrada po porudžbini:</strong> Svaka maketa se pravi po tvojoj izabranoj lokaciji, dimenziji i
+          napomeni iz konfiguratora. Pre nego što pustimo štampu, javljamo ti se da potvrdimo detalje i adresu.
         </p>
         <p>
-          <strong>2. Oštećenje u transportu:</strong> Ukoliko pošiljka stigne oštećena, pošaljite fotografiju na
-          nikolabakovic30@gmail.com u roku od 48 sati — o našem trošku štampamo i šaljemo zamenski komad.
+          <strong>2. Garancija 1:1 i oštećenje u transportu:</strong> Ako maketa uživo ne odgovara tvom 3D pregledu,
+          stigne oštećena ili prosto nisi oduševljen kad otvoriš kutiju, pošalji nam fotografiju na
+          nikolabakovic30@gmail.com u roku od 48 sati. O našem trošku pravimo i šaljemo zamenski komad ili vraćamo 100%
+          iznosa.
         </p>
         <p style={{ marginBottom: 0 }}>
-          <strong>3. Način plaćanja:</strong> Porudžbine se plaćaju pouzećem (gotovinom kuriru prilikom preuzimanja
-          pošiljke). Sve cene su iskazane u dinarima (RSD) bez skrivenih troškova.
+          <strong>3. Način plaćanja:</strong> Ne plaćaš ništa unapred. Porudžbine se plaćaju pouzećem, gotovinom kuriru
+          prilikom preuzimanja pošiljke. Sve cene su u dinarima (RSD).
         </p>
       </div>
     </div>
@@ -124,6 +126,10 @@ export function ContactPage({ onNavigate }) {
     e.preventDefault();
     setError('');
     setResult(null);
+    if (!form.email.trim() && !form.phone.trim()) {
+      setError('Unesite bar mejl adresu ili broj telefona kako bismo mogli da vam odgovorimo.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/b2b-inquiry', {
@@ -156,7 +162,7 @@ export function ContactPage({ onNavigate }) {
       <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
-      <div className="shop-kicker">KONTAKT & B2B SERIJE</div>
+      <div className="shop-kicker">KONTAKT I B2B SERIJE</div>
       <h1 className="shop-hero-h1 info-page-h1">
         Pišite našoj radionici
       </h1>
@@ -176,13 +182,14 @@ export function ContactPage({ onNavigate }) {
 
       <div className="spec-box b2b-form-card">
         <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
-          ZA INVESTITORE, AGENCIJE ZA NEKRETNINE & ARHITEKTE
+          ZA INVESTITORE, AGENCIJE ZA NEKRETNINE I ARHITEKTE
         </div>
         <h2 className="serif" style={{ fontSize: 28, margin: '0 0 8px' }}>
           Zatražite besplatan 3D predlog vašeg projekta
         </h2>
         <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.6, margin: '0 0 18px' }}>
-          Upišite lokaciju zgrade ili hotela i okvirnu količinu — šaljemo 3D render vašeg objekta i B2B cenu u roku od 24 sata.
+          Upišite lokaciju zgrade ili hotela i okvirnu količinu, a mi vam šaljemo 3D render vašeg objekta i B2B cenu u
+          roku od 24 sata.
         </p>
 
         <form onSubmit={handleSubmit} className="b2b-form">
