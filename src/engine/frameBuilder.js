@@ -469,11 +469,17 @@ export function buildPrototypeLedFrameMesh(options = {}) {
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
   const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.56); // 5.0 mm (< 5.56 mm)
 
-  const yInnerWall = ledInnerHalf + 1.2; // 88.8 (solid light-tight wall between LED chamber and hanger slot)
-  const yEntryTop = yInnerWall + 3.0; // 91.8 (3.0 mm entry opening at Z = 0)
-  const yUndercutTop = outerHalf - 1.4; // 93.2 (1.4 mm solid outer lip to hang on nail/screw)
-  const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 1.4 mm exact 45° ramp
-  const zPocketTop = Math.min(4.2, zShelf - 1.12); // 4.2 mm (leaves 1.36 mm solid roof below zShelf = 5.56 mm)
+  const topWallThick = outerHalf - ledInnerHalf;
+  const innerWallMargin = topWallThick >= 6.5 ? 1.2 : Math.max(0.9, Number((topWallThick * 0.2).toFixed(2)));
+  const outerLipMargin = topWallThick >= 6.5 ? 1.4 : Math.max(1.0, Number((topWallThick * 0.2).toFixed(2)));
+  const slotSpanY = topWallThick - innerWallMargin - outerLipMargin;
+  const undercutY =
+    topWallThick >= 6.5 ? 1.4 : Math.min(1.1, Math.max(0.8, Number((slotSpanY * 0.32).toFixed(2))));
+  const yInnerWall = ledInnerHalf + innerWallMargin;
+  const yUndercutTop = outerHalf - outerLipMargin;
+  const yEntryTop = yUndercutTop - undercutY;
+  const zRamp = Math.max(0.8, undercutY); // exact 45° ramp
+  const zPocketTop = Math.min(4.2, zShelf - 0.84); // leaves solid roof below zShelf
 
   const parts = [];
 
@@ -547,4 +553,31 @@ export function buildPrototypeLedFrameMesh(options = {}) {
     },
     triangleCount: Math.floor(merged.attributes.position.count / 3),
   };
+}
+
+/**
+ * Express < 30 min 1-piece LED prototype frame WITH FULL SOLID BACKPLATE, 24 mm rear wall-mount
+ * hanger slot, and bottom 45° cable exit arch for 180 x 180 mm reliefs on Bambu Lab A1.
+ * - Outer size:        184.8 x 184.8 x 9.24 mm (ultra-slim 1.8 mm rim)
+ * - Solid backplate:   0.28 mm (1 solid closed layer at Z=0)
+ * - Rear LED chamber:  174.0 x 174.0 x 4.2 mm (fits 5V COB LED strip)
+ * - Upper pocket:      181.2 x 181.2 x 4.76 mm (rests on 3.6 mm ledge)
+ * - Wall mount:        24 mm wide self-leveling 45° undercut slot (zero supports!)
+ * - Bottom cable exit: 6.4 mm wide peaked 45° arch (zero supports!)
+ */
+export function buildExpress30MinLedFrameMesh(options = {}) {
+  return buildPrototypeLedFrameMesh({
+    innerSizeMm: 180,
+    clearanceMm: 1.2,
+    borderMm: 1.8,
+    backThicknessMm: 0.28,
+    ledPlenumDepthMm: 4.2,
+    reliefPocketDepthMm: 4.76,
+    ledgeWidthMm: 3.6,
+    chamferMm: 0.4,
+    hangSlotWidthMm: 24.0,
+    cableWidthMm: 6.4,
+    cableStraightHeightMm: 0.84,
+    ...options,
+  });
 }

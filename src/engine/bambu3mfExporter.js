@@ -268,6 +268,7 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     brimType = 'no_brim',
     plateCenterMm = 128,
     fastLineWidthMm,
+    customProcessSettings,
   } = options;
 
   const nozzleKey = Number(nozzleMm) >= 0.35 ? '0.4' : '0.2';
@@ -477,6 +478,16 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     brim_type: String(brimType),
     different_settings_to_system: [processOverrides.join(';'), '', ''],
   });
+
+  if (customProcessSettings && typeof customProcessSettings === 'object') {
+    for (const [k, v] of Object.entries(customProcessSettings)) {
+      projectSettings[k] = v;
+      if (!processOverrides.includes(k)) {
+        processOverrides.push(k);
+      }
+    }
+    projectSettings.different_settings_to_system = [processOverrides.join(';'), '', ''];
+  }
 
   if (nozzleKey === '0.4') {
     Object.assign(projectSettings, {
