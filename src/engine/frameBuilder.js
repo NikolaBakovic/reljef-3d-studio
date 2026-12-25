@@ -418,35 +418,37 @@ export function buildDiffuserPlateMesh(options = {}) {
 }
 
 /**
- * Ultra-fast 1-piece open-back prototype LED collar frame for 180 x 180 mm reliefs.
- * Designed for quick white PLA testing on Bambu Lab A1:
- * - Outer size:       193.2 x 193.2 x 16.0 mm (slim 6 mm border, NO backplate!)
- * - Upper pocket:     181.2 x 181.2 x 10.0 mm (relief + blue paper rest on 4 mm inner ledge)
- * - Rear LED recess:  173.2 x 173.2 x 6.0 mm open back (glue LED strip inside walls, rest on cardboard/wall)
- * - Bottom cable exit: 7.4 mm wide x 5.4 mm peaked 45° arch (zero supports!)
+ * Ultra-fast 1-piece prototype LED frame WITH FULL SOLID BACKPLATE for 180 x 180 mm reliefs.
+ * Designed for < 1 hour white PLA testing on Bambu Lab A1:
+ * - Outer size:        189.2 x 189.2 x 13.06 mm (slim 4 mm border)
+ * - Solid backplate:   0.56 mm (2 solid layers, flat at Z=0)
+ * - Rear LED chamber:  175.2 x 175.2 x 5.0 mm (fits 5V COB LED strip inside walls/backplate)
+ * - Upper pocket:      181.2 x 181.2 x 7.5 mm (relief + blue paper rest on 3 mm inner ledge)
+ * - Bottom cable exit: 7.0 mm wide x 5.0 mm peaked 45° arch (zero supports!)
  */
 export function buildPrototypeLedFrameMesh(options = {}) {
   const {
     innerSizeMm = 180,
     clearanceMm = 1.2,
-    borderMm = 6.0,
-    ledPlenumDepthMm = 6.0,
-    reliefPocketDepthMm = 10.0,
-    ledgeWidthMm = 4.0,
-    chamferMm = 0.8,
-    cableWidthMm = 7.4,
-    cableStraightHeightMm = 2.0,
+    borderMm = 4.0,
+    backThicknessMm = 0.56,
+    ledPlenumDepthMm = 5.0,
+    reliefPocketDepthMm = 7.5,
+    ledgeWidthMm = 3.0,
+    chamferMm = 0.6,
+    cableWidthMm = 7.0,
+    cableStraightHeightMm = 1.6,
   } = options;
 
   const cavityMm = innerSizeMm + clearanceMm; // 181.2
   const innerHalf = cavityMm / 2; // 90.6
-  const ledInnerHalf = innerHalf - ledgeWidthMm; // 86.6 (4 mm ledge per side)
-  const outerHalf = innerHalf + borderMm; // 96.6
-  const zShelf = ledPlenumDepthMm; // 6.0
-  const H = zShelf + reliefPocketDepthMm; // 16.0
+  const ledInnerHalf = innerHalf - ledgeWidthMm; // 87.6 (3 mm ledge per side)
+  const outerHalf = innerHalf + borderMm; // 94.6
+  const zShelf = backThicknessMm + ledPlenumDepthMm; // 5.56
+  const H = zShelf + reliefPocketDepthMm; // 13.06
   const c = Math.min(chamferMm, borderMm * 0.25, reliefPocketDepthMm * 0.2);
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
-  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.6); // 5.4 mm (< 6.0 mm)
+  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.56); // 5.0 mm (< 5.56 mm)
   const ov = 0.1;
 
   const parts = [];
@@ -524,6 +526,12 @@ export function buildPrototypeLedFrameMesh(options = {}) {
     [-outerHalf, H - c],
   ];
   parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
+
+  // Integrated solid backplate sealing the LED chamber (Z in [0, backThicknessMm])
+  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 176.0 mm
+  const backPlate = new THREE.BoxGeometry(backSize, backSize, backThicknessMm);
+  backPlate.translate(0, 0, backThicknessMm / 2);
+  parts.push(prepareForMerge(backPlate));
 
   const merged = mergeGeometries(parts, false);
   if (!merged) {

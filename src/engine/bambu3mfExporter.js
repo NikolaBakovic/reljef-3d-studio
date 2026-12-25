@@ -267,6 +267,7 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     enableSupport = false,
     brimType = 'no_brim',
     plateCenterMm = 128,
+    fastLineWidthMm,
   } = options;
 
   const nozzleKey = Number(nozzleMm) >= 0.35 ? '0.4' : '0.2';
@@ -488,6 +489,17 @@ export function exportBambuProject3MF(printMesh, options = {}) {
       default_filament_profile: ['Bambu PLA Basic @BBL A1'],
       filament_settings_id: ['Bambu PLA Basic @BBL A1'],
     });
+    if (fastLineWidthMm && Number(fastLineWidthMm) > 0.4) {
+      const lw = String(Number(fastLineWidthMm).toFixed(2));
+      Object.assign(projectSettings, {
+        line_width: lw,
+        sparse_infill_line_width: lw,
+        internal_solid_infill_line_width: lw,
+        top_surface_line_width: lw,
+        initial_layer_line_width: lw,
+        initial_layer_infill_line_width: lw,
+      });
+    }
   } else {
     Object.assign(projectSettings, {
       printer_settings_id: 'Bambu Lab A1 0.2 nozzle',
