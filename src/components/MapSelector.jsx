@@ -1,19 +1,53 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 
-function computeBounds(lat, lon, sizeMeters) {
+function frameToLatLon(xp, yp, centerLat, centerLon, bearingDeg) {
+  const mPerDegLat = 111320;
+  const mPerDegLon = Math.max(111320 * Math.cos((centerLat * Math.PI) / 180), 1000);
+  const rad = ((Number(bearingDeg) || 0) * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
+  // Frame (xp, yp) -> World (wx, wy)
+  const wx = xp * cosT + yp * sinT;
+  const wy = -xp * sinT + yp * cosT;
+  return [centerLat + wy / mPerDegLat, centerLon + wx / mPerDegLon];
+}
+
+function latLonToFrameUv(lat, lon, centerLat, centerLon, sizeMeters, bearingDeg) {
+  const mPerDegLat = 111320;
+  const mPerDegLon = Math.max(111320 * Math.cos((centerLat * Math.PI) / 180), 1000);
+  const wx = (lon - centerLon) * mPerDegLon;
+  const wy = (lat - centerLat) * mPerDegLat;
+  const rad = ((Number(bearingDeg) || 0) * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
+  // World (wx, wy) -> Frame (xp, yp)
+  const xp = wx * cosT - wy * sinT;
+  const yp = wx * sinT + wy * cosT;
+  return {
+    u: Math.max(-0.46, Math.min(0.46, xp / sizeMeters)),
+    v: Math.max(-0.46, Math.min(0.46, yp / sizeMeters)),
+  };
+}
+
+function computeRotatedFrame(lat, lon, sizeMeters, bearingDeg = 0) {
   const half = sizeMeters / 2;
-  const dLat = half / 111320;
-  const dLon = half / Math.max(111320 * Math.cos((lat * Math.PI) / 180), 1000);
-  return [
-    [lat - dLat, lon - dLon],
-    [lat + dLat, lon + dLon],
-  ];
+  const topLeft = frameToLatLon(-half, half, lat, lon, bearingDeg);
+  const topRight = frameToLatLon(half, half, lat, lon, bearingDeg);
+  const bottomRight = frameToLatLon(half, -half, lat, lon, bearingDeg);
+  const bottomLeft = frameToLatLon(-half, -half, lat, lon, bearingDeg);
+  const topMid = frameToLatLon(0, half, lat, lon, bearingDeg);
+  return {
+    corners: [topLeft, topRight, bottomRight, bottomLeft],
+    topEdge: [topLeft, topRight],
+    topMid,
+  };
 }
 
 export default function MapSelector({
   center,
   sizeMeters,
+  bearingDeg = 0,
   onSelectCenter,
   markerPos,
   placingMarker,
@@ -28,6 +62,8 @@ export default function MapSelector({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const rectRef = useRef(null);
+  const topEdgeRef = useRef(null);
+  const topDotRef = useRef(null);
   const centerDotRef = useRef(null);
   const pinMarkerRef = useRef(null);
   const highlightRingRef = useRef(null);
@@ -35,6 +71,7 @@ export default function MapSelector({
   const propsRef = useRef({
     center,
     sizeMeters,
+    bearingDeg,
     placingMarker,
     onSelectCenter,
     onPlaceMarker,
@@ -44,6 +81,7 @@ export default function MapSelector({
   propsRef.current = {
     center,
     sizeMeters,
+    bearingDeg,
     placingMarker,
     onSelectCenter,
     onPlaceMarker,
@@ -80,13 +118,27 @@ export default function MapSelector({
     });
     mtLayer.addTo(map);
 
-    const bounds = computeBounds(center.lat, center.lon, sizeMeters);
-    const rect = L.rectangle(bounds, {
+    const frame = computeRotatedFrame(center.lat, center.lon, sizeMeters, bearingDeg);
+    const rect = L.polygon(frame.corners, {
       color: '#181715',
       weight: 2.2,
       fillColor: '#9b7a4b',
       fillOpacity: 0.14,
       dashArray: '6 4',
+    }).addTo(map);
+
+    const topEdge = L.polyline(frame.topEdge, {
+      color: '#9e5b3b',
+      weight: 3.6,
+      opacity: 0.95,
+    }).addTo(map);
+
+    const topDot = L.circleMarker(frame.topMid, {
+      radius: 4.5,
+      color: '#ffffff',
+      weight: 1.5,
+      fillColor: '#9e5b3b',
+      fillOpacity: 1,
     }).addTo(map);
 
     const centerDot = L.circleMarker([center.lat, center.lon], {
@@ -102,25 +154,16 @@ export default function MapSelector({
       const cur = propsRef.current;
 
       if (cur.placingHighlight && cur.onPlaceHighlight) {
-        const mPerDegLat = 111320;
-        const mPerDegLon = Math.max(111320 * Math.cos((cur.center.lat * Math.PI) / 180), 1000);
-        const u = ((lng - cur.center.lon) * mPerDegLon) / cur.sizeMeters;
-        const v = ((lat - cur.center.lat) * mPerDegLat) / cur.sizeMeters;
-        const clampedU = Math.max(-0.46, Math.min(0.46, u));
-        const clampedV = Math.max(-0.46, Math.min(0.46, v));
-        cur.onPlaceHighlight({ u: clampedU, v: clampedV });
+        cur.onPlaceHighlight(
+          latLonToFrameUv(lat, lng, cur.center.lat, cur.center.lon, cur.sizeMeters, cur.bearingDeg)
+        );
         return;
       }
 
       if (cur.placingMarker) {
-        const half = cur.sizeMeters / 2;
-        const mPerDegLat = 111320;
-        const mPerDegLon = Math.max(111320 * Math.cos((cur.center.lat * Math.PI) / 180), 1000);
-        const u = ((lng - cur.center.lon) * mPerDegLon) / cur.sizeMeters;
-        const v = ((lat - cur.center.lat) * mPerDegLat) / cur.sizeMeters;
-        const clampedU = Math.max(-0.46, Math.min(0.46, u));
-        const clampedV = Math.max(-0.46, Math.min(0.46, v));
-        cur.onPlaceMarker({ u: clampedU, v: clampedV });
+        cur.onPlaceMarker(
+          latLonToFrameUv(lat, lng, cur.center.lat, cur.center.lon, cur.sizeMeters, cur.bearingDeg)
+        );
         return;
       }
 
@@ -129,6 +172,8 @@ export default function MapSelector({
 
     mapRef.current = map;
     rectRef.current = rect;
+    topEdgeRef.current = topEdge;
+    topDotRef.current = topDot;
     centerDotRef.current = centerDot;
 
     const ro = new ResizeObserver(() => {
@@ -143,13 +188,15 @@ export default function MapSelector({
     };
   }, []);
 
-  // Update bounding square and recenter smoothly when coordinates or size change
+  // Update bounding square (rotated) and recenter smoothly when coordinates, size, or bearing change
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !rectRef.current || !centerDotRef.current) return;
 
-    const bounds = computeBounds(center.lat, center.lon, sizeMeters);
-    rectRef.current.setBounds(bounds);
+    const frame = computeRotatedFrame(center.lat, center.lon, sizeMeters, bearingDeg);
+    rectRef.current.setLatLngs(frame.corners);
+    topEdgeRef.current?.setLatLngs(frame.topEdge);
+    topDotRef.current?.setLatLng(frame.topMid);
     centerDotRef.current.setLatLng([center.lat, center.lon]);
 
     const currentCenter = map.getCenter();
@@ -157,7 +204,7 @@ export default function MapSelector({
     if (dist > sizeMeters * 0.6 || sizeMeters > 2400) {
       const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
       map.fitBounds(
-        bounds,
+        rectRef.current.getBounds(),
         isNarrow
           ? { paddingTopLeft: [20, 56], paddingBottomRight: [20, 62], maxZoom: 15, animate: true }
           : { padding: [36, 36], maxZoom: 15, animate: true }
@@ -165,7 +212,7 @@ export default function MapSelector({
     } else if (dist > 15) {
       map.panTo([center.lat, center.lon], { animate: true });
     }
-  }, [center.lat, center.lon, sizeMeters]);
+  }, [center.lat, center.lon, sizeMeters, bearingDeg]);
 
   // Show custom Lichtbild pin marker on the 2D map if active
   useEffect(() => {
@@ -183,10 +230,13 @@ export default function MapSelector({
     }
 
     if (markerPos) {
-      const mPerDegLat = 111320;
-      const mPerDegLon = Math.max(111320 * Math.cos((center.lat * Math.PI) / 180), 1000);
-      const lat = center.lat + (markerPos.v * sizeMeters) / mPerDegLat;
-      const lon = center.lon + (markerPos.u * sizeMeters) / mPerDegLon;
+      const [lat, lon] = frameToLatLon(
+        markerPos.u * sizeMeters,
+        markerPos.v * sizeMeters,
+        center.lat,
+        center.lon,
+        bearingDeg
+      );
 
       pinMarkerRef.current = L.circleMarker([lat, lon], {
         radius: 7,
@@ -198,10 +248,13 @@ export default function MapSelector({
     }
 
     if (highlightPos && Number.isFinite(highlightPos.u) && Number.isFinite(highlightPos.v)) {
-      const mPerDegLat = 111320;
-      const mPerDegLon = Math.max(111320 * Math.cos((center.lat * Math.PI) / 180), 1000);
-      const hLat = center.lat + (highlightPos.v * sizeMeters) / mPerDegLat;
-      const hLon = center.lon + (highlightPos.u * sizeMeters) / mPerDegLon;
+      const [hLat, hLon] = frameToLatLon(
+        highlightPos.u * sizeMeters,
+        highlightPos.v * sizeMeters,
+        center.lat,
+        center.lon,
+        bearingDeg
+      );
       highlightRingRef.current = L.circleMarker([hLat, hLon], {
         radius: 10,
         color: '#161513',
@@ -210,7 +263,7 @@ export default function MapSelector({
         fillOpacity: 0.92,
       }).addTo(map);
     }
-  }, [markerPos, highlightPos, highlightColor, center.lat, center.lon, sizeMeters]);
+  }, [markerPos, highlightPos, highlightColor, center.lat, center.lon, sizeMeters, bearingDeg]);
 
   const isPlacing = Boolean(placingHighlight || placingMarker);
 
@@ -241,6 +294,7 @@ export default function MapSelector({
         <div className="floating-pill map-coords-pill">
           <span>
             {center.lat.toFixed(4)}°, {center.lon.toFixed(4)}° · {sizeMeters}×{sizeMeters} m
+            {Math.abs(bearingDeg) >= 0.5 ? ` · ${bearingDeg > 0 ? `+${bearingDeg}` : bearingDeg}°` : ''}
           </span>
         </div>
       </div>

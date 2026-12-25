@@ -1332,7 +1332,7 @@ export function buildCityModel(mapData, options) {
   const printGeometries = [];
 
   const activeLandmarks = effectiveLandmarks
-    ? findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters)
+    ? findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters, mapData.bearingDeg || 0)
     : [];
 
   const bridgeLandmarks = activeLandmarks.filter((lm) => lm.isBridge && lm.bridgeHalfLenM);

@@ -18,6 +18,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
   const [center, setCenter] = useState({ lat: startLoc.lat, lon: startLoc.lon });
   const [sizeMeters, setSizeMeters] = useState(startLoc.sizeMeters || 800);
+  const [bearingDeg, setBearingDeg] = useState(0);
   const [locationTitle, setLocationTitle] = useState(startLoc.title || 'BEOGRAD');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -226,6 +227,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     if (!initialLocation) return;
     setCenter({ lat: initialLocation.lat, lon: initialLocation.lon });
     setSizeMeters(initialLocation.sizeMeters || 800);
+    setBearingDeg(0);
     setLocationTitle(initialLocation.title);
     setPreviewShots(null);
   }, [initialLocation]);
@@ -235,6 +237,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     lat: center.lat.toFixed(5),
     lon: center.lon.toFixed(5),
     sizeMeters,
+    bearingDeg,
     printSizeMm,
   });
 
@@ -275,7 +278,13 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       const res = await fetch('/api/map-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lat: center.lat, lon: center.lon, sizeMeters, mode: 'city' }),
+        body: JSON.stringify({
+          lat: center.lat,
+          lon: center.lon,
+          sizeMeters,
+          bearingDeg,
+          mode: 'city',
+        }),
       });
       const mapData = await res.json();
       if (!res.ok) throw new Error(mapData.error || 'Lokacija nije mogla biti učitana.');
@@ -285,7 +294,12 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
       setPipelineStage(2);
       setProgressText('2/5 · Oblikovanje zgrada, ulica i reka...');
-      const lms = findLandmarksInBounds(mapData.center.lat, mapData.center.lon, sizeMeters);
+      const lms = findLandmarksInBounds(
+        mapData.center.lat,
+        mapData.center.lon,
+        sizeMeters,
+        mapData.bearingDeg || 0
+      );
       if (lms.some((l) => l.stlUrl)) {
         await loadLandmarkGeometries(lms);
       }
@@ -352,6 +366,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       lat: center.lat,
       lon: center.lon,
       sizeMeters,
+      bearingDeg,
       printSizeMm,
       renderStyle,
       filamentId,
@@ -415,6 +430,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                       className="conf-search-result"
                       onClick={() => {
                         setCenter({ lat: r.lat, lon: r.lon });
+                        setBearingDeg(0);
                         setLocationTitle(r.name.toUpperCase());
                         setSearchQuery(r.name);
                         setSearchResults([]);
@@ -444,6 +460,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                     onClick={() => {
                       setCenter({ lat: loc.lat, lon: loc.lon });
                       setSizeMeters(loc.sizeMeters);
+                      setBearingDeg(0);
                       setLocationTitle(loc.title);
                     }}
                   >
@@ -457,6 +474,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               <MapSelector
                 center={center}
                 sizeMeters={sizeMeters}
+                bearingDeg={bearingDeg}
                 onSelectCenter={setCenter}
               />
             </div>
@@ -474,6 +492,62 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 value={sizeMeters}
                 onChange={(e) => setSizeMeters(Number(e.target.value))}
               />
+            </div>
+
+            <div className="conf-rotate-block">
+              <div className="conf-rotate-head">
+                <span className="mono" style={{ fontSize: 12, color: 'var(--shop-ink-soft)' }}>
+                  Rotacija okvira:{' '}
+                  <strong>{bearingDeg > 0 ? `+${bearingDeg}°` : `${bearingDeg}°`}</strong>
+                </span>
+                <div className="conf-rotate-btns">
+                  <button
+                    type="button"
+                    className="conf-rotate-btn mono"
+                    onClick={() =>
+                      setBearingDeg((d) => {
+                        const n = d - 15;
+                        return n < -180 ? n + 360 : n;
+                      })
+                    }
+                  >
+                    −15°
+                  </button>
+                  <button
+                    type="button"
+                    className={`conf-rotate-btn mono ${bearingDeg === 0 ? 'active' : ''}`}
+                    onClick={() => setBearingDeg(0)}
+                  >
+                    0°
+                  </button>
+                  <button
+                    type="button"
+                    className="conf-rotate-btn mono"
+                    onClick={() =>
+                      setBearingDeg((d) => {
+                        const n = d + 15;
+                        return n > 180 ? n - 360 : n;
+                      })
+                    }
+                  >
+                    +15°
+                  </button>
+                </div>
+              </div>
+              <input
+                type="range"
+                className="conf-range-input"
+                style={{ maxWidth: 'none', width: '100%' }}
+                min="-180"
+                max="180"
+                step="1"
+                value={bearingDeg}
+                onChange={(e) => setBearingDeg(Number(e.target.value))}
+                aria-label="Rotacija okvira mape"
+              />
+              <div className="conf-rotate-hint">
+                Narandžasta linija označava gornju ivicu rama.
+              </div>
             </div>
           </div>
 

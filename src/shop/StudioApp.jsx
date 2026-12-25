@@ -84,6 +84,7 @@ export default function StudioApp({ onNavigate }) {
   const [mapMode, setMapMode] = useState('city'); // 'city' | 'mountain'
   const [center, setCenter] = useState({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
   const [sizeMeters, setSizeMeters] = useState(INITIAL_PRESET.sizeMeters);
+  const [bearingDeg, setBearingDeg] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -259,7 +260,8 @@ export default function StudioApp({ onNavigate }) {
     targetLon = center.lon,
     targetSize = sizeMeters,
     customLabels = null,
-    targetMode = mapMode
+    targetMode = mapMode,
+    targetBearing = bearingDeg
   ) {
     setLoadingMap(true);
     setMapError('');
@@ -267,7 +269,7 @@ export default function StudioApp({ onNavigate }) {
     try {
       const activeLms =
         targetMode !== 'mountain' && enhanceLandmarks
-          ? findLandmarksInBounds(targetLat, targetLon, targetSize)
+          ? findLandmarksInBounds(targetLat, targetLon, targetSize, targetBearing)
           : [];
 
       const [res, loadedCount] = await Promise.all([
@@ -278,6 +280,7 @@ export default function StudioApp({ onNavigate }) {
             lat: targetLat,
             lon: targetLon,
             sizeMeters: targetSize,
+            bearingDeg: targetBearing,
             mode: targetMode,
           }),
         }),
@@ -495,7 +498,8 @@ export default function StudioApp({ onNavigate }) {
     const activeLms = findLandmarksInBounds(
       mapData.center.lat,
       mapData.center.lon,
-      mapData.sizeMeters || 900
+      mapData.sizeMeters || 900,
+      mapData.bearingDeg || 0
     );
     if (!activeLms.some((lm) => lm.stlUrl)) return;
     loadLandmarkGeometries(activeLms).then((cnt) => {
@@ -515,23 +519,27 @@ export default function StudioApp({ onNavigate }) {
       setTerrainExaggeration(1.65);
       setCenter({ lat: firstMtn.lat, lon: firstMtn.lon });
       setSizeMeters(firstMtn.sizeMeters);
+      setBearingDeg(0);
       generate3DModel(
         firstMtn.lat,
         firstMtn.lon,
         firstMtn.sizeMeters,
         { title: firstMtn.title, subtitle: firstMtn.subtitle },
-        'mountain'
+        'mountain',
+        0
       );
     } else {
       setTerrainExaggeration(0.55);
       setCenter({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
       setSizeMeters(INITIAL_PRESET.sizeMeters);
+      setBearingDeg(0);
       generate3DModel(
         INITIAL_PRESET.lat,
         INITIAL_PRESET.lon,
         INITIAL_PRESET.sizeMeters,
         { title: INITIAL_PRESET.title, subtitle: INITIAL_PRESET.subtitle },
-        'city'
+        'city',
+        0
       );
     }
   }
@@ -545,14 +553,22 @@ export default function StudioApp({ onNavigate }) {
   function handleSelectPreset(preset) {
     setCenter({ lat: preset.lat, lon: preset.lon });
     setSizeMeters(preset.sizeMeters);
+    setBearingDeg(0);
     setMarkerPos(null);
     setPlacingMarker(false);
     setSearchQuery('');
     setSearchResults([]);
-    generate3DModel(preset.lat, preset.lon, preset.sizeMeters, {
-      title: preset.title,
-      subtitle: preset.subtitle,
-    });
+    generate3DModel(
+      preset.lat,
+      preset.lon,
+      preset.sizeMeters,
+      {
+        title: preset.title,
+        subtitle: preset.subtitle,
+      },
+      mapMode,
+      0
+    );
   }
 
   function handleSelectSearchResult(item) {
@@ -1236,10 +1252,44 @@ export default function StudioApp({ onNavigate }) {
                     />
                   </div>
 
+                  <div className="field">
+                    <div className="field-row">
+                      <span className="field-label">Rotacija isečka (ugao okvira)</span>
+                      <span className="field-value">
+                        {bearingDeg > 0 ? `+${bearingDeg}°` : `${bearingDeg}°`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="1"
+                      value={bearingDeg}
+                      onChange={(e) => setBearingDeg(Number(e.target.value))}
+                    />
+                    <div className="preset-grid" style={{ marginTop: 6 }}>
+                      {[-45, -15, 0, 15, 45, 90].map((deg) => (
+                        <button
+                          key={deg}
+                          type="button"
+                          className={`preset-chip ${bearingDeg === deg ? 'active' : ''}`}
+                          onClick={() => setBearingDeg(deg)}
+                        >
+                          {deg > 0 ? `+${deg}°` : `${deg}°`}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="section-hint" style={{ marginTop: 4 }}>
+                      Narandžasta linija na mapi označava gornju ivicu rama.
+                    </div>
+                  </div>
+
                   <button
                     className="btn btn-primary btn-full"
                     disabled={loadingMap}
-                    onClick={() => generate3DModel(center.lat, center.lon, sizeMeters, null, mapMode)}
+                    onClick={() =>
+                      generate3DModel(center.lat, center.lon, sizeMeters, null, mapMode, bearingDeg)
+                    }
                   >
                     <Box size={15} />
                     {loadingMap
@@ -2517,6 +2567,7 @@ export default function StudioApp({ onNavigate }) {
             }
             center={center}
             sizeMeters={sizeMeters}
+            bearingDeg={bearingDeg}
             onSelectCenter={(next) => setCenter(next)}
             markerPos={markerPos}
             placingMarker={placingMarker}

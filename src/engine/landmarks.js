@@ -958,22 +958,32 @@ export const LANDMARK_REGISTRY = [
  * Find any curated landmarks that lie inside the selected map square,
  * returning their local metric coordinates (xMeters, yNorthMeters).
  */
-export function findLandmarksInBounds(centerLat, centerLon, sizeMeters) {
+export function findLandmarksInBounds(centerLat, centerLon, sizeMeters, bearingDeg = 0) {
   const half = sizeMeters / 2;
   const mPerDegLat = 111320;
   const mPerDegLon = Math.max(111320 * Math.cos((centerLat * Math.PI) / 180), 1000);
+  const rad = ((Number(bearingDeg) || 0) * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
 
   const found = [];
   for (const lm of LANDMARK_REGISTRY) {
-    const xM = (lm.lon - centerLon) * mPerDegLon;
-    const yM = (lm.lat - centerLat) * mPerDegLat;
+    const xWorld = (lm.lon - centerLon) * mPerDegLon;
+    const yWorld = (lm.lat - centerLat) * mPerDegLat;
+    const xM = rad ? xWorld * cosT - yWorld * sinT : xWorld;
+    const yM = rad ? xWorld * sinT + yWorld * cosT : yWorld;
     // Keep landmark strictly inside the inner frame margin (smaller margin for wide bridges spanning rivers)
     const margin =
       lm.isBridge || (lm.clearHalfX && lm.clearHalfX >= 100)
         ? Math.min(35, half * 0.1)
         : Math.min(lm.clearRadiusMeters * 0.6, half * 0.2);
     if (Math.abs(xM) <= half - margin && Math.abs(yM) <= half - margin) {
-      found.push({ ...lm, xMeters: xM, yMeters: yM });
+      found.push({
+        ...lm,
+        xMeters: xM,
+        yMeters: yM,
+        rotationDeg: (lm.rotationDeg || 0) + (Number(bearingDeg) || 0),
+      });
     }
   }
   return found;

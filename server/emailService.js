@@ -239,11 +239,15 @@ export async function sendOrderNotificationEmail({
       const noteHtml = it.note
         ? `<div style="margin-top:4px;color:#9c2c23;font-size:12px;">Napomena: ${escapeHtml(it.note)}</div>`
         : '';
+      const bearingNote =
+        Number(it.bearingDeg) && Math.abs(Number(it.bearingDeg)) >= 0.5
+          ? ` · Rotacija: ${Number(it.bearingDeg) > 0 ? '+' : ''}${Math.round(Number(it.bearingDeg))}°`
+          : '';
       return `
         <tr>
           <td style="padding:10px 12px;border-bottom:1px solid #ece8e0;">
             <strong>${idx + 1}. ${escapeHtml(it.locationTitle || 'Lokacija')}</strong>
-            <div style="font-size:12px;color:#6d665c;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m · Koordinate: ${coords}</div>
+            <div style="font-size:12px;color:#6d665c;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
             ${noteHtml}
           </td>
         </tr>`;

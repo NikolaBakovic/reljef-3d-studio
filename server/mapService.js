@@ -1184,24 +1184,168 @@ function mergeBuildingsHybrid(
   return { buildings: merged, overtureAddedCount, heightsEnriched };
 }
 
-export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }) {
+export function normalizeBearingDeg(raw) {
+  let deg = Number(raw);
+  if (!Number.isFinite(deg)) return 0;
+  deg = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (Math.abs(deg) < 0.05) return 0;
+  if (deg === -180) return 180;
+  return Number(deg.toFixed(1));
+}
+
+function makeRotator(bearingDeg) {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
+  return {
+    cosT,
+    sinT,
+    rotPt(pt) {
+      return [pt[0] * cosT - pt[1] * sinT, pt[0] * sinT + pt[1] * cosT];
+    },
+    rotRing(ring) {
+      if (!Array.isArray(ring)) return ring;
+      return ring.map((pt) => [pt[0] * cosT - pt[1] * sinT, pt[0] * sinT + pt[1] * cosT]);
+    },
+  };
+}
+
+function rotatePolygons(list = [], rotator) {
+  return list.map((p) => ({
+    ...p,
+    outer: rotator.rotRing(p.outer),
+    ...(p.holes ? { holes: p.holes.map((h) => rotator.rotRing(h)) } : {}),
+  }));
+}
+
+function rotateLines(list = [], rotator) {
+  return list.map((l) => ({
+    ...l,
+    ...(l.points ? { points: rotator.rotRing(l.points) } : {}),
+    ...(l.outer ? { outer: rotator.rotRing(l.outer) } : {}),
+    ...(l.holes ? { holes: l.holes.map((h) => rotator.rotRing(h)) } : {}),
+  }));
+}
+
+function rotateBuildings(list = [], rotator, bearingDeg) {
+  return list.map((b) => ({
+    ...b,
+    outer: rotator.rotRing(b.outer),
+    ...(b.holes ? { holes: b.holes.map((h) => rotator.rotRing(h)) } : {}),
+    ...(Number.isFinite(b.roofDirection)
+      ? { roofDirection: ((b.roofDirection - bearingDeg) % 360 + 360) % 360 }
+      : {}),
+  }));
+}
+
+function rotateTrees(list = [], rotator) {
+  return list.map((t) => {
+    const [nx, ny] = rotator.rotPt([t.x, t.y]);
+    return { ...t, x: nx, y: ny };
+  });
+}
+
+export function resampleRotatedGrid(
+  gridObj,
+  fetchSize,
+  outSize,
+  bearingDeg,
+  { categorical = false, recomputeStats = null } = {}
+) {
+  if (!gridObj?.values?.length || !gridObj.gridSize || !bearingDeg) return gridObj;
+  const n = gridObj.gridSize;
+  const src = gridObj.values;
+  const dst = new Array(n * n);
+  const fetchHalf = fetchSize / 2;
+  const outHalf = outSize / 2;
+  const rad = (bearingDeg * Math.PI) / 180;
+  const cosT = Math.cos(rad);
+  const sinT = Math.sin(rad);
+
+  for (let r = 0; r < n; r++) {
+    const yp = -outHalf + (r / (n - 1)) * outSize;
+    for (let c = 0; c < n; c++) {
+      const xp = -outHalf + (c / (n - 1)) * outSize;
+      // Frame (xp, yp) -> World (wx, wy)
+      const wx = xp * cosT + yp * sinT;
+      const wy = -xp * sinT + yp * cosT;
+      const u = Math.min(Math.max((wx + fetchHalf) / fetchSize, 0), 1);
+      const v = Math.min(Math.max((wy + fetchHalf) / fetchSize, 0), 1);
+      const gx = u * (n - 1);
+      const gy = v * (n - 1);
+
+      if (categorical) {
+        const ic = Math.min(n - 1, Math.max(0, Math.round(gx)));
+        const ir = Math.min(n - 1, Math.max(0, Math.round(gy)));
+        dst[r * n + c] = src[ir * n + ic];
+      } else {
+        const c0 = Math.floor(gx);
+        const r0 = Math.floor(gy);
+        const c1 = Math.min(c0 + 1, n - 1);
+        const r1 = Math.min(r0 + 1, n - 1);
+        const fx = gx - c0;
+        const fy = gy - r0;
+        const v00 = src[r0 * n + c0] ?? 0;
+        const v10 = src[r0 * n + c1] ?? 0;
+        const v01 = src[r1 * n + c0] ?? 0;
+        const v11 = src[r1 * n + c1] ?? 0;
+        const top = v00 * (1 - fx) + v10 * fx;
+        const bot = v01 * (1 - fx) + v11 * fx;
+        dst[r * n + c] = top * (1 - fy) + bot * fy;
+      }
+    }
+  }
+
+  const out = { ...gridObj, values: dst };
+  if (recomputeStats === 'elevation') {
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < dst.length; i++) {
+      const val = dst[i];
+      if (Number.isFinite(val)) {
+        if (val < min) min = val;
+        if (val > max) max = val;
+      }
+    }
+    if (!Number.isFinite(min)) {
+      min = 0;
+      max = 0;
+    }
+    out.min = min;
+    out.max = max;
+    out.reliefMeters = Math.max(0, max - min);
+  } else if (recomputeStats === 'canopy') {
+    let treeCells = 0;
+    for (let i = 0; i < dst.length; i++) {
+      if ((dst[i] || 0) >= 3.2) treeCells++;
+    }
+    out.treeCoverPercent = Math.round((treeCells / dst.length) * 100);
+  }
+  return out;
+}
+
+export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', bearingDeg = 0 }) {
   const isMountain = mode === 'mountain';
   const clampedSize = isMountain
     ? Math.min(Math.max(Number(sizeMeters) || 10000, 2000), 40000)
     : Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
+  const bearing = normalizeBearingDeg(bearingDeg);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v10:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}`;
+  const cacheKey = `v10:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}:r${bearing}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
   }
 
-  const bounds = computeSquareBounds(lat, lon, clampedSize);
+  const rotator = bearing !== 0 ? makeRotator(bearing) : null;
+  const inflate = rotator ? Math.abs(rotator.cosT) + Math.abs(rotator.sinT) : 1;
+  const fetchSize = rotator ? Math.ceil(clampedSize * inflate) : clampedSize;
+  const bounds = computeSquareBounds(lat, lon, fetchSize);
 
   if (isMountain) {
-    const [mtVector, fabdemElev, mtElevation, landcover, placeInfo] = await Promise.all([
+    const [mtVector, fabdemElev, mtElevation, landcoverRaw, placeInfo] = await Promise.all([
       useMapTiler
-        ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'mountain').catch((e) => {
+        ? fetchMapTilerVectorData(lat, lon, bounds, fetchSize, 'mountain').catch((e) => {
             console.warn('Mountain vector failed:', e.message);
             return null;
           })
@@ -1211,7 +1355,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
         return null;
       }),
       useMapTiler
-        ? fetchMapTilerElevationGrid(bounds, 144, clampedSize).catch((e) => {
+        ? fetchMapTilerElevationGrid(bounds, 144, fetchSize).catch((e) => {
             console.warn('Mountain elevation failed:', e.message);
             return null;
           })
@@ -1223,22 +1367,35 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
       reverseGeocode(lat, lon).catch(() => null),
     ]);
 
-    const elevation = fabdemElev || mtElevation || (await fetchElevationGrid(bounds, 24));
-    const waterPolygons = mtVector?.waterPolygons || [];
-    const waterLines = mtVector?.waterLines || [];
-    const parks = mtVector?.parks || [];
-    const roads = mtVector?.roads || [];
+    const elevationRaw = fabdemElev || mtElevation || (await fetchElevationGrid(bounds, 24));
+    const waterPolygonsRaw = mtVector?.waterPolygons || [];
+    const waterLinesRaw = mtVector?.waterLines || [];
+    const parksRaw = mtVector?.parks || [];
+    const roadsRaw = mtVector?.roads || [];
+
+    const elevation = rotator
+      ? resampleRotatedGrid(elevationRaw, fetchSize, clampedSize, bearing, { recomputeStats: 'elevation' })
+      : elevationRaw;
+    const landcover = rotator
+      ? resampleRotatedGrid(landcoverRaw, fetchSize, clampedSize, bearing, { categorical: true })
+      : landcoverRaw;
+    const waterPolygons = rotator ? rotatePolygons(waterPolygonsRaw, rotator) : waterPolygonsRaw;
+    const waterLines = rotator ? rotateLines(waterLinesRaw, rotator) : waterLinesRaw;
+    const parks = rotator ? rotatePolygons(parksRaw, rotator) : parksRaw;
+    const roads = rotator ? rotateLines(roadsRaw, rotator) : roadsRaw;
+    const outBounds = computeSquareBounds(lat, lon, clampedSize);
 
     const result = {
       mode: 'mountain',
       source: fabdemElev ? 'fabdem-v1.2-30m' : mtElevation ? 'maptiler-mountain-dem' : 'open-meteo-dem',
       center: { lat, lon },
       sizeMeters: clampedSize,
+      bearingDeg: bearing,
       bounds: {
-        south: bounds.south,
-        north: bounds.north,
-        west: bounds.west,
-        east: bounds.east,
+        south: outBounds.south,
+        north: outBounds.north,
+        west: outBounds.west,
+        east: outBounds.east,
       },
       placeInfo,
       elevation,
@@ -1278,25 +1435,25 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     return { ...result, fromCache: false };
   }
 
-  const [mtVector, fabdemElev, osmRaw, overtureBuildings, canopy, landcover, placeInfo] = await Promise.all([
-    useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, clampedSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
+  const [mtVector, fabdemElev, osmRaw, overtureBuildings, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
+    useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, fetchSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
     fetchFabdemElevationGrid(bounds, 64).catch((e) => { console.warn('FABDEM failed:', e.message); return null; }),
     fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
-    fetchOvertureBuildings(lat, lon, bounds, clampedSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
+    fetchOvertureBuildings(lat, lon, bounds, fetchSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
     fetchCanopyGrid(bounds, 80).catch((e) => { console.warn('Canopy fetch failed:', e.message); return null; }),
     fetchWorldCoverGrid(bounds, 80).catch((e) => { console.warn('WorldCover failed:', e.message); return null; }),
     reverseGeocode(lat, lon).catch(() => null),
   ]);
 
-  let elevation = fabdemElev;
-  if (!elevation && useMapTiler) {
-    elevation = await fetchMapTilerElevationGrid(bounds, 64, clampedSize).catch((e) => {
+  let elevationRaw = fabdemElev;
+  if (!elevationRaw && useMapTiler) {
+    elevationRaw = await fetchMapTilerElevationGrid(bounds, 64, fetchSize).catch((e) => {
       console.warn('MapTiler elevation failed:', e.message);
       return null;
     });
   }
-  if (!elevation) {
-    elevation = await fetchElevationGrid(bounds, 14);
+  if (!elevationRaw) {
+    elevationRaw = await fetchElevationGrid(bounds, 14);
   }
 
   const osmParsed = osmRaw ? parseOsmElements(osmRaw, lat, lon, bounds) : null;
@@ -1307,44 +1464,59 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
 
   // Hybrid spatial merge:
   // Enrich OSM heights from Overture 2026 + fill missing footprints from Overture & MapTiler MVT!
-  const { buildings, overtureAddedCount, heightsEnriched } = mergeBuildingsHybrid(
+  const { buildings: buildingsRaw, overtureAddedCount, heightsEnriched } = mergeBuildingsHybrid(
     osmParsed?.buildings || [],
     overtureBuildings || [],
     mtVector?.mvtBuildings || [],
-    clampedSize / 2,
+    fetchSize / 2,
     osmParsed?.parks || [],
     mtVector?.waterPolygons || osmParsed?.waterPolygons || []
   );
 
-  const waterPolygons =
+  const waterPolygonsRaw =
     mtVector && mtVector.waterPolygons.length > 0
       ? mtVector.waterPolygons
       : osmParsed?.waterPolygons || [];
 
-  const waterLines =
+  const waterLinesRaw =
     mtVector && (mtVector.waterLines.length > 0 || mtVector.waterPolygons.length > 0)
       ? mtVector.waterLines
       : osmParsed?.waterLines || [];
 
   // Combine MapTiler parks + OSM fine courtyard lawns/grass/gardens so inner residential blocks stay lush green!
-  const parks = [...(mtVector?.parks || []), ...(osmParsed?.parks || [])];
+  const parksRaw = [...(mtVector?.parks || []), ...(osmParsed?.parks || [])];
 
-  const roads =
+  const roadsRaw =
     mtVector && mtVector.roads.length > 0
       ? mtVector.roads
       : osmParsed?.roads || [];
 
-  const footways = osmParsed?.footways || [];
-  const parkings = osmParsed?.parkings || [];
-  const plazas = osmParsed?.plazas || [];
-  const walls = osmParsed?.walls || [];
-  const piers = osmParsed?.piers || [];
-  const pools = osmParsed?.pools || [];
-  const platforms = osmParsed?.platforms || [];
-  const pitches = osmParsed?.pitches || [];
-  const railways = osmParsed?.railways || [];
-  const trees = osmParsed?.trees || [];
-  const bridges = osmParsed?.bridges || [];
+  const buildings = rotator ? rotateBuildings(buildingsRaw, rotator, bearing) : buildingsRaw;
+  const waterPolygons = rotator ? rotatePolygons(waterPolygonsRaw, rotator) : waterPolygonsRaw;
+  const waterLines = rotator ? rotateLines(waterLinesRaw, rotator) : waterLinesRaw;
+  const parks = rotator ? rotatePolygons(parksRaw, rotator) : parksRaw;
+  const roads = rotator ? rotateLines(roadsRaw, rotator) : roadsRaw;
+  const footways = rotator ? rotateLines(osmParsed?.footways || [], rotator) : osmParsed?.footways || [];
+  const parkings = rotator ? rotatePolygons(osmParsed?.parkings || [], rotator) : osmParsed?.parkings || [];
+  const plazas = rotator ? rotatePolygons(osmParsed?.plazas || [], rotator) : osmParsed?.plazas || [];
+  const walls = rotator ? rotateLines(osmParsed?.walls || [], rotator) : osmParsed?.walls || [];
+  const piers = rotator ? rotateLines(osmParsed?.piers || [], rotator) : osmParsed?.piers || [];
+  const pools = rotator ? rotatePolygons(osmParsed?.pools || [], rotator) : osmParsed?.pools || [];
+  const platforms = rotator ? rotateLines(osmParsed?.platforms || [], rotator) : osmParsed?.platforms || [];
+  const pitches = rotator ? rotatePolygons(osmParsed?.pitches || [], rotator) : osmParsed?.pitches || [];
+  const railways = rotator ? rotateLines(osmParsed?.railways || [], rotator) : osmParsed?.railways || [];
+  const trees = rotator ? rotateTrees(osmParsed?.trees || [], rotator) : osmParsed?.trees || [];
+  const bridges = rotator ? rotatePolygons(osmParsed?.bridges || [], rotator) : osmParsed?.bridges || [];
+  const elevation = rotator
+    ? resampleRotatedGrid(elevationRaw, fetchSize, clampedSize, bearing, { recomputeStats: 'elevation' })
+    : elevationRaw;
+  const canopy = rotator
+    ? resampleRotatedGrid(canopyRaw, fetchSize, clampedSize, bearing, { recomputeStats: 'canopy' })
+    : canopyRaw;
+  const landcover = rotator
+    ? resampleRotatedGrid(landcoverRaw, fetchSize, clampedSize, bearing, { categorical: true })
+    : landcoverRaw;
+  const outBounds = computeSquareBounds(lat, lon, clampedSize);
 
   const sourceParts = [
     mtVector ? 'MapTiler v3' : null,
@@ -1360,11 +1532,12 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city' }
     source: mtVector ? 'maptiler+osm+overture' : 'osm+overture',
     center: { lat, lon },
     sizeMeters: clampedSize,
+    bearingDeg: bearing,
     bounds: {
-      south: bounds.south,
-      north: bounds.north,
-      west: bounds.west,
-      east: bounds.east,
+      south: outBounds.south,
+      north: outBounds.north,
+      west: outBounds.west,
+      east: outBounds.east,
     },
     placeInfo,
     elevation,

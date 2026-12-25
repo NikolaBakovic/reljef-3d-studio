@@ -47,6 +47,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
           lat: it.lat,
           lon: it.lon,
           sizeMeters: it.sizeMeters,
+          bearingDeg: it.bearingDeg || 0,
           printSizeMm: it.printSizeMm,
           renderStyle: it.renderStyle,
           filamentId: it.filamentId,
@@ -152,6 +153,9 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
                         {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat bela maketa · Crni ram
+                        {Number(item.bearingDeg)
+                          ? ` · ${Number(item.bearingDeg) > 0 ? `+${item.bearingDeg}` : item.bearingDeg}°`
+                          : ''}
                       </div>
                       {item.note && (
                         <div style={{ fontSize: 11.5, color: 'var(--shop-terracotta)', marginTop: 4 }}>

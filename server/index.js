@@ -296,13 +296,17 @@ app.post('/api/map-data', async (req, res) => {
   const lon = Number(req.body?.lon);
   const sizeMeters = Number(req.body?.sizeMeters || 900);
   const mode = req.body?.mode === 'mountain' ? 'mountain' : 'city';
+  const rawBearing = Number(req.body?.bearingDeg || 0);
+  const bearingDeg = Number.isFinite(rawBearing)
+    ? Math.max(-180, Math.min(180, rawBearing))
+    : 0;
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
     return res.status(400).json({ error: 'Neispravne koordinate (lat/lon).' });
   }
 
   try {
-    const data = await fetchMapData({ lat, lon, sizeMeters, mode });
+    const data = await fetchMapData({ lat, lon, sizeMeters, mode, bearingDeg });
     res.json(data);
   } catch (err) {
     console.error('Map data fetch error:', err);
