@@ -440,6 +440,7 @@ export function buildDiffuserPlateMesh(options = {}) {
  * - Solid backplate:   0.56 mm (2 solid layers, flat at Z=0)
  * - Rear LED chamber:  175.2 x 175.2 x 5.0 mm (fits 5V COB LED strip inside walls/backplate)
  * - Upper pocket:      181.2 x 181.2 x 7.5 mm (relief + blue paper rest on 3 mm inner ledge)
+ * - Wall mount:        24 mm wide self-leveling 45° undercut slot on top rear wall (zero supports!)
  * - Bottom cable exit: 7.0 mm wide x 5.0 mm peaked 45° arch (zero supports!)
  */
 export function buildPrototypeLedFrameMesh(options = {}) {
@@ -452,6 +453,7 @@ export function buildPrototypeLedFrameMesh(options = {}) {
     reliefPocketDepthMm = 7.5,
     ledgeWidthMm = 3.0,
     chamferMm = 0.6,
+    hangSlotWidthMm = 24.0,
     cableWidthMm = 7.0,
     cableStraightHeightMm = 1.6,
   } = options;
@@ -463,8 +465,15 @@ export function buildPrototypeLedFrameMesh(options = {}) {
   const zShelf = backThicknessMm + ledPlenumDepthMm; // 5.56
   const H = zShelf + reliefPocketDepthMm; // 13.06
   const c = Math.min(chamferMm, borderMm * 0.25, reliefPocketDepthMm * 0.2);
+  const slotHalf = Math.min(hangSlotWidthMm / 2, innerHalf - 20);
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
   const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.56); // 5.0 mm (< 5.56 mm)
+
+  const yInnerWall = ledInnerHalf + 1.2; // 88.8 (solid light-tight wall between LED chamber and hanger slot)
+  const yEntryTop = yInnerWall + 3.0; // 91.8 (3.0 mm entry opening at Z = 0)
+  const yUndercutTop = outerHalf - 1.4; // 93.2 (1.4 mm solid outer lip to hang on nail/screw)
+  const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 1.4 mm exact 45° ramp
+  const zPocketTop = Math.min(4.2, zShelf - 1.12); // 4.2 mm (leaves 1.36 mm solid roof below zShelf = 5.56 mm)
 
   const parts = [];
 
@@ -474,7 +483,23 @@ export function buildPrototypeLedFrameMesh(options = {}) {
   // Z-Layer 2 (Z = 0 .. zShelf): Strictly non-overlapping perimeter ring (outerHalf outer, ledInnerHalf inner)
   parts.push(makeBox(-outerHalf, -ledInnerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
   parts.push(makeBox(ledInnerHalf, outerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
-  parts.push(makeBox(-outerHalf, outerHalf, ledInnerHalf, outerHalf, 0, zShelf));
+
+  // Top wall split around 24 mm rear wall-mount hanger slot
+  parts.push(makeBox(-outerHalf, -slotHalf, ledInnerHalf, outerHalf, 0, zShelf));
+  parts.push(makeBox(slotHalf, outerHalf, ledInnerHalf, outerHalf, 0, zShelf));
+
+  const topSlotYZ = [
+    [ledInnerHalf, 0],
+    [yInnerWall, 0],
+    [yInnerWall, zPocketTop],
+    [yUndercutTop, zPocketTop],
+    [yUndercutTop, zRamp],
+    [yEntryTop, 0],
+    [outerHalf, 0],
+    [outerHalf, zShelf],
+    [ledInnerHalf, zShelf],
+  ];
+  parts.push(extrudeProfileAlongX(topSlotYZ, -slotHalf, slotHalf));
 
   // Bottom wall split around 45° peaked cable arch
   parts.push(makeBox(-outerHalf, -cableHalf, -outerHalf, -ledInnerHalf, 0, zShelf));
