@@ -210,6 +210,77 @@ export function buildPrintableFrameMesh(options = {}) {
 }
 
 /**
+ * Create an axis-aligned box spanning [x0, x1] x [y0, y1] x [z0, z1], prepared for merging.
+ */
+function makeBox(x0, x1, y0, y1, z0, z1) {
+  const geom = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  geom.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  return prepareForMerge(geom);
+}
+
+/**
+ * Build a 100% watertight, 1-piece hollow square ring from Z=z0 to Z=z1 with optional
+ * 45° top chamfer on both outer and inner edges (seamless mitered corners, zero overlaps).
+ */
+function buildChamferedRingZ(outerHalf, innerHalf, z0, z1, chamfer = 0) {
+  const o0 = outerHalf;
+  const o1 = outerHalf - chamfer;
+  const i0 = innerHalf;
+  const i1 = innerHalf + chamfer;
+
+  const OB = [
+    [-o0, -o0, z0],
+    [o0, -o0, z0],
+    [o0, o0, z0],
+    [-o0, o0, z0],
+  ];
+  const OT = [
+    [-o1, -o1, z1],
+    [o1, -o1, z1],
+    [o1, o1, z1],
+    [-o1, o1, z1],
+  ];
+  const IT = [
+    [-i1, -i1, z1],
+    [i1, -i1, z1],
+    [i1, i1, z1],
+    [-i1, i1, z1],
+  ];
+  const IB = [
+    [-i0, -i0, z0],
+    [i0, -i0, z0],
+    [i0, i0, z0],
+    [-i0, i0, z0],
+  ];
+
+  const pos = [];
+  const pushTri = (a, b, c) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const pushQuad = (a, b, c, d) => {
+    pushTri(a, b, c);
+    pushTri(a, c, d);
+  };
+
+  for (let k = 0; k < 4; k++) {
+    const n = (k + 1) % 4;
+    // Outer face
+    pushQuad(OB[k], OB[n], OT[n], OT[k]);
+    // Top face
+    pushQuad(OT[k], OT[n], IT[n], IT[k]);
+    // Inner face
+    pushQuad(IT[k], IT[n], IB[n], IB[k]);
+    // Bottom face
+    pushQuad(IB[k], IB[n], OB[n], OB[k]);
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geom.computeVertexNormals();
+  return prepareForMerge(geom);
+}
+
+/**
  * Build a fast, slim, zero-support, 100% watertight 3D-printable LED shadow-box gallery frame
  * for 180 x 180 mm MAKETA reliefs (Z-up, flat backplate at Z=0, centered at X=0, Y=0).
  *
@@ -245,49 +316,6 @@ export function buildPrintableLedFrameMesh(options = {}) {
   const slotHalf = Math.min(hangSlotWidthMm / 2, innerHalf - 20);
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
   const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.8); // 45° roof, solid below zShelf
-  const ov = 0.1;
-
-  const parts = [];
-
-  // 1. Left bar (X in [-outerHalf, -ledInnerHalf], Y in [-ledInnerHalf-ov, ledInnerHalf+ov]) — stepped CCW in (Z, X)
-  const leftSteppedZX = [
-    [0, -outerHalf],
-    [H - c, -outerHalf],
-    [H, -outerHalf + c],
-    [H, -innerHalf - c],
-    [H - c, -innerHalf],
-    [zShelf, -innerHalf],
-    [zShelf, -ledInnerHalf],
-    [0, -ledInnerHalf],
-  ];
-  parts.push(extrudeProfileAlongY(leftSteppedZX, -innerHalf - ov, innerHalf + ov));
-
-  // 2. Right bar (X in [ledInnerHalf, outerHalf], Y in [-innerHalf-ov, innerHalf+ov]) — stepped CCW in (Z, X)
-  const rightSteppedZX = [
-    [0, ledInnerHalf],
-    [zShelf, ledInnerHalf],
-    [zShelf, innerHalf],
-    [H - c, innerHalf],
-    [H, innerHalf + c],
-    [H, outerHalf - c],
-    [H - c, outerHalf],
-    [0, outerHalf],
-  ];
-  parts.push(extrudeProfileAlongY(rightSteppedZX, -innerHalf - ov, innerHalf + ov));
-
-  // 3. Top bar (full width, Y in [ledInnerHalf, outerHalf]), split around 28mm rear hanger slot — stepped CCW in (Y, Z)
-  const topSteppedYZ = [
-    [ledInnerHalf, 0],
-    [outerHalf, 0],
-    [outerHalf, H - c],
-    [outerHalf - c, H],
-    [innerHalf + c, H],
-    [innerHalf, H - c],
-    [innerHalf, zShelf],
-    [ledInnerHalf, zShelf],
-  ];
-  parts.push(extrudeProfileAlongX(topSteppedYZ, -outerHalf, -slotHalf + 0.05));
-  parts.push(extrudeProfileAlongX(topSteppedYZ, slotHalf - 0.05, outerHalf));
 
   const yInnerWall = innerHalf + 1.2; // 91.8 (solid wall behind relief pocket)
   const yEntryTop = yInnerWall + 4.2; // 96.0
@@ -295,7 +323,20 @@ export function buildPrintableLedFrameMesh(options = {}) {
   const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 1.8 mm 45° ramp
   const zPocketTop = 5.0;
 
-  const topSlotSteppedYZ = [
+  const parts = [];
+
+  // Z-Layer 1 (Z = 0 .. backThicknessMm): Solid backplate sealing the LED chamber (zero overlap with walls)
+  parts.push(makeBox(-ledInnerHalf, ledInnerHalf, -ledInnerHalf, ledInnerHalf, 0, backThicknessMm));
+
+  // Z-Layer 2 (Z = 0 .. zShelf): Strictly non-overlapping perimeter ring (outerHalf outer, ledInnerHalf inner)
+  parts.push(makeBox(-outerHalf, -ledInnerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
+  parts.push(makeBox(ledInnerHalf, outerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
+
+  // Top wall split around 28 mm rear hanger slot
+  parts.push(makeBox(-outerHalf, -slotHalf, ledInnerHalf, outerHalf, 0, zShelf));
+  parts.push(makeBox(slotHalf, outerHalf, ledInnerHalf, outerHalf, 0, zShelf));
+
+  const topSlotYZ = [
     [ledInnerHalf, 0],
     [yInnerWall, 0],
     [yInnerWall, zPocketTop],
@@ -303,56 +344,31 @@ export function buildPrintableLedFrameMesh(options = {}) {
     [yUndercutTop, zRamp],
     [yEntryTop, 0],
     [outerHalf, 0],
-    [outerHalf, H - c],
-    [outerHalf - c, H],
-    [innerHalf + c, H],
-    [innerHalf, H - c],
-    [innerHalf, zShelf],
+    [outerHalf, zShelf],
     [ledInnerHalf, zShelf],
   ];
-  parts.push(extrudeProfileAlongX(topSlotSteppedYZ, -slotHalf, slotHalf));
+  parts.push(extrudeProfileAlongX(topSlotYZ, -slotHalf, slotHalf));
 
-  // 4. Bottom bar (full width, Y in [-outerHalf, -ledInnerHalf]), split around 45° support-free cable arch
-  const bottomSteppedYZ = [
-    [-outerHalf, 0],
-    [-ledInnerHalf, 0],
-    [-ledInnerHalf, zShelf],
-    [-innerHalf, zShelf],
-    [-innerHalf, H - c],
-    [-innerHalf - c, H],
-    [-outerHalf + c, H],
-    [-outerHalf, H - c],
-  ];
-  // 4a. Left & right solid bottom bar segments
-  parts.push(extrudeProfileAlongX(bottomSteppedYZ, -outerHalf, -cableHalf + 0.05));
-  parts.push(extrudeProfileAlongX(bottomSteppedYZ, cableHalf - 0.05, outerHalf));
+  // Bottom wall split around 45° support-free cable arch
+  parts.push(makeBox(-outerHalf, -cableHalf, -outerHalf, -ledInnerHalf, 0, zShelf));
+  parts.push(makeBox(cableHalf, outerHalf, -outerHalf, -ledInnerHalf, 0, zShelf));
 
-  // 4b. Lower bridge directly above the 45° peaked cable arch (extruded along Y from outer wall into LED chamber)
   const cableArchZX = [
     [cableStraightHeightMm, -cableHalf],
-    [zShelf + ov, -cableHalf],
-    [zShelf + ov, cableHalf],
+    [zShelf, -cableHalf],
+    [zShelf, cableHalf],
     [cableStraightHeightMm, cableHalf],
     [cablePeakZ, 0],
   ];
-  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf));
 
-  // 4c. Solid front rim segment above cable arch (X in [-cableHalf - ov, cableHalf + ov], Z in [zShelf, H])
-  const cableFrontRimYZ = [
-    [-outerHalf, zShelf - ov],
-    [-innerHalf, zShelf - ov],
-    [-innerHalf, H - c],
-    [-innerHalf - c, H],
-    [-outerHalf + c, H],
-    [-outerHalf, H - c],
-  ];
-  parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
+  // Z-Layer 3 (Z = zShelf .. H - c): Seamless 1-piece upper pocket ring (zero corner joints/overlaps)
+  parts.push(buildChamferedRingZ(outerHalf, innerHalf, zShelf, H - c, 0));
 
-  // 5. Integrated solid backplate sealing the LED chamber (Z in [0, backThicknessMm], overlaps walls cleanly)
-  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 174.0 mm (embeds 0.4 mm into each stepped wall)
-  const backPlate = new THREE.BoxGeometry(backSize, backSize, backThicknessMm);
-  backPlate.translate(0, 0, backThicknessMm / 2);
-  parts.push(prepareForMerge(backPlate));
+  // Z-Layer 4 (Z = H - c .. H): Seamless 1-piece 45° mitered top bevel ring
+  if (c > 0) {
+    parts.push(buildChamferedRingZ(outerHalf, innerHalf, H - c, H, c));
+  }
 
   const merged = mergeGeometries(parts, false);
   if (!merged) {
@@ -449,89 +465,37 @@ export function buildPrototypeLedFrameMesh(options = {}) {
   const c = Math.min(chamferMm, borderMm * 0.25, reliefPocketDepthMm * 0.2);
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
   const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.56); // 5.0 mm (< 5.56 mm)
-  const ov = 0.1;
 
   const parts = [];
 
-  // Left bar (CCW in Z, X)
-  const leftZX = [
-    [0, -outerHalf],
-    [H - c, -outerHalf],
-    [H, -outerHalf + c],
-    [H, -innerHalf - c],
-    [H - c, -innerHalf],
-    [zShelf, -innerHalf],
-    [zShelf, -ledInnerHalf],
-    [0, -ledInnerHalf],
-  ];
-  parts.push(extrudeProfileAlongY(leftZX, -innerHalf - ov, innerHalf + ov));
+  // Z-Layer 1 (Z = 0 .. backThicknessMm): Solid backplate sealing the LED chamber (zero overlap with walls)
+  parts.push(makeBox(-ledInnerHalf, ledInnerHalf, -ledInnerHalf, ledInnerHalf, 0, backThicknessMm));
 
-  // Right bar (CCW in Z, X)
-  const rightZX = [
-    [0, ledInnerHalf],
-    [zShelf, ledInnerHalf],
-    [zShelf, innerHalf],
-    [H - c, innerHalf],
-    [H, innerHalf + c],
-    [H, outerHalf - c],
-    [H - c, outerHalf],
-    [0, outerHalf],
-  ];
-  parts.push(extrudeProfileAlongY(rightZX, -innerHalf - ov, innerHalf + ov));
+  // Z-Layer 2 (Z = 0 .. zShelf): Strictly non-overlapping perimeter ring (outerHalf outer, ledInnerHalf inner)
+  parts.push(makeBox(-outerHalf, -ledInnerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
+  parts.push(makeBox(ledInnerHalf, outerHalf, -ledInnerHalf, ledInnerHalf, 0, zShelf));
+  parts.push(makeBox(-outerHalf, outerHalf, ledInnerHalf, outerHalf, 0, zShelf));
 
-  // Top bar (full width, CCW in Y, Z)
-  const topYZ = [
-    [ledInnerHalf, 0],
-    [outerHalf, 0],
-    [outerHalf, H - c],
-    [outerHalf - c, H],
-    [innerHalf + c, H],
-    [innerHalf, H - c],
-    [innerHalf, zShelf],
-    [ledInnerHalf, zShelf],
-  ];
-  parts.push(extrudeProfileAlongX(topYZ, -outerHalf, outerHalf));
+  // Bottom wall split around 45° peaked cable arch
+  parts.push(makeBox(-outerHalf, -cableHalf, -outerHalf, -ledInnerHalf, 0, zShelf));
+  parts.push(makeBox(cableHalf, outerHalf, -outerHalf, -ledInnerHalf, 0, zShelf));
 
-  // Bottom bar split around 45° peaked cable arch (CCW in Y, Z)
-  const bottomYZ = [
-    [-outerHalf, 0],
-    [-ledInnerHalf, 0],
-    [-ledInnerHalf, zShelf],
-    [-innerHalf, zShelf],
-    [-innerHalf, H - c],
-    [-innerHalf - c, H],
-    [-outerHalf + c, H],
-    [-outerHalf, H - c],
-  ];
-  parts.push(extrudeProfileAlongX(bottomYZ, -outerHalf, -cableHalf + 0.05));
-  parts.push(extrudeProfileAlongX(bottomYZ, cableHalf - 0.05, outerHalf));
-
-  // Cable arch bridge (extruded along Y, CCW in Z, X)
   const cableArchZX = [
     [cableStraightHeightMm, -cableHalf],
-    [zShelf + ov, -cableHalf],
-    [zShelf + ov, cableHalf],
+    [zShelf, -cableHalf],
+    [zShelf, cableHalf],
     [cableStraightHeightMm, cableHalf],
     [cablePeakZ, 0],
   ];
-  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf));
 
-  // Front rim directly above cable arch (Z in [zShelf, H])
-  const cableFrontRimYZ = [
-    [-outerHalf, zShelf - ov],
-    [-innerHalf, zShelf - ov],
-    [-innerHalf, H - c],
-    [-innerHalf - c, H],
-    [-outerHalf + c, H],
-    [-outerHalf, H - c],
-  ];
-  parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
+  // Z-Layer 3 (Z = zShelf .. H - c): Seamless 1-piece upper pocket ring (zero corner joints/overlaps)
+  parts.push(buildChamferedRingZ(outerHalf, innerHalf, zShelf, H - c, 0));
 
-  // Integrated solid backplate sealing the LED chamber (Z in [0, backThicknessMm])
-  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 176.0 mm
-  const backPlate = new THREE.BoxGeometry(backSize, backSize, backThicknessMm);
-  backPlate.translate(0, 0, backThicknessMm / 2);
-  parts.push(prepareForMerge(backPlate));
+  // Z-Layer 4 (Z = H - c .. H): Seamless 1-piece 45° mitered top bevel ring
+  if (c > 0) {
+    parts.push(buildChamferedRingZ(outerHalf, innerHalf, H - c, H, c));
+  }
 
   const merged = mergeGeometries(parts, false);
   if (!merged) {
