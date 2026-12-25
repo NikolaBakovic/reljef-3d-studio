@@ -3,4 +3,5 @@ dist/
 .env
 .vercel
 exports/
+data/
 *.log

@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   Columns2,
+  Copy,
   Download,
   ExternalLink,
   Layers,
@@ -16,12 +17,15 @@ import {
   Mountain,
   Palette,
   Play,
+  RefreshCw,
   Search,
   Send,
   Settings2,
   Sparkles,
   Square,
   Sun,
+  Trash2,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -212,7 +216,106 @@ export default function StudioApp({ onNavigate }) {
   const [emailResult, setEmailResult] = useState(null);
   const [emailError, setEmailError] = useState('');
 
+  // Newsletter admin state (protected by Studio Bearer token)
+  const [newsletterSubs, setNewsletterSubs] = useState([]);
+  const [newsletterStorage, setNewsletterStorage] = useState('');
+  const [newsletterLoading, setNewsletterLoading] = useState(false);
+  const [newsletterError, setNewsletterError] = useState('');
+  const [newsletterCopied, setNewsletterCopied] = useState(false);
+
   const viewportRef = useRef(null);
+
+  function getStudioAuthHeaders() {
+    const token =
+      typeof sessionStorage !== 'undefined'
+        ? sessionStorage.getItem('maketa_studio_token') || ''
+        : '';
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  async function loadNewsletterSubscribers() {
+    setNewsletterLoading(true);
+    setNewsletterError('');
+    try {
+      const res = await fetch('/api/newsletter/subscribers', {
+        headers: getStudioAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Učitavanje newsletter liste nije uspelo.');
+      }
+      setNewsletterSubs(Array.isArray(data.subscribers) ? data.subscribers : []);
+      setNewsletterStorage(data.storage || '');
+    } catch (err) {
+      setNewsletterError(err.message || 'Učitavanje liste nije uspelo.');
+    } finally {
+      setNewsletterLoading(false);
+    }
+  }
+
+  async function handleDownloadNewsletterCsv() {
+    setNewsletterError('');
+    try {
+      const res = await fetch('/api/newsletter/export.csv', {
+        headers: getStudioAuthHeaders(),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || 'Izvoz CSV fajla nije uspeo.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `maketa-newsletter-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setNewsletterError(err.message || 'Izvoz CSV fajla nije uspeo.');
+    }
+  }
+
+  async function handleCopyNewsletterEmails() {
+    if (!newsletterSubs.length) return;
+    try {
+      const text = newsletterSubs.map((s) => s.email).filter(Boolean).join(', ');
+      await navigator.clipboard.writeText(text);
+      setNewsletterCopied(true);
+      setTimeout(() => setNewsletterCopied(false), 2000);
+    } catch {
+      setNewsletterError('Kopiranje nije uspelo — preuzmi CSV fajl.');
+    }
+  }
+
+  async function handleRemoveNewsletterSubscriber(targetEmail) {
+    if (!targetEmail) return;
+    setNewsletterError('');
+    try {
+      const res = await fetch('/api/newsletter/subscribers', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getStudioAuthHeaders(),
+        },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Uklanjanje mejla nije uspelo.');
+      }
+      setNewsletterSubs((prev) => prev.filter((item) => item.email !== targetEmail));
+    } catch (err) {
+      setNewsletterError(err.message || 'Uklanjanje mejla nije uspelo.');
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'render') {
+      loadNewsletterSubscribers();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     const key = nozzleMm >= 0.35 ? '0.4' : '0.2';
@@ -2596,6 +2699,144 @@ export default function StudioApp({ onNavigate }) {
                           </a>
                         </div>
                       )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="panel-section">
+                  <div className="section-header">
+                    <span className="section-title">
+                      <Users size={13} />
+                      Newsletter Lista ({newsletterSubs.length})
+                    </span>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      disabled={newsletterLoading}
+                      onClick={loadNewsletterSubscribers}
+                      title="Osveži listu"
+                    >
+                      <RefreshCw size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      {newsletterLoading ? 'Učitavam...' : 'Osveži'}
+                    </button>
+                  </div>
+
+                  <p className="section-hint" style={{ margin: 0, lineHeight: 1.5 }}>
+                    Privatna baza prijavljenih mejlova sa sajta (početna, futer i korpa).{' '}
+                    {newsletterStorage && (
+                      <span>
+                        Skladište:{' '}
+                        <strong>
+                          {newsletterStorage === 'vercel-blob' ? 'Vercel Blob (privatno)' : 'Lokalni fajl'}
+                        </strong>
+                      </span>
+                    )}
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={!newsletterSubs.length}
+                      onClick={handleDownloadNewsletterCsv}
+                    >
+                      <Download size={13} />
+                      Preuzmi CSV
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={!newsletterSubs.length}
+                      onClick={handleCopyNewsletterEmails}
+                    >
+                      <Copy size={13} />
+                      {newsletterCopied ? 'Kopirano!' : 'Kopiraj mejlove'}
+                    </button>
+                  </div>
+
+                  {newsletterError && <div className="alert-box alert-error">{newsletterError}</div>}
+
+                  {newsletterSubs.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '12px',
+                        background: '#f5f2ec',
+                        border: '1px solid #e4ddd0',
+                        borderRadius: 8,
+                        fontSize: 12,
+                        color: '#6b655c',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {newsletterLoading
+                        ? 'Učitavam prijavljene mejlove...'
+                        : 'Još nema prijavljenih email adresa.'}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        maxHeight: 240,
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      {newsletterSubs.map((sub) => (
+                        <div
+                          key={sub.email}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '8px 10px',
+                            background: '#faf8f4',
+                            border: '1px solid #e4ddd0',
+                            borderRadius: 6,
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 600,
+                                color: '#1b1a17',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                              title={sub.email}
+                            >
+                              {sub.email}
+                            </div>
+                            <div style={{ fontSize: 10.5, color: '#7a746b', marginTop: 2 }}>
+                              {sub.name ? `${sub.name} · ` : ''}
+                              {sub.source || 'homepage'} ·{' '}
+                              {sub.subscribedAt
+                                ? new Date(sub.subscribedAt).toLocaleDateString('sr-RS')
+                                : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveNewsletterSubscriber(sub.email)}
+                            title="Ukloni iz liste"
+                            aria-label={`Ukloni ${sub.email}`}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: '#8a8378',
+                              cursor: 'pointer',
+                              padding: 4,
+                              display: 'inline-flex',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>

@@ -9,6 +9,7 @@ import {
 export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onClearCart, onOrderComplete }) {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
   const [shipping, setShipping] = useState({ city: '', address: '', postalCode: '' });
+  const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -58,6 +59,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
         })),
         customer,
         shipping,
+        newsletterOptIn,
         paymentMethod: 'cod',
       };
 
@@ -230,6 +232,14 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                   value={shipping.address}
                   onChange={(e) => setShipping({ ...shipping, address: e.target.value })}
                 />
+                <label className="cart-optin-label">
+                  <input
+                    type="checkbox"
+                    checked={newsletterOptIn}
+                    onChange={(e) => setNewsletterOptIn(e.target.checked)}
+                  />
+                  <span>Obavesti me mejlom o novim gradovima i akcijama (newsletter)</span>
+                </label>
                 {error && (
                   <div style={{ padding: 10, background: '#f9e3e1', color: '#9c2c23', fontSize: 12.5 }}>{error}</div>
                 )}

@@ -1,4 +1,5 @@
 import React from 'react';
+import NewsletterSignup from './NewsletterSignup.jsx';
 
 export default function Footer({ onNavigate }) {
   return (
@@ -57,6 +58,7 @@ export default function Footer({ onNavigate }) {
               </a>{' '}
               · Srbija
             </div>
+            <NewsletterSignup variant="footer" source="footer" />
           </div>
         </div>
 

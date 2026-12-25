@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, Sparkles } from 'lucide-react';
 import { CURATED_LOCATIONS, FAQ_ITEMS, SHOP_SIZES, formatRsd } from '../engine/shopConfig.js';
+import NewsletterSignup from './NewsletterSignup.jsx';
 
 export default function HomePage({ onNavigate, onSelectLocation }) {
   const [openFaq, setOpenFaq] = useState(0);
@@ -238,6 +239,9 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
           </div>
         </div>
       </section>
+
+      {/* 5. Newsletter Signup Band */}
+      <NewsletterSignup variant="section" source="homepage" />
 
       {/* 6. FAQ Accordion */}
       <section className="shop-section" id="faq" style={{ borderBottom: 'none' }}>

@@ -11,6 +11,12 @@ import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
 import { getSmtpConfig, sendModelEmail, sendOrderNotificationEmail } from './emailService.js';
 import {
+  listSubscribers,
+  removeSubscriber,
+  subscribeEmail,
+  subscribersToCsv,
+} from './newsletterService.js';
+import {
   computeServerTotals,
   createDodoCheckoutSession,
   isDodoConfigured,
@@ -96,13 +102,135 @@ app.post('/api/studio-auth', (req, res) => {
   return res.json({ ok: true, token: createStudioToken() });
 });
 
-app.get('/api/studio-auth', (req, res) => {
+function isStudioAuthorized(req) {
   const auth = String(req.headers.authorization || '');
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!verifyStudioToken(token)) {
+  return verifyStudioToken(token);
+}
+
+app.get('/api/studio-auth', (req, res) => {
+  if (!isStudioAuthorized(req)) {
     return res.status(401).json({ authenticated: false });
   }
   return res.json({ authenticated: true });
+});
+
+const NEWSLETTER_WINDOW_MS = 10 * 60 * 1000;
+const NEWSLETTER_MAX_PER_WINDOW = 10;
+const newsletterRateMap = new Map();
+
+function checkNewsletterRateLimit(ip) {
+  const now = Date.now();
+  if (newsletterRateMap.size > 500) {
+    for (const [k, hits] of newsletterRateMap.entries()) {
+      const fresh = hits.filter((t) => now - t < NEWSLETTER_WINDOW_MS);
+      if (fresh.length === 0) newsletterRateMap.delete(k);
+      else newsletterRateMap.set(k, fresh);
+    }
+  }
+  const key = String(ip || 'unknown').split(',')[0].trim();
+  const hits = (newsletterRateMap.get(key) || []).filter((t) => now - t < NEWSLETTER_WINDOW_MS);
+  if (hits.length >= NEWSLETTER_MAX_PER_WINDOW) {
+    return false;
+  }
+  hits.push(now);
+  newsletterRateMap.set(key, hits);
+  return true;
+}
+
+app.post('/api/newsletter/subscribe', async (req, res) => {
+  try {
+    // Silent honeypot for spam bots
+    if (String(req.body?.website || '').trim()) {
+      return res.json({
+        ok: true,
+        alreadySubscribed: false,
+        message: 'Hvala na prijavi!',
+      });
+    }
+
+    const clientIp = req.headers['x-forwarded-for'] || req.ip || 'unknown';
+    if (!checkNewsletterRateLimit(clientIp)) {
+      return res.status(429).json({
+        ok: false,
+        error: 'Previše pokušaja u kratkom roku. Pokušajte ponovo za par minuta.',
+      });
+    }
+
+    const result = await subscribeEmail({
+      email: req.body?.email,
+      name: req.body?.name,
+      source: req.body?.source,
+    });
+
+    return res.json({
+      ok: true,
+      alreadySubscribed: result.alreadySubscribed,
+      message: result.alreadySubscribed
+        ? 'Ovaj email je već prijavljen na MAKETA newsletter.'
+        : 'Hvala! Uspešno si prijavljen na MAKETA newsletter.',
+    });
+  } catch (err) {
+    const status = err?.statusCode === 400 ? 400 : 500;
+    if (status === 500) {
+      console.error('Newsletter subscribe error:', err);
+    }
+    return res.status(status).json({
+      ok: false,
+      error:
+        status === 400
+          ? err.message
+          : 'Prijava trenutno nije uspela. Pokušajte ponovo za trenutak.',
+    });
+  }
+});
+
+app.get('/api/newsletter/subscribers', async (req, res) => {
+  if (!isStudioAuthorized(req)) {
+    return res.status(401).json({ ok: false, error: 'Potrebna je prijava u Pro Studio.' });
+  }
+  try {
+    const data = await listSubscribers();
+    return res.json(data);
+  } catch (err) {
+    console.error('Newsletter list error:', err);
+    return res.status(500).json({ ok: false, error: 'Učitavanje liste nije uspelo.' });
+  }
+});
+
+app.get('/api/newsletter/export.csv', async (req, res) => {
+  if (!isStudioAuthorized(req)) {
+    return res.status(401).json({ ok: false, error: 'Potrebna je prijava u Pro Studio.' });
+  }
+  try {
+    const data = await listSubscribers();
+    const csv = subscribersToCsv(data.subscribers);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="maketa-newsletter-${stamp}.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(csv);
+  } catch (err) {
+    console.error('Newsletter CSV export error:', err);
+    return res.status(500).json({ ok: false, error: 'Izvoz CSV fajla nije uspeo.' });
+  }
+});
+
+app.delete('/api/newsletter/subscribers', async (req, res) => {
+  if (!isStudioAuthorized(req)) {
+    return res.status(401).json({ ok: false, error: 'Potrebna je prijava u Pro Studio.' });
+  }
+  try {
+    const email = req.body?.email || req.query?.email || '';
+    const result = await removeSubscriber(email);
+    return res.json(result);
+  } catch (err) {
+    const status = err?.statusCode === 400 ? 400 : 500;
+    return res.status(status).json({
+      ok: false,
+      error: status === 400 ? err.message : 'Uklanjanje pretplatnika nije uspelo.',
+    });
+  }
 });
 
 app.get('/api/config/email-status', (_req, res) => {
@@ -195,6 +323,14 @@ app.post('/api/orders', async (req, res) => {
       emailSent = Boolean(mailRes?.emailSent);
     } catch (mailErr) {
       console.warn('Order notification email failed:', mailErr.message);
+    }
+
+    if (Boolean(req.body?.newsletterOptIn || customer?.newsletterOptIn)) {
+      try {
+        await subscribeEmail({ email, name, source: 'checkout' });
+      } catch (subErr) {
+        console.warn('Checkout newsletter opt-in failed:', subErr.message);
+      }
     }
 
     res.json({
