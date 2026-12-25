@@ -12,6 +12,7 @@ import { buildCityModel } from '../engine/modelBuilder.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 import { StudioViewport } from '../engine/studioRenderer.js';
+import { parseCoordinatesInput } from '../engine/coordParser.js';
 
 export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const startLoc = initialLocation || CURATED_LOCATIONS[0];
@@ -243,6 +244,19 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
   useEffect(() => {
     const q = searchQuery.trim();
+    const parsed = parseCoordinatesInput(q);
+    if (parsed) {
+      setSearchResults([
+        {
+          id: 'coord-direct',
+          name: `Koordinate: ${parsed.lat.toFixed(5)}, ${parsed.lon.toFixed(5)}`,
+          displayName: 'Idi direktno na unete koordinate',
+          lat: parsed.lat,
+          lon: parsed.lon,
+        },
+      ]);
+      return;
+    }
     if (q.length < 2) {
       setSearchResults([]);
       return;

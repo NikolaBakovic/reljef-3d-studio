@@ -16,6 +16,7 @@ import {
   subscribeEmail,
   subscribersToCsv,
 } from './newsletterService.js';
+import { buildOrderEmailAttachments } from './orderModelService.js';
 import {
   computeServerTotals,
   createDodoCheckoutSession,
@@ -309,7 +310,21 @@ app.post('/api/orders', async (req, res) => {
     );
 
     let emailSent = false;
+    let attachmentsCount = 0;
     try {
+      const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const siteUrl = (process.env.SITE_URL || (host ? `${proto}://${host}` : 'https://reljef-3d-studio.vercel.app')).replace(/\/$/, '');
+
+      let attachments = [];
+      let attachmentNotes = [];
+      if (getSmtpConfig().configured) {
+        const builtFiles = await buildOrderEmailAttachments(items, { baseUrl: siteUrl });
+        attachments = builtFiles.attachments || [];
+        attachmentNotes = builtFiles.attachmentNotes || [];
+        attachmentsCount = attachments.length;
+      }
+
       const mailRes = await sendOrderNotificationEmail({
         orderRef,
         items,
@@ -319,6 +334,9 @@ app.post('/api/orders', async (req, res) => {
         subtotalRsd,
         shippingRsd,
         totalRsd,
+        siteUrl,
+        attachments,
+        attachmentNotes,
       });
       emailSent = Boolean(mailRes?.emailSent);
     } catch (mailErr) {
@@ -342,6 +360,7 @@ app.post('/api/orders', async (req, res) => {
       shippingRsd,
       totalRsd,
       emailSent,
+      attachmentsCount,
     });
   } catch (err) {
     console.error('Order creation error:', err);
@@ -456,6 +475,7 @@ app.post(
   '/api/send-email',
   upload.fields([
     { name: 'stl', maxCount: 1 },
+    { name: 'threemf', maxCount: 1 },
     { name: 'render', maxCount: 1 },
   ]),
   async (req, res) => {
@@ -466,14 +486,22 @@ app.post(
       }
 
       const stlFile = req.files?.stl?.[0];
+      const threemfFile = req.files?.threemf?.[0];
       const renderFile = req.files?.render?.[0];
 
-      if (!stlFile || !stlFile.buffer?.length) {
-        return res.status(400).json({ error: 'Nedostaje 3D STL fajl za štampu.' });
+      const hasStl = Boolean(stlFile?.buffer?.length);
+      const hasThreemf = Boolean(threemfFile?.buffer?.length);
+
+      if (!hasStl && !hasThreemf) {
+        return res.status(400).json({ error: 'Nedostaje 3D fajl (.3mf ili .stl) za štampu.' });
       }
 
-      const stlBuffer =
-        req.body?.stlCompressed === 'gzip' ? zlib.gunzipSync(stlFile.buffer) : stlFile.buffer;
+      const stlBuffer = hasStl
+        ? req.body?.stlCompressed === 'gzip'
+          ? zlib.gunzipSync(stlFile.buffer)
+          : stlFile.buffer
+        : null;
+      const threemfBuffer = hasThreemf ? threemfFile.buffer : null;
 
       const locationTitle = String(req.body?.locationTitle || '3D Lokacija').trim();
       const subtitle = String(req.body?.subtitle || '').trim();
@@ -500,17 +528,26 @@ app.post(
         .replace(/^-|-$/g, '') || 'model';
 
       const stamp = Date.now();
-      const stlFilename = `${slug}-${printSizeMm}mm-print-ready.stl`;
+      const stlFilename = hasStl ? `${slug}-${printSizeMm}mm-print-ready.stl` : null;
+      const threemfFilename = hasThreemf ? `${slug}-${printSizeMm}mm-bambu-a1.3mf` : null;
       const renderFilename = `${slug}-studio-render.png`;
 
       // Save local backup in exports/ when running on persistent local/VPS filesystem
       let savedStlUrl = null;
+      let savedThreemfUrl = null;
       let savedRenderUrl = null;
       if (!IS_VERCEL) {
         try {
-          const savedStlName = `${stamp}-${stlFilename}`;
-          await fs.writeFile(path.join(EXPORTS_DIR, savedStlName), stlBuffer);
-          savedStlUrl = `/exports/${savedStlName}`;
+          if (stlBuffer) {
+            const savedStlName = `${stamp}-${stlFilename}`;
+            await fs.writeFile(path.join(EXPORTS_DIR, savedStlName), stlBuffer);
+            savedStlUrl = `/exports/${savedStlName}`;
+          }
+          if (threemfBuffer) {
+            const savedThreemfName = `${stamp}-${threemfFilename}`;
+            await fs.writeFile(path.join(EXPORTS_DIR, savedThreemfName), threemfBuffer);
+            savedThreemfUrl = `/exports/${savedThreemfName}`;
+          }
 
           if (renderFile?.buffer?.length) {
             const savedRenderName = `${stamp}-${renderFilename}`;
@@ -533,6 +570,8 @@ app.post(
         buildingCount,
         stlBuffer,
         stlFilename,
+        threemfBuffer,
+        threemfFilename,
         renderBuffer: renderFile?.buffer || null,
         renderFilename,
         customSmtp,
@@ -544,9 +583,12 @@ app.post(
         messageId: delivery.messageId,
         previewUrl: delivery.previewUrl,
         savedStlUrl,
+        savedThreemfUrl,
         savedRenderUrl,
         stlFilename,
-        stlSizeBytes: stlBuffer.length,
+        stlSizeBytes: stlBuffer ? stlBuffer.length : 0,
+        threemfFilename,
+        threemfSizeBytes: threemfBuffer ? threemfBuffer.length : 0,
       });
     } catch (err) {
       console.error('Send email error:', err);

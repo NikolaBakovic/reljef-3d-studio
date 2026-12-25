@@ -277,7 +277,7 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
               disabled={submitting}
             >
               <Truck size={15} />
-              {submitting ? 'Šaljem porudžbinu...' : 'Potvrdi porudžbinu (Pouzećem)'}
+              {submitting ? 'Pripremam i šaljem porudžbinu...' : 'Potvrdi porudžbinu (Pouzećem)'}
             </button>
           </div>
         )}

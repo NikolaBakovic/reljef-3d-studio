@@ -50,8 +50,36 @@ import { BAMBU_LAYER_PRESETS, exportBambuProject3MF } from '../engine/bambu3mfEx
 import { buildPrintableFrameMesh } from '../engine/frameBuilder.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
+import { parseCoordinatesInput } from '../engine/coordParser.js';
+import { computeOptimalSettings } from '../engine/shopConfig.js';
 
 const INITIAL_PRESET = PRESET_LOCATIONS[0];
+
+function readInitialStudioQuery() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawLat = params.get('lat');
+    const rawLon = params.get('lon');
+    if (rawLat === null || rawLon === null) return null;
+    const lat = Number(rawLat);
+    const lon = Number(rawLon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
+      return null;
+    }
+    const rawSize = Number(params.get('size'));
+    const sizeMeters = Number.isFinite(rawSize) ? Math.max(350, Math.min(40000, Math.round(rawSize))) : INITIAL_PRESET.sizeMeters;
+    const rawBearing = Number(params.get('bearing') || 0);
+    const bearingDeg = Number.isFinite(rawBearing) ? Math.max(-180, Math.min(180, Math.round(rawBearing))) : 0;
+    const rawPrintSize = Number(params.get('printSize'));
+    const printSizeMm = rawPrintSize === 180 || rawPrintSize === 240 ? rawPrintSize : 240;
+    const title = String(params.get('title') || '').trim();
+    const fromOrder = params.get('fromOrder') === '1';
+    return { lat, lon, sizeMeters, bearingDeg, printSizeMm, title, fromOrder };
+  } catch {
+    return null;
+  }
+}
 
 export default function StudioApp({ onNavigate }) {
   const [isMobile, setIsMobile] = useState(
@@ -85,11 +113,21 @@ export default function StudioApp({ onNavigate }) {
     return () => mq.removeListener(handleChange);
   }, []);
 
-  // Location & map state
+  // Location & map state (auto-hydrated from ?lat=&lon=&size=&bearing=&printSize= order deep-links)
+  const initialQueryRef = useRef(readInitialStudioQuery());
+  const iq = initialQueryRef.current;
+
   const [mapMode, setMapMode] = useState('city'); // 'city' | 'mountain'
-  const [center, setCenter] = useState({ lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon });
-  const [sizeMeters, setSizeMeters] = useState(INITIAL_PRESET.sizeMeters);
-  const [bearingDeg, setBearingDeg] = useState(0);
+  const [center, setCenter] = useState(() =>
+    iq ? { lat: iq.lat, lon: iq.lon } : { lat: INITIAL_PRESET.lat, lon: INITIAL_PRESET.lon }
+  );
+  const [sizeMeters, setSizeMeters] = useState(() => (iq ? iq.sizeMeters : INITIAL_PRESET.sizeMeters));
+  const [bearingDeg, setBearingDeg] = useState(() => (iq ? iq.bearingDeg : 0));
+  const [latInput, setLatInput] = useState(() => (iq ? iq.lat : INITIAL_PRESET.lat).toFixed(5));
+  const [lonInput, setLonInput] = useState(() => (iq ? iq.lon : INITIAL_PRESET.lon).toFixed(5));
+  const [coordPaste, setCoordPaste] = useState('');
+  const [coordError, setCoordError] = useState('');
+  const [coordsCopied, setCoordsCopied] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -114,7 +152,7 @@ export default function StudioApp({ onNavigate }) {
   const [filamentId, setFilamentId] = useState('matteWhite');
   const [riverPaperId, setRiverPaperId] = useState('skyBlue');
   const [frameId, setFrameId] = useState('black');
-  const [printSizeMm, setPrintSizeMm] = useState(240);
+  const [printSizeMm, setPrintSizeMm] = useState(() => (iq ? iq.printSizeMm : 240));
   const [heightScale, setHeightScale] = useState(1.2);
   const [terrainExaggeration, setTerrainExaggeration] = useState(0.55);
 
@@ -159,8 +197,8 @@ export default function StudioApp({ onNavigate }) {
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
   const [includePlaque, setIncludePlaque] = useState(false);
   const [includeFrameInStl, setIncludeFrameInStl] = useState(false);
-  const [plaqueTitle, setPlaqueTitle] = useState(INITIAL_PRESET.title);
-  const [plaqueSubtitle, setPlaqueSubtitle] = useState(INITIAL_PRESET.subtitle);
+  const [plaqueTitle, setPlaqueTitle] = useState(() => (iq?.title ? iq.title.toUpperCase() : INITIAL_PRESET.title));
+  const [plaqueSubtitle, setPlaqueSubtitle] = useState(() => (iq ? '' : INITIAL_PRESET.subtitle));
 
   // LED Strip Backlighting state
   const [ledEnabled, setLedEnabled] = useState(false);
@@ -203,6 +241,7 @@ export default function StudioApp({ onNavigate }) {
 
   // Email & STL delivery state
   const [email, setEmail] = useState('');
+  const [emailFormat, setEmailFormat] = useState('both'); // 'both' | '3mf' | 'stl'
   const [emailStatus, setEmailStatus] = useState({ smtpConfigured: false, host: null });
   const [showCustomSmtp, setShowCustomSmtp] = useState(false);
   const [customSmtp, setCustomSmtp] = useState({
@@ -333,6 +372,24 @@ export default function StudioApp({ onNavigate }) {
   }, []);
 
   useEffect(() => {
+    setLatInput(center.lat.toFixed(5));
+    setLonInput(center.lon.toFixed(5));
+  }, [center.lat, center.lon]);
+
+  useEffect(() => {
+    const q = initialQueryRef.current;
+    if (q) {
+      generate3DModel(
+        q.lat,
+        q.lon,
+        q.sizeMeters,
+        q.title ? { title: q.title.toUpperCase(), subtitle: '' } : null,
+        'city',
+        q.bearingDeg,
+        { applyOrderTuning: q.fromOrder, targetPrintSizeMm: q.printSizeMm }
+      );
+      return;
+    }
     generate3DModel(INITIAL_PRESET.lat, INITIAL_PRESET.lon, INITIAL_PRESET.sizeMeters, {
       title: INITIAL_PRESET.title,
       subtitle: INITIAL_PRESET.subtitle,
@@ -341,6 +398,19 @@ export default function StudioApp({ onNavigate }) {
 
   useEffect(() => {
     const q = searchQuery.trim();
+    const parsed = parseCoordinatesInput(q);
+    if (parsed) {
+      const coordItem = {
+        id: 'coord-direct',
+        name: `Koordinate: ${parsed.lat.toFixed(5)}, ${parsed.lon.toFixed(5)}`,
+        displayName: 'Idi direktno na unete koordinate',
+        lat: parsed.lat,
+        lon: parsed.lon,
+      };
+      setSearchResults([coordItem]);
+      setSearching(false);
+      return;
+    }
     if (q.length < 2) {
       setSearchResults([]);
       return;
@@ -366,7 +436,8 @@ export default function StudioApp({ onNavigate }) {
     targetSize = sizeMeters,
     customLabels = null,
     targetMode = mapMode,
-    targetBearing = bearingDeg
+    targetBearing = bearingDeg,
+    options = {}
   ) {
     setLoadingMap(true);
     setMapError('');
@@ -396,6 +467,35 @@ export default function StudioApp({ onNavigate }) {
         throw new Error(data.error || 'Greška pri preuzimanju mape.');
       }
       setMapData(data);
+      if (options?.applyOrderTuning) {
+        const tuned = computeOptimalSettings(data, {
+          sizeMeters: targetSize,
+          printSizeMm: options.targetPrintSizeMm || printSizeMm,
+        });
+        setRenderStyle('monochrome');
+        setFilamentId('matteWhite');
+        setRiverMode('cutout');
+        setCutoutRivers(true);
+        setNozzleMm(tuned.nozzleMm);
+        setHeightScale(tuned.heightScale);
+        setTerrainExaggeration(tuned.terrainExaggeration);
+        setBaseThicknessMm(tuned.baseThicknessMm);
+        setIncludeWindows(tuned.includeWindows);
+        setIncludeWindowsInStl(tuned.includeWindowsInStl);
+        setIncludeRoofDetails(tuned.includeRoofDetails);
+        setIncludeMainRoads(tuned.includeMainRoads);
+        setIncludeFootways(tuned.includeFootways);
+        setIncludeBridges(tuned.includeBridges);
+        setIncludeRailways(tuned.includeRailways);
+        setIncludePiers(tuned.includePiers);
+        setIncludePlatforms(tuned.includePlatforms);
+        setIncludePools(tuned.includePools);
+        setIncludeSilos(tuned.includeSilos);
+        setIncludePitches(tuned.includePitches);
+        setIncludePitchLines(tuned.includePitchLines);
+        setTreeDensity(tuned.treeDensity);
+        setTreeScale(tuned.treeScale);
+      }
       if (loadedCount > 0) {
         setLandmarkRev((v) => v + 1);
       }
@@ -866,7 +966,8 @@ export default function StudioApp({ onNavigate }) {
         renderObj = await handleCaptureRender(false);
       }
 
-      const { blob: stlBlob } = exportPrintReadySTL(builtModel.printMesh);
+      const includeStl = emailFormat === 'both' || emailFormat === 'stl';
+      const include3mf = emailFormat === 'both' || emailFormat === '3mf';
 
       const form = new FormData();
       form.append('email', email.trim());
@@ -878,14 +979,33 @@ export default function StudioApp({ onNavigate }) {
       form.append('triangleCount', String(builtModel.metrics.triangleCount));
       form.append('buildingCount', String(builtModel.metrics.renderedBuildings));
 
-      if (typeof CompressionStream !== 'undefined') {
-        const gzBlob = await new Response(
-          stlBlob.stream().pipeThrough(new CompressionStream('gzip'))
-        ).blob();
-        form.append('stl', gzBlob, 'model.stl.gz');
-        form.append('stlCompressed', 'gzip');
-      } else {
-        form.append('stl', stlBlob, 'model.stl');
+      if (include3mf) {
+        const slug = (plaqueTitle || 'maketa-reljef')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'maketa-reljef';
+        const filamentHex = FILAMENT_COLORS[filamentId]?.color || '#FFFFFF';
+        const { blob: threemfBlob } = exportBambuProject3MF(builtModel.printMesh, {
+          modelName: `${slug}-${printSizeMm}mm`,
+          nozzleMm,
+          layerPresetId: bambuLayerId,
+          filamentHex,
+          enableSupport: bambuTreeSupport,
+        });
+        form.append('threemf', threemfBlob, `${slug}-${printSizeMm}mm-bambu-a1.3mf`);
+      }
+
+      if (includeStl) {
+        const { blob: stlBlob } = exportPrintReadySTL(builtModel.printMesh);
+        if (typeof CompressionStream !== 'undefined') {
+          const gzBlob = await new Response(
+            stlBlob.stream().pipeThrough(new CompressionStream('gzip'))
+          ).blob();
+          form.append('stl', gzBlob, 'model.stl.gz');
+          form.append('stlCompressed', 'gzip');
+        } else {
+          form.append('stl', stlBlob, 'model.stl');
+        }
       }
 
       if (renderObj?.blob) {
@@ -1298,6 +1418,110 @@ export default function StudioApp({ onNavigate }) {
                   <div className="section-hint">
                     Ili dodirni direktno na mapi da precizno postaviš okvir isečka.
                   </div>
+                </div>
+
+                <div className="panel-section">
+                  <div className="section-header">
+                    <span className="section-title">
+                      <MapPin size={13} />
+                      Koordinate (Lat / Lon)
+                    </span>
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            `${center.lat.toFixed(5)}, ${center.lon.toFixed(5)}`
+                          );
+                          setCoordsCopied(true);
+                          setTimeout(() => setCoordsCopied(false), 1800);
+                        } catch {
+                          // ignore clipboard errors
+                        }
+                      }}
+                    >
+                      <Copy size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      {coordsCopied ? 'Kopirano!' : 'Kopiraj'}
+                    </button>
+                  </div>
+
+                  <form
+                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setCoordError('');
+                      const pasted = coordPaste.trim() ? parseCoordinatesInput(coordPaste) : null;
+                      const lat = pasted ? pasted.lat : Number(String(latInput).replace(',', '.'));
+                      const lon = pasted ? pasted.lon : Number(String(lonInput).replace(',', '.'));
+                      if (
+                        !Number.isFinite(lat) ||
+                        !Number.isFinite(lon) ||
+                        lat < -85 ||
+                        lat > 85 ||
+                        lon < -180 ||
+                        lon > 180
+                      ) {
+                        setCoordError('Unesi ispravne koordinate (npr. 44.82150, 20.45150).');
+                        return;
+                      }
+                      setCenter({ lat, lon });
+                      setLatInput(lat.toFixed(5));
+                      setLonInput(lon.toFixed(5));
+                      setCoordPaste('');
+                      generate3DModel(lat, lon, sizeMeters, null, mapMode, bearingDeg);
+                    }}
+                  >
+                    <input
+                      className="text-input"
+                      type="text"
+                      placeholder="Nalepi npr. 44.82150, 20.45150 ili Google Maps link"
+                      value={coordPaste}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCoordPaste(val);
+                        setCoordError('');
+                        const parsed = parseCoordinatesInput(val);
+                        if (parsed) {
+                          setLatInput(parsed.lat.toFixed(5));
+                          setLonInput(parsed.lon.toFixed(5));
+                        }
+                      }}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <label className="field" style={{ gap: 4 }}>
+                        <span className="field-label">Lat (širina)</span>
+                        <input
+                          className="text-input"
+                          type="text"
+                          inputMode="decimal"
+                          value={latInput}
+                          onChange={(e) => {
+                            setLatInput(e.target.value);
+                            setCoordError('');
+                          }}
+                        />
+                      </label>
+                      <label className="field" style={{ gap: 4 }}>
+                        <span className="field-label">Lon (dužina)</span>
+                        <input
+                          className="text-input"
+                          type="text"
+                          inputMode="decimal"
+                          value={lonInput}
+                          onChange={(e) => {
+                            setLonInput(e.target.value);
+                            setCoordError('');
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {coordError && <div className="alert-box alert-error">{coordError}</div>}
+                    <button type="submit" className="btn btn-secondary btn-full btn-sm" disabled={loadingMap}>
+                      <MapPin size={13} />
+                      Idi na koordinate i generiši
+                    </button>
+                  </form>
                 </div>
 
                 {mapMode === 'mountain' ? (
@@ -2567,15 +2791,42 @@ export default function StudioApp({ onNavigate }) {
                   <div className="section-header">
                     <span className="section-title">
                       <Mail size={13} />
-                      Pošalji 3D STL za Štampu na Mejl
+                      Pošalji 3D Fajl (.3mf / .stl) na Mejl
                     </span>
                   </div>
 
                   <p className="section-hint" style={{ margin: 0, lineHeight: 1.5 }}>
-                    Na mejl šaljemo jednobojni <strong>Binary .STL fajl</strong> spreman za štampu (ravna podloga Z=0, bez supporta) + <strong>HD Studio Render</strong> + uputstvo za štampu i LED traku.
+                    Izaberi da li šalješ <strong>Bambu .3mf</strong> projekat (sa svim podešavanjima), <strong>Binary .STL</strong> ili <strong>oba fajla</strong> + studijski render.
                   </p>
 
                   <form onSubmit={handleSendEmail} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="field">
+                      <span className="field-label">Format priloga</span>
+                      <div className="frame-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                        <button
+                          type="button"
+                          className={`frame-card ${emailFormat === 'both' ? 'active' : ''}`}
+                          onClick={() => setEmailFormat('both')}
+                        >
+                          <span>.3mf + .STL</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`frame-card ${emailFormat === '3mf' ? 'active' : ''}`}
+                          onClick={() => setEmailFormat('3mf')}
+                        >
+                          <span>Samo .3mf</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`frame-card ${emailFormat === 'stl' ? 'active' : ''}`}
+                          onClick={() => setEmailFormat('stl')}
+                        >
+                          <span>Samo .STL</span>
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="field">
                       <span className="field-label">Tvoja Email adresa</span>
                       <input
@@ -2654,7 +2905,13 @@ export default function StudioApp({ onNavigate }) {
                       disabled={sendingEmail || !builtModel}
                     >
                       <Send size={15} />
-                      {sendingEmail ? 'Pakujem STL i šaljem na mejl...' : 'Pošalji 3D Fajl + Render na Mejl'}
+                      {sendingEmail
+                        ? 'Pakujem fajlove i šaljem na mejl...'
+                        : emailFormat === 'both'
+                          ? 'Pošalji .3mf + .STL + Render na Mejl'
+                          : emailFormat === '3mf'
+                            ? 'Pošalji Bambu .3mf + Render na Mejl'
+                            : 'Pošalji .STL + Render na Mejl'}
                     </button>
                   </form>
 
@@ -2666,10 +2923,18 @@ export default function StudioApp({ onNavigate }) {
                         <CheckCircle2 size={15} />
                         Mejl uspešno poslat!
                       </div>
-                      <div>
-                        Fajl: <strong>{emailResult.stlFilename}</strong> (
-                        {(emailResult.stlSizeBytes / (1024 * 1024)).toFixed(2)} MB)
-                      </div>
+                      {emailResult.threemfFilename && (
+                        <div>
+                          .3mf: <strong>{emailResult.threemfFilename}</strong> (
+                          {(emailResult.threemfSizeBytes / (1024 * 1024)).toFixed(2)} MB)
+                        </div>
+                      )}
+                      {emailResult.stlFilename && (
+                        <div>
+                          .STL: <strong>{emailResult.stlFilename}</strong> (
+                          {(emailResult.stlSizeBytes / (1024 * 1024)).toFixed(2)} MB)
+                        </div>
+                      )}
                       {emailResult.previewUrl && (
                         <div style={{ marginTop: 8 }}>
                           <a
@@ -2685,6 +2950,17 @@ export default function StudioApp({ onNavigate }) {
                             }}
                           >
                             Otvori poslati mejl u Ethereal inboxu <ExternalLink size={12} />
+                          </a>
+                        </div>
+                      )}
+                      {emailResult.savedThreemfUrl && (
+                        <div style={{ marginTop: 6 }}>
+                          <a
+                            href={emailResult.savedThreemfUrl}
+                            download={emailResult.threemfFilename}
+                            style={{ color: '#1c5c3c', textDecoration: 'underline' }}
+                          >
+                            Preuzmi sačuvani .3mf sa servera
                           </a>
                         </div>
                       )}

@@ -40,9 +40,11 @@ export function getLoadedLandmarkGeometry(id) {
  * Fetch and parse any uncached STL landmarks in `landmarks` concurrently.
  * Safe and non-fatal: logs a warning if an individual fetch fails so map rendering continues smoothly.
  */
-export async function loadLandmarkGeometries(landmarks = []) {
+export async function loadLandmarkGeometries(landmarks = [], options = {}) {
   const targets = (landmarks || []).filter((lm) => lm?.stlUrl && !geometryCache.has(lm.id));
   if (targets.length === 0) return 0;
+
+  const { baseUrl = '', readLocalFile = null } = options || {};
 
   let loadedCount = 0;
   await Promise.all(
@@ -54,10 +56,32 @@ export async function loadLandmarkGeometries(landmarks = []) {
 
       const task = (async () => {
         try {
-          const res = await fetch(lm.stlUrl);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const buf = await res.arrayBuffer();
-          const raw = stlLoader.parse(buf);
+          let arrayBuf = null;
+          if (typeof readLocalFile === 'function') {
+            try {
+              const localBuf = await readLocalFile(lm.stlUrl);
+              if (localBuf && localBuf.byteLength > 0) {
+                arrayBuf = localBuf.buffer.slice(
+                  localBuf.byteOffset,
+                  localBuf.byteOffset + localBuf.byteLength
+                );
+              }
+            } catch {
+              // Fall back to HTTP fetch below if local file is missing
+            }
+          }
+
+          if (!arrayBuf) {
+            const resolvedUrl =
+              baseUrl && /^\/(?!\/)/.test(lm.stlUrl)
+                ? `${baseUrl.replace(/\/$/, '')}${lm.stlUrl}`
+                : lm.stlUrl;
+            const res = await fetch(resolvedUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            arrayBuf = await res.arrayBuffer();
+          }
+
+          const raw = stlLoader.parse(arrayBuf);
           const norm = normalizeStlToMeters(raw, lm);
           geometryCache.set(lm.id, norm);
           raw.dispose();

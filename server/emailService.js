@@ -68,6 +68,29 @@ async function createTransporter(customSmtp) {
   };
 }
 
+export function buildStudioOrderUrl(siteUrl = 'https://reljef-3d-studio.vercel.app', item = {}) {
+  const base = String(siteUrl || 'https://reljef-3d-studio.vercel.app').replace(/\/$/, '');
+  const lat = Number(item.lat);
+  const lon = Number(item.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return `${base}/studio`;
+  }
+  const size = Math.round(Number(item.sizeMeters || 800));
+  const bearing = Math.round(Number(item.bearingDeg || 0));
+  const printSize = Number(item.printSizeMm) === 180 ? 180 : 240;
+  const title = String(item.locationTitle || 'Maketa').trim();
+  const params = new URLSearchParams({
+    lat: lat.toFixed(5),
+    lon: lon.toFixed(5),
+    size: String(size),
+    bearing: String(bearing),
+    printSize: String(printSize),
+    title,
+    fromOrder: '1',
+  });
+  return `${base}/studio?${params.toString()}`;
+}
+
 export async function sendModelEmail({
   to,
   locationTitle,
@@ -79,6 +102,8 @@ export async function sendModelEmail({
   buildingCount,
   stlBuffer,
   stlFilename,
+  threemfBuffer,
+  threemfFilename,
   renderBuffer,
   renderFilename,
   customSmtp,
@@ -86,15 +111,45 @@ export async function sendModelEmail({
   const { mode, from, transporter } = await createTransporter(customSmtp);
 
   const safeTitle = locationTitle || '3D Model Mesta';
-  const stlSizeMb = (stlBuffer.length / (1024 * 1024)).toFixed(2);
+  const attachments = [];
+  const fileRows = [];
+  const includedNames = [];
 
-  const attachments = [
-    {
-      filename: stlFilename,
+  if (threemfBuffer && threemfBuffer.length > 0) {
+    const fn = threemfFilename || 'model-bambu-a1.3mf';
+    const mb = (threemfBuffer.length / (1024 * 1024)).toFixed(2);
+    attachments.push({
+      filename: fn,
+      content: threemfBuffer,
+      contentType: 'model/3mf',
+    });
+    fileRows.push(`
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Bambu .3mf projekat</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(fn)} (${mb} MB)</td>
+        </tr>`);
+    includedNames.push(`Bambu .3mf (${fn})`);
+  }
+
+  if (stlBuffer && stlBuffer.length > 0) {
+    const fn = stlFilename || 'model-print-ready.stl';
+    const mb = (stlBuffer.length / (1024 * 1024)).toFixed(2);
+    attachments.push({
+      filename: fn,
       content: stlBuffer,
       contentType: 'model/stl',
-    },
-  ];
+    });
+    fileRows.push(`
+        <tr>
+          <td style="padding:10px 14px;color:#736d64;">Binary .STL fajl</td>
+          <td style="padding:10px 14px;font-weight:600;text-align:right;">${escapeHtml(fn)} (${mb} MB)</td>
+        </tr>`);
+    includedNames.push(`STL (${fn})`);
+  }
+
+  if (attachments.length === 0) {
+    throw new Error('Nedostaje .3mf ili .stl fajl za slanje na mejl.');
+  }
 
   let renderBlockHtml = '';
   if (renderBuffer && renderBuffer.length > 0) {
@@ -106,10 +161,17 @@ export async function sendModelEmail({
     });
     renderBlockHtml = `
       <div style="margin:24px 0;text-align:center;">
-        <img src="cid:studiorender@reljef3d" alt="Studio Render — ${safeTitle}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
+        <img src="cid:studiorender@reljef3d" alt="Studio Render — ${escapeHtml(safeTitle)}" style="max-width:100%;border-radius:12px;border:1px solid #e5e2dc;box-shadow:0 12px 30px rgba(0,0,0,0.08);" />
       </div>
     `;
   }
+
+  const formatSummary =
+    threemfBuffer?.length && stlBuffer?.length
+      ? 'Bambu Lab A1 .3mf projekat i vodonepropusni Binary .STL fajl'
+      : threemfBuffer?.length
+        ? 'Bambu Lab A1 .3mf projekat spreman za Slice'
+        : 'vodonepropusni (watertight) Binary .STL fajl';
 
   const html = `
 <!DOCTYPE html>
@@ -118,14 +180,14 @@ export async function sendModelEmail({
 <body style="margin:0;padding:0;background:#f4f2ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1b18;">
   <div style="max-width:640px;margin:32px auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e6e2da;box-shadow:0 16px 40px rgba(24,20,15,0.06);">
     <div style="background:#181715;color:#f7f5f0;padding:28px 32px;">
-      <div style="font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#c8b89a;margin-bottom:8px;">RELJEF 3D STUDIO</div>
+      <div style="font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#c8b89a;margin-bottom:8px;">MAKETA · PRO STUDIO</div>
       <h1 style="margin:0;font-size:24px;font-weight:600;letter-spacing:-0.01em;">Tvoj 3D model je spreman za štampu</h1>
-      <p style="margin:8px 0 0;color:#b8b2a7;font-size:14px;">${safeTitle}${subtitle ? ` · ${subtitle}` : ''}</p>
+      <p style="margin:8px 0 0;color:#b8b2a7;font-size:14px;">${escapeHtml(safeTitle)}${subtitle ? ` · ${escapeHtml(subtitle)}` : ''}</p>
     </div>
 
     <div style="padding:28px 32px;">
       <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#35312c;">
-        U prilogu ovog mejla nalazi se tvoj <strong>vodonepropusni (watertight) Binary STL fajl</strong> spreman za 3D štampu${renderBuffer ? ', kao i studijski render modela' : ''}.
+        U prilogu ovog mejla nalazi se <strong>${formatSummary}</strong>${renderBuffer ? ', kao i studijski render modela' : ''}.
       </p>
 
       ${renderBlockHtml}
@@ -133,11 +195,11 @@ export async function sendModelEmail({
       <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:13px;background:#faf8f4;border-radius:10px;overflow:hidden;">
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Lokacija</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${safeTitle}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(safeTitle)}</td>
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Koordinate</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${coordinates || '—'}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(coordinates || '—')}</td>
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Dimenzije za štampu</td>
@@ -145,32 +207,28 @@ export async function sendModelEmail({
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Razmera</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${scaleText || '—'}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${escapeHtml(scaleText || '—')}</td>
         </tr>
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;color:#736d64;">Objekti / Trouglovi</td>
           <td style="padding:10px 14px;border-bottom:1px solid #ece8e0;font-weight:600;text-align:right;">${buildingCount || 0} zgrada · ${Number(triangleCount || 0).toLocaleString('sr-RS')} trouglova</td>
         </tr>
-        <tr>
-          <td style="padding:10px 14px;color:#736d64;">STL fajl</td>
-          <td style="padding:10px 14px;font-weight:600;text-align:right;">${stlFilename} (${stlSizeMb} MB)</td>
-        </tr>
+        ${fileRows.join('')}
       </table>
 
       <div style="background:#f5f2eb;border-left:3px solid #9e845c;padding:14px 16px;border-radius:0 8px 8px 0;margin-top:20px;">
         <div style="font-weight:600;font-size:13px;margin-bottom:6px;color:#1d1b18;">Preporučena podešavanja za 3D štampu & montažu u ram</div>
         <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.65;color:#4a453e;">
-          <li><strong>Orijentacija:</strong> Ravno na podlozi (Z = 0 je poravnato, nisu potrebni supporti).</li>
-          <li><strong>Visina sloja (Layer height):</strong> 0.16 mm ili 0.12 mm · <strong>Infill:</strong> 15% Gyroid · <strong>Perimetri:</strong> 2–3.</li>
+          <li><strong>Bambu .3mf:</strong> Otvori direktno u Bambu Studiju — podešavanja (Arachne, Lightning 15%, slojevi) su već upisana unutra.</li>
+          <li><strong>Orijentacija:</strong> Ravno na podlozi (Z = 0 je poravnato, bez supporta osim za velike mostove/Geneks).</li>
           <li><strong>Filament:</strong> Jednobojni Matte PLA (Mat Bela, Slonovača, Siva ili Antracit).</li>
-          <li><strong>Reka (papir ispod modela):</strong> Reke i vodene površine su fizički izrezane u STL modelu — iseci svetloplavi papir (160–250 g) ili mlečni plavi pleksiglas na dimenziju rama i postavi direktno iza 3D modela.</li>
-          <li><strong>LED pozadinsko osvetljenje (opciono):</strong> Zalepi 5V COB LED traku (2700K/4000K) po zadnjem unutrašnjem obodu rama za ambijentalni oreol na zidu i blago prosvetljavanje reke.</li>
+          <li><strong>Reka (papir ispod modela):</strong> Iseci svetloplavi papir (160–250 g) i postavi direktno iza 3D modela u ramu.</li>
         </ul>
       </div>
     </div>
 
     <div style="padding:16px 32px;background:#faf8f4;border-top:1px solid #ece8e0;font-size:12px;color:#8a8379;text-align:center;">
-      Generisano pomoću Reljef 3D Studio · Podaci mapa: © OpenStreetMap contributors
+      Generisano pomoću MAKETA Pro Studio · Podaci mapa: © OpenStreetMap contributors
     </div>
   </div>
 </body>
@@ -181,7 +239,7 @@ export async function sendModelEmail({
     from,
     to,
     subject: `Tvoj 3D model za štampu: ${safeTitle} (${printSizeMm}×${printSizeMm} mm)`,
-    text: `Tvoj 3D model "${safeTitle}" (${printSizeMm}x${printSizeMm} mm) je spreman za 3D štampu! STL fajl (${stlFilename}) je u prilogu.`,
+    text: `Tvoj 3D model "${safeTitle}" (${printSizeMm}x${printSizeMm} mm) je spreman za 3D štampu! Priloženi fajlovi: ${includedNames.join(', ')}.`,
     html,
     attachments,
   });
@@ -212,6 +270,9 @@ export async function sendOrderNotificationEmail({
   subtotalRsd = 0,
   shippingRsd = 0,
   totalRsd = 0,
+  siteUrl = 'https://reljef-3d-studio.vercel.app',
+  attachments = [],
+  attachmentNotes = [],
 }) {
   const cfg = getSmtpConfig();
   if (!cfg.configured) {
@@ -243,16 +304,31 @@ export async function sendOrderNotificationEmail({
         Number(it.bearingDeg) && Math.abs(Number(it.bearingDeg)) >= 0.5
           ? ` · Rotacija: ${Number(it.bearingDeg) > 0 ? '+' : ''}${Math.round(Number(it.bearingDeg))}°`
           : '';
+      const studioUrl = buildStudioOrderUrl(siteUrl, it);
       return `
         <tr>
-          <td style="padding:10px 12px;border-bottom:1px solid #ece8e0;">
+          <td style="padding:12px;border-bottom:1px solid #ece8e0;">
             <strong>${idx + 1}. ${escapeHtml(it.locationTitle || 'Lokacija')}</strong>
-            <div style="font-size:12px;color:#6d665c;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
+            <div style="font-size:12px;color:#6d665c;margin-top:2px;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
             ${noteHtml}
+            <div style="margin-top:9px;">
+              <a href="${escapeHtml(studioUrl)}" style="display:inline-block;background:#181715;color:#f7f5f0;text-decoration:none;font-size:12px;font-weight:600;padding:7px 12px;border-radius:4px;">Otvori u Pro Studiju (.3mf / .stl) →</a>
+            </div>
           </td>
         </tr>`;
     })
     .join('');
+
+  const attachmentNotesHtml =
+    attachmentNotes.length > 0
+      ? `
+      <div style="background:#f5f2eb;border-left:3px solid #9e845c;padding:12px 14px;margin:14px 0;font-size:12.5px;line-height:1.55;color:#4a453e;">
+        <div style="font-weight:700;color:#1d1b18;margin-bottom:4px;">Fajlovi za štampu (${attachments.length} prilog${attachments.length === 1 ? '' : 'a'})</div>
+        <ul style="margin:0;padding-left:18px;">
+          ${attachmentNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}
+        </ul>
+      </div>`
+      : '';
 
   const workshopHtml = `
 <!DOCTYPE html>
@@ -273,6 +349,7 @@ export async function sendOrderNotificationEmail({
       <table style="width:100%;border-collapse:collapse;background:#faf8f4;border:1px solid #ece8e0;margin:14px 0;">
         ${itemsRows}
       </table>
+      ${attachmentNotesHtml}
       <p style="margin:12px 0 0;font-size:13px;color:#4a453e;">
         Međuzbir: ${Math.round(subtotalRsd).toLocaleString('sr-RS')} RSD · Dostava: ${
           shippingRsd === 0 ? 'Besplatna' : `${Math.round(shippingRsd).toLocaleString('sr-RS')} RSD`
@@ -290,6 +367,7 @@ export async function sendOrderNotificationEmail({
     replyTo: customer.email || undefined,
     subject: `Nova MAKETA porudžbina ${orderRef} (${Math.round(totalRsd).toLocaleString('sr-RS')} RSD)`,
     html: workshopHtml,
+    attachments: Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined,
   });
 
   if (customer.email) {

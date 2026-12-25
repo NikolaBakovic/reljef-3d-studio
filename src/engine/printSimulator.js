@@ -8,6 +8,7 @@ let cachedLayerBumpTexture = null;
  * stacked filament beads across walls, landmarks, and bridges.
  */
 export function createFdmLayerBumpTexture() {
+  if (typeof document === 'undefined') return null;
   if (cachedLayerBumpTexture) return cachedLayerBumpTexture;
 
   const width = 64;
