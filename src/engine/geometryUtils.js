@@ -200,7 +200,7 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
     }
 
     for (let row = minRow; row <= maxRow; row++) {
-      const sy = row + 0.5;
+      const sy = row === 0 ? 1e-4 : row === res - 1 ? res - 1 - 1e-4 : row + 1e-4;
       const xs = [];
       for (const r of ringsG) {
         for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
@@ -214,8 +214,8 @@ export function buildWaterMask({ waterPolygons, waterLines, innerSizeMm, mmPerMe
       if (xs.length < 2) continue;
       xs.sort((a, b) => a - b);
       for (let k = 0; k + 1 < xs.length; k += 2) {
-        const cStart = Math.max(0, Math.ceil(xs[k] - 0.5));
-        const cEnd = Math.min(res - 1, Math.floor(xs[k + 1] + 0.5));
+        const cStart = Math.max(0, Math.ceil(xs[k] - 1e-4));
+        const cEnd = Math.min(res - 1, Math.floor(xs[k + 1] + 1e-4));
         const rowOff = row * res;
         for (let c = cStart; c <= cEnd; c++) {
           targetMask[rowOff + c] = 1;
