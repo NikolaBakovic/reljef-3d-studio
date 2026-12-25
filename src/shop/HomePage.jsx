@@ -380,6 +380,12 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   </div>
                 </div>
               ))}
+              <div className="custom-size-note">
+                <span>Treba ti veća i detaljnija maketa (preko 25 × 25 cm)?</span>
+                <button type="button" className="custom-size-link" onClick={() => onNavigate('/kontakt')}>
+                  Pošalji custom upit →
+                </button>
+              </div>
             </div>
 
             <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>

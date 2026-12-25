@@ -264,6 +264,8 @@ app.post('/api/b2b-inquiry', async (req, res) => {
     if (String(req.body?.website || '').trim()) {
       return res.json({ ok: true, message: 'Hvala! Upit je primljen.' });
     }
+    const inquiryType = req.body?.inquiryType === 'large-custom' ? 'large-custom' : 'b2b';
+    const desiredSize = String(req.body?.desiredSize || '').trim().slice(0, 100);
     const name = String(req.body?.name || '').trim();
     const company = String(req.body?.company || '').trim();
     const email = String(req.body?.email || '').trim();
@@ -282,11 +284,16 @@ app.post('/api/b2b-inquiry', async (req, res) => {
       return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
     }
 
-    console.log('MAKETA B2B INQUIRY:', JSON.stringify({ name, company, email, phone, quantity, cityOrProject }));
+    console.log(
+      'MAKETA INQUIRY:',
+      JSON.stringify({ inquiryType, desiredSize, name, company, email, phone, quantity, cityOrProject })
+    );
 
     let emailSent = false;
     try {
       const resMail = await sendB2bInquiryEmail({
+        inquiryType,
+        desiredSize,
         name,
         company,
         email,
@@ -297,13 +304,16 @@ app.post('/api/b2b-inquiry', async (req, res) => {
       });
       emailSent = Boolean(resMail?.emailSent);
     } catch (err) {
-      console.warn('B2B inquiry email failed:', err.message);
+      console.warn('B2B/custom inquiry email failed:', err.message);
     }
 
     return res.json({
       ok: true,
       emailSent,
-      message: 'Hvala! Javljamo se sa 3D predlogom i cenom u roku od 24 sata.',
+      message:
+        inquiryType === 'large-custom'
+          ? 'Hvala! Upit za veliku custom maketu je primljen. Javljamo ti se u roku od 24 sata sa predlogom i cenom.'
+          : 'Hvala! Javljamo se sa 3D predlogom i cenom u roku od 24 sata.',
     });
   } catch (err) {
     console.error('B2B inquiry error:', err);

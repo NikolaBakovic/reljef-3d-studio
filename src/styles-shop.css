@@ -1887,6 +1887,61 @@
   background: var(--shop-card);
 }
 
+.contact-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.contact-mode-btn {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--shop-line-strong);
+  background: var(--shop-surface);
+  color: var(--shop-ink-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.contact-mode-btn:hover {
+  border-color: var(--shop-ink);
+  color: var(--shop-ink);
+}
+
+.contact-mode-btn.active {
+  background: var(--shop-ink);
+  border-color: var(--shop-ink);
+  color: #f6f3ee;
+}
+
+.custom-size-note {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--shop-line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--shop-ink-soft);
+}
+
+.custom-size-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--shop-terracotta);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .b2b-form {
   display: flex;
   flex-direction: column;
@@ -2392,5 +2447,9 @@
 
   .cart-bump-title {
     flex-wrap: wrap;
+  }
+
+  .contact-mode-tabs {
+    grid-template-columns: 1fr;
   }
 }

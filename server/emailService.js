@@ -498,6 +498,8 @@ export async function sendOrderNotificationEmail({
 }
 
 export async function sendB2bInquiryEmail({
+  inquiryType = 'b2b',
+  desiredSize = '',
   name,
   company = '',
   email = '',
@@ -524,11 +526,22 @@ export async function sendB2bInquiryEmail({
     },
   });
 
+  const isLargeCustom = inquiryType === 'large-custom';
   const workshopTo = process.env.WORKSHOP_EMAIL?.trim() || cfg.user;
-  const waUrl = buildSerbianWhatsAppUrl(
-    phone,
-    `Pozdrav ${name || ''}! Hvala na B2B upitu za MAKETA arhitektonske makete (${cityOrProject || company || ''}). Kada vam odgovara da se čujemo oko detalja?`
-  );
+  const waMessage = isLargeCustom
+    ? `Pozdrav ${name || ''}! Hvala na upitu za veću custom maketu (${cityOrProject || 'po izboru'}${desiredSize ? `, ${desiredSize}` : ''}). Hajde da se dogovorimo oko tačnog kadra, detalja i roka.`
+    : `Pozdrav ${name || ''}! Hvala na B2B upitu za MAKETA arhitektonske makete (${cityOrProject || company || ''}). Kada vam odgovara da se čujemo oko detalja?`;
+  const waUrl = buildSerbianWhatsAppUrl(phone, waMessage);
+
+  const kicker = isLargeCustom
+    ? 'MAKETA · VELIKA CUSTOM MAKETA (>25×25 CM)'
+    : 'MAKETA · B2B UPIT';
+  const heading = isLargeCustom
+    ? `${name || 'Novi kupac'}${desiredSize ? ` (${desiredSize})` : ''}`
+    : company || name || 'Novi B2B klijent';
+  const subject = isLargeCustom
+    ? `MAKETA velika custom maketa: ${name} (${desiredSize || 'po dogovoru'})`
+    : `MAKETA B2B upit: ${company || name} (${quantity || 'serija'})`;
 
   const html = `
 <!DOCTYPE html>
@@ -537,17 +550,17 @@ export async function sendB2bInquiryEmail({
 <body style="margin:0;padding:20px;background:#f4f2ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1d1b18;">
   <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e6e2da;">
     <div style="background:#181715;color:#f7f5f0;padding:20px 24px;">
-      <div style="font-size:11px;letter-spacing:0.2em;color:#c8b89a;">MAKETA · B2B UPIT</div>
-      <h1 style="margin:6px 0 0;font-size:20px;">${escapeHtml(company || name || 'Novi B2B klijent')}</h1>
+      <div style="font-size:11px;letter-spacing:0.2em;color:#c8b89a;">${escapeHtml(kicker)}</div>
+      <h1 style="margin:6px 0 0;font-size:20px;">${escapeHtml(heading)}</h1>
     </div>
     <div style="padding:20px 24px;font-size:14px;line-height:1.65;">
       <p style="margin:0 0 12px;">
         <strong>Kontakt:</strong> ${escapeHtml(name)}<br/>
-        <strong>Firma:</strong> ${escapeHtml(company || 'nije uneto')}<br/>
+        ${isLargeCustom ? `<strong>Željena dimenzija:</strong> ${escapeHtml(desiredSize || 'po dogovoru')}<br/>` : `<strong>Firma:</strong> ${escapeHtml(company || 'nije uneto')}<br/>`}
         <strong>Email:</strong> ${escapeHtml(email || 'nije uneto')}<br/>
         <strong>Telefon:</strong> ${escapeHtml(phone || 'nije uneto')}<br/>
-        <strong>Količina:</strong> ${escapeHtml(quantity || 'nije uneto')}<br/>
-        <strong>Projekat / Grad:</strong> ${escapeHtml(cityOrProject || 'nije uneto')}
+        ${isLargeCustom ? '' : `<strong>Količina:</strong> ${escapeHtml(quantity || 'nije uneto')}<br/>`}
+        <strong>Lokacija / Projekat:</strong> ${escapeHtml(cityOrProject || 'nije uneto')}
       </p>
       ${message ? `<div style="background:#faf8f4;border-left:3px solid #9e845c;padding:10px 14px;margin:12px 0;">${escapeHtml(message)}</div>` : ''}
       ${waUrl ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;background:#1e7a48;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:4px;">Odgovori na WhatsApp-u →</a>` : ''}
@@ -560,7 +573,7 @@ export async function sendB2bInquiryEmail({
     from: cfg.from,
     to: workshopTo,
     replyTo: email || undefined,
-    subject: `MAKETA B2B upit: ${company || name} (${quantity || 'serija'})`,
+    subject,
     html,
   });
 

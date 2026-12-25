@@ -108,12 +108,14 @@ export function TermsPage({ onNavigate }) {
 }
 
 export function ContactPage({ onNavigate }) {
+  const [inquiryType, setInquiryType] = useState('large-custom');
   const [form, setForm] = useState({
     name: '',
     company: '',
     email: '',
     phone: '',
     quantity: '5–15 komada',
+    desiredSize: '36 × 36 cm (2×2 ploče)',
     cityOrProject: '',
     message: '',
     website: '',
@@ -122,12 +124,18 @@ export function ContactPage({ onNavigate }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
+  const isLargeCustom = inquiryType === 'large-custom';
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setResult(null);
     if (!form.email.trim() && !form.phone.trim()) {
-      setError('Unesite bar mejl adresu ili broj telefona kako bismo mogli da vam odgovorimo.');
+      setError(
+        isLargeCustom
+          ? 'Unesi bar mejl adresu ili broj telefona kako bismo mogli da ti se javimo.'
+          : 'Unesite bar mejl adresu ili broj telefona kako bismo mogli da vam odgovorimo.'
+      );
       return;
     }
     setSubmitting(true);
@@ -135,7 +143,10 @@ export function ContactPage({ onNavigate }) {
       const res = await fetch('/api/b2b-inquiry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          inquiryType,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) throw new Error(data?.error || 'Slanje upita nije uspelo.');
@@ -146,6 +157,7 @@ export function ContactPage({ onNavigate }) {
         email: '',
         phone: '',
         quantity: '5–15 komada',
+        desiredSize: '36 × 36 cm (2×2 ploče)',
         cityOrProject: '',
         message: '',
         website: '',
@@ -162,7 +174,7 @@ export function ContactPage({ onNavigate }) {
       <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
-      <div className="shop-kicker">KONTAKT I B2B SERIJE</div>
+      <div className="shop-kicker">KONTAKT · VELIKI FORMATI I B2B SERIJE</div>
       <h1 className="shop-hero-h1 info-page-h1">
         Pišite našoj radionici
       </h1>
@@ -181,16 +193,63 @@ export function ContactPage({ onNavigate }) {
       </div>
 
       <div className="spec-box b2b-form-card">
-        <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
-          ZA INVESTITORE, AGENCIJE ZA NEKRETNINE I ARHITEKTE
+        <div className="contact-mode-tabs" role="tablist" aria-label="Tip upita">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isLargeCustom}
+            className={`contact-mode-btn ${isLargeCustom ? 'active' : ''}`}
+            onClick={() => {
+              setInquiryType('large-custom');
+              setError('');
+              setResult(null);
+            }}
+          >
+            Velika maketa (&gt;25 × 25 cm)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isLargeCustom}
+            className={`contact-mode-btn ${!isLargeCustom ? 'active' : ''}`}
+            onClick={() => {
+              setInquiryType('b2b');
+              setError('');
+              setResult(null);
+            }}
+          >
+            Serije za firme (B2B)
+          </button>
         </div>
-        <h2 className="serif" style={{ fontSize: 28, margin: '0 0 8px' }}>
-          Zatražite besplatan 3D predlog vašeg projekta
-        </h2>
-        <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.6, margin: '0 0 18px' }}>
-          Upišite lokaciju zgrade ili hotela i okvirnu količinu, a mi vam šaljemo 3D render vašeg objekta i B2B cenu u
-          roku od 24 sata.
-        </p>
+
+        {isLargeCustom ? (
+          <>
+            <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
+              VELIKI FORMATI PO MERI · VIŠE SPOJENIH PLOČA
+            </div>
+            <h2 className="serif" style={{ fontSize: 28, margin: '0 0 8px' }}>
+              Detaljnija maketa veća od 25 × 25 cm
+            </h2>
+            <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.6, margin: '0 0 18px' }}>
+              Želiš veću zidnu maketu celog grada ili šireg kvarta (npr. 36 × 36 cm, 48 × 48 cm, 60 × 60 cm ili
+              panoramu)? Takve makete izrađujemo spajanjem više precizno uklopljenih ploča, sa dodatnim nivoom detalja
+              i po punom dogovoru oko dimenzije, rama i roka.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
+              ZA INVESTITORE, AGENCIJE ZA NEKRETNINE I ARHITEKTE
+            </div>
+            <h2 className="serif" style={{ fontSize: 28, margin: '0 0 8px' }}>
+              Zatražite besplatan 3D predlog vašeg projekta
+            </h2>
+            <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.6, margin: '0 0 18px' }}>
+              Upišite lokaciju zgrade ili hotela i okvirnu količinu, a mi vam šaljemo 3D render vašeg objekta i B2B cenu
+              u roku od 24 sata.
+            </p>
+          </>
+        )}
 
         <form onSubmit={handleSubmit} className="b2b-form">
           <input
@@ -202,7 +261,7 @@ export function ContactPage({ onNavigate }) {
             value={form.website}
             onChange={(e) => setForm({ ...form, website: e.target.value })}
           />
-          <div className="newsletter-fields">
+          {isLargeCustom ? (
             <input
               className="shop-input"
               required
@@ -210,13 +269,23 @@ export function ContactPage({ onNavigate }) {
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
-            <input
-              className="shop-input"
-              placeholder="Naziv firme / agencije"
-              value={form.company}
-              onChange={(e) => setForm({ ...form, company: e.target.value })}
-            />
-          </div>
+          ) : (
+            <div className="newsletter-fields">
+              <input
+                className="shop-input"
+                required
+                placeholder="Ime i prezime *"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+              <input
+                className="shop-input"
+                placeholder="Naziv firme / agencije"
+                value={form.company}
+                onChange={(e) => setForm({ ...form, company: e.target.value })}
+              />
+            </div>
+          )}
           <div className="newsletter-fields">
             <input
               className="shop-input"
@@ -236,32 +305,54 @@ export function ContactPage({ onNavigate }) {
           <div className="newsletter-fields">
             <input
               className="shop-input"
-              placeholder="Grad / adresa projekta"
+              placeholder={isLargeCustom ? 'Lokacija / grad (šta želiš u kadru)' : 'Grad / adresa projekta'}
               value={form.cityOrProject}
               onChange={(e) => setForm({ ...form, cityOrProject: e.target.value })}
             />
-            <select
-              className="shop-input"
-              value={form.quantity}
-              onChange={(e) => setForm({ ...form, quantity: e.target.value })}
-            >
-              <option value="1–4 probna komada">1–4 probna komada</option>
-              <option value="5–15 komada">5–15 komada (popust)</option>
-              <option value="16–50 komada">16–50 komada (serija)</option>
-              <option value="50+ komada">50+ komada (korporativno)</option>
-            </select>
+            {isLargeCustom ? (
+              <select
+                className="shop-input"
+                value={form.desiredSize}
+                onChange={(e) => setForm({ ...form, desiredSize: e.target.value })}
+              >
+                <option value="36 × 36 cm (2×2 ploče)">36 × 36 cm (2×2 ploče)</option>
+                <option value="48 × 48 cm (2×2 veće ploče)">48 × 48 cm (2×2 veće ploče)</option>
+                <option value="60 × 60 cm (3×3 ploče)">60 × 60 cm (3×3 ploče)</option>
+                <option value="Panorama (48 × 24 cm ili 72 × 36 cm)">Panorama (48 × 24 cm ili 72 × 36 cm)</option>
+                <option value="Druga dimenzija po dogovoru">Druga dimenzija po dogovoru</option>
+              </select>
+            ) : (
+              <select
+                className="shop-input"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+              >
+                <option value="1–4 probna komada">1–4 probna komada</option>
+                <option value="5–15 komada">5–15 komada (popust)</option>
+                <option value="16–50 komada">16–50 komada (serija)</option>
+                <option value="50+ komada">50+ komada (korporativno)</option>
+              </select>
+            )}
           </div>
           <textarea
             className="shop-input"
             rows={3}
-            placeholder="Kratak opis ili rok isporuke (opciono)..."
+            placeholder={
+              isLargeCustom
+                ? 'Napomena (detalji, boja rama, željena površina grada, rok...)'
+                : 'Kratak opis ili rok isporuke (opciono)...'
+            }
             value={form.message}
             onChange={(e) => setForm({ ...form, message: e.target.value })}
           />
           {error && <div className="newsletter-status error">{error}</div>}
           {result && <div className="newsletter-status success">{result}</div>}
           <button type="submit" className="sbtn sbtn-primary" disabled={submitting}>
-            {submitting ? 'Šaljem upit...' : 'Pošalji B2B upit'}
+            {submitting
+              ? 'Šaljem upit...'
+              : isLargeCustom
+                ? 'Pošalji upit za veliku maketu'
+                : 'Pošalji B2B upit'}
           </button>
         </form>
       </div>
