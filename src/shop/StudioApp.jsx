@@ -43,6 +43,7 @@ import {
 } from '../engine/themes.js';
 import { buildCityModel, exportPrintReadySTL } from '../engine/modelBuilder.js';
 import { BAMBU_LAYER_PRESETS, exportBambuProject3MF } from '../engine/bambu3mfExporter.js';
+import { buildPrintableFrameMesh } from '../engine/frameBuilder.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 
@@ -149,6 +150,7 @@ export default function StudioApp({ onNavigate }) {
   const [bambuLayerId, setBambuLayerId] = useState('0.16');
   const [bambuTreeSupport, setBambuTreeSupport] = useState(false);
   const [exporting3mf, setExporting3mf] = useState(false);
+  const [exportingFrame3mf, setExportingFrame3mf] = useState(false);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
   const [includePlaque, setIncludePlaque] = useState(false);
@@ -706,6 +708,37 @@ export default function StudioApp({ onNavigate }) {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } finally {
       setExporting3mf(false);
+    }
+  }
+
+  async function handleDownloadFrame3mf() {
+    if (exportingFrame3mf) return;
+    setExportingFrame3mf(true);
+    try {
+      await new Promise((r) => setTimeout(r, 24));
+      const { mesh } = buildPrintableFrameMesh({ innerSizeMm: 180 });
+      const { blob } = exportBambuProject3MF(mesh, {
+        modelName: 'maketa-ram-18x18',
+        nozzleMm: 0.4,
+        layerPresetId: '0.20',
+        filamentHex: '#1E1D1B',
+        wallGenerator: 'arachne',
+        sparseInfillPattern: 'gyroid',
+        sparseInfillDensity: '15%',
+        topShellLayers: 4,
+        bottomShellLayers: 3,
+        wallLoops: 3,
+        enableSupport: false,
+        brimType: 'no_brim',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'maketa-ram-18x18-bambu-a1.3mf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      setExportingFrame3mf(false);
     }
   }
 
@@ -2410,6 +2443,21 @@ export default function StudioApp({ onNavigate }) {
                     <Download size={14} />
                     Preuzmi običan Binary .STL
                   </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-full btn-sm"
+                    disabled={exportingFrame3mf}
+                    onClick={handleDownloadFrame3mf}
+                  >
+                    <Download size={14} />
+                    {exportingFrame3mf
+                      ? 'Pripremam 3D ram...'
+                      : 'Preuzmi 3D Ram za 18×18 cm (.3mf · Crni Mat PLA)'}
+                  </button>
+                  <div className="section-hint" style={{ marginTop: -2 }}>
+                    205 × 205 × 16 mm · bez supporta · ugrađen zidni žleb i puna leđa.
+                  </div>
                 </div>
 
                 <div className="panel-section">
