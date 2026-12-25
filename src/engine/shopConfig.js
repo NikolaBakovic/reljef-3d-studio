@@ -169,9 +169,44 @@ export const MONOCHROME_SWATCHES = [
 
 export const PLAQUE_EXTRA_RSD = 1400;
 export const HIGHLIGHT_EXTRA_RSD = 1800;
+export const PAIR_DISCOUNT_RSD = 2000;
+export const GIFT_BOX_EXTRA_RSD = 900;
+export const PRIORITY_48H_EXTRA_RSD = 1500;
+export const WEEKLY_CAPACITY_TOTAL = 20;
+export const WEEKLY_SLOTS_LEFT = 7;
 export const FREE_SHIPPING_THRESHOLD_RSD = 10000;
 export const STANDARD_SHIPPING_RSD = 550;
 export const RSD_PER_EUR = 117;
+
+export function calculateCartTotals(items = [], addons = {}) {
+  const safeItems = Array.isArray(items) ? items : [];
+  let baseSubtotalRsd = 0;
+  for (const it of safeItems) {
+    const mm = Number(it?.printSizeMm) === 180 ? 180 : 240;
+    const size = SHOP_SIZES.find((s) => s.mm === mm) || SHOP_SIZES[1];
+    baseSubtotalRsd += size.baseRsd;
+  }
+  const pairCount = Math.floor(safeItems.length / 2);
+  const pairDiscountRsd = pairCount * PAIR_DISCOUNT_RSD;
+  const giftBoxRsd = safeItems.length > 0 && addons?.giftBox ? GIFT_BOX_EXTRA_RSD : 0;
+  const priorityRsd = safeItems.length > 0 && addons?.priority48h ? PRIORITY_48H_EXTRA_RSD : 0;
+  const subtotalRsd = Math.max(0, baseSubtotalRsd - pairDiscountRsd + giftBoxRsd + priorityRsd);
+  const shippingRsd =
+    subtotalRsd === 0 || safeItems.length >= 2 || subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD
+      ? 0
+      : STANDARD_SHIPPING_RSD;
+  const totalRsd = subtotalRsd + shippingRsd;
+
+  return {
+    baseSubtotalRsd,
+    pairDiscountRsd,
+    giftBoxRsd,
+    priorityRsd,
+    subtotalRsd,
+    shippingRsd,
+    totalRsd,
+  };
+}
 
 export function calculateOrderPrice(cfg = {}) {
   const size = SHOP_SIZES.find((s) => s.mm === Number(cfg.printSizeMm)) || SHOP_SIZES[1];
@@ -285,23 +320,27 @@ export function computeOptimalSettings(mapData, { sizeMeters = 800, printSizeMm 
 
 export const FAQ_ITEMS = [
   {
-    q: 'Šta dobijam u pregledu pre poručivanja?',
-    a: 'Za svaku lokaciju koju izabereš dobijaš 5 studijskih slika iz različitih uglova i 360° animaciju gradnje, plus polje za napomenu našem timu pre izrade.',
+    q: 'Da li plaćam išta unapred?',
+    a: 'Ne — 0 RSD unapred. Porudžbinu plaćaš pouzećem, gotovinom kuriru tek kada paket stigne u tvoje ruke. Pre početka štampe javljamo ti se na Viber ili WhatsApp da potvrdimo adresu i pošaljemo završni pregled.',
   },
   {
-    q: 'Šta ako želim izmenu na modelu pre izrade?',
-    a: 'Ispod pregleda postoji polje „Napomena za naš tim“. Svaku porudžbinu u našoj radionici u Srbiji lično pregledamo pre izrade i po potrebi korigujemo kadar, most ili detalj.',
+    q: 'Kako funkcioniše Garancija 1:1?',
+    a: 'Ako maketa uživo ne odgovara tvom 3D pregledu ili nisi potpuno zadovoljan kad otvoriš kutiju, javi nam se u roku od 48 sati — pravimo zamenski komad o našem trošku ili vraćamo 100% iznosa.',
+  },
+  {
+    q: 'Kako radi popust „Priča u paru” (-2.000 RSD)?',
+    a: 'Kad ubaciš bilo koje 2 lokacije u korpu (npr. gde ste se upoznali + gde živite, ili rodni grad + grad gde studiraš), automatski dobijaš -2.000 RSD popusta i besplatnu dostavu širom Srbije.',
+  },
+  {
+    q: 'Šta dobijam gratis uz svaku maketu?',
+    a: 'Uz uramljenu 3D maketu sa plavom papirnom rekom dobijaš 3 gratis bonusa: štampanu karticu sa tačnim koordinatama i tvojom posvetom, 360° video gradnje tvoje ulice na Viber/WhatsApp, i ručnu proveru modela + zaštitno pakovanje sa tiplom za zid.',
   },
   {
     q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
-    a: 'Oba formata dolaze u mat beloj boji, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm je idealan za radni sto ili policu, dok 24 × 24 cm ima oko 78% veću površinu i snažniji utisak na zidu.',
+    a: 'Oba formata su mat bela maketa iz jednog komada, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm (5.900 RSD) je savršen za sto ili policu, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i dominantan izgled na zidu.',
   },
   {
-    q: 'Koliko traje izrada i isporuka u Srbiji?',
-    a: 'Ručna izrada u MAKETA radionici u Srbiji traje 3 do 5 radnih dana, a dostava brzom poštom širom Srbije stiže za 1–2 dana. Za porudžbine preko 10.000 RSD dostava je besplatna.',
-  },
-  {
-    q: 'Kako se vrši plaćanje?',
-    a: 'Porudžbinu plaćaš pouzećem — gotovinom kuriru tek kada paket stigne na tvoju adresu. Nema plaćanja unapred niti ostavljanja podataka kartice.',
+    q: 'Radite li veće serije za firme, investitore i arhitekte (B2B)?',
+    a: 'Da. Za agencije za nekretnine, investitore novogradnje, arhitektonske biroe i hotele pravimo makete zgrada/blokova kao poklon kupcima pri primopredaji ključeva, sa popustom na količinu. Pošalji upit na stranici Kontakt.',
   },
 ];

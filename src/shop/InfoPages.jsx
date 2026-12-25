@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowLeft, CheckCircle2, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, CheckCircle2, Copy, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react';
 import { formatRsd } from '../engine/shopConfig.js';
 
 export function AboutPage({ onNavigate }) {
@@ -106,16 +106,62 @@ export function TermsPage({ onNavigate }) {
 }
 
 export function ContactPage({ onNavigate }) {
+  const [form, setForm] = useState({
+    name: '',
+    company: '',
+    email: '',
+    phone: '',
+    quantity: '5–15 komada',
+    cityOrProject: '',
+    message: '',
+    website: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/b2b-inquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) throw new Error(data?.error || 'Slanje upita nije uspelo.');
+      setResult(data.message || 'Hvala! Javljamo se u roku od 24 sata.');
+      setForm({
+        name: '',
+        company: '',
+        email: '',
+        phone: '',
+        quantity: '5–15 komada',
+        cityOrProject: '',
+        message: '',
+        website: '',
+      });
+    } catch (err) {
+      setError(err.message || 'Slanje upita trenutno nije dostupno.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="shop-container info-page-shell">
       <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/')} style={{ marginBottom: 24 }}>
         <ArrowLeft size={14} /> Nazad na početnu
       </button>
-      <div className="shop-kicker">KONTAKT & KORPORATIVNI POKLONI</div>
+      <div className="shop-kicker">KONTAKT & B2B SERIJE</div>
       <h1 className="shop-hero-h1 info-page-h1">
         Pišite našoj radionici
       </h1>
-      <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+      <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
           <a href="mailto:nikolabakovic30@gmail.com" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
@@ -126,16 +172,98 @@ export function ContactPage({ onNavigate }) {
           <MapPin size={18} />
           <span>Srbija · Radno vreme radionice: Pon–Pet 09:00–17:00</span>
         </div>
-        <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.65, margin: '8px 0 0' }}>
-          Radite arhitektonske makete za investitore, hotele ili korporativne poklone u većim serijama? Javite nam se za
-          posebne dimenzije i korporativne serije.
+      </div>
+
+      <div className="spec-box b2b-form-card">
+        <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
+          ZA INVESTITORE, AGENCIJE ZA NEKRETNINE & ARHITEKTE
+        </div>
+        <h2 className="serif" style={{ fontSize: 28, margin: '0 0 8px' }}>
+          Zatražite besplatan 3D predlog vašeg projekta
+        </h2>
+        <p style={{ fontSize: 14, color: 'var(--shop-ink-soft)', lineHeight: 1.6, margin: '0 0 18px' }}>
+          Upišite lokaciju zgrade ili hotela i okvirnu količinu — šaljemo 3D render vašeg objekta i B2B cenu u roku od 24 sata.
         </p>
+
+        <form onSubmit={handleSubmit} className="b2b-form">
+          <input
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="newsletter-hp"
+            value={form.website}
+            onChange={(e) => setForm({ ...form, website: e.target.value })}
+          />
+          <div className="newsletter-fields">
+            <input
+              className="shop-input"
+              required
+              placeholder="Ime i prezime *"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+            <input
+              className="shop-input"
+              placeholder="Naziv firme / agencije"
+              value={form.company}
+              onChange={(e) => setForm({ ...form, company: e.target.value })}
+            />
+          </div>
+          <div className="newsletter-fields">
+            <input
+              className="shop-input"
+              type="email"
+              placeholder="Email adresa"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+            <input
+              className="shop-input"
+              type="tel"
+              placeholder="Telefon / Viber / WhatsApp"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            />
+          </div>
+          <div className="newsletter-fields">
+            <input
+              className="shop-input"
+              placeholder="Grad / adresa projekta"
+              value={form.cityOrProject}
+              onChange={(e) => setForm({ ...form, cityOrProject: e.target.value })}
+            />
+            <select
+              className="shop-input"
+              value={form.quantity}
+              onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+            >
+              <option value="1–4 probna komada">1–4 probna komada</option>
+              <option value="5–15 komada">5–15 komada (popust)</option>
+              <option value="16–50 komada">16–50 komada (serija)</option>
+              <option value="50+ komada">50+ komada (korporativno)</option>
+            </select>
+          </div>
+          <textarea
+            className="shop-input"
+            rows={3}
+            placeholder="Kratak opis ili rok isporuke (opciono)..."
+            value={form.message}
+            onChange={(e) => setForm({ ...form, message: e.target.value })}
+          />
+          {error && <div className="newsletter-status error">{error}</div>}
+          {result && <div className="newsletter-status success">{result}</div>}
+          <button type="submit" className="sbtn sbtn-primary" disabled={submitting}>
+            {submitting ? 'Šaljem upit...' : 'Pošalji B2B upit'}
+          </button>
+        </form>
       </div>
     </div>
   );
 }
 
 export function OrderSuccessPage({ orderInfo, onNavigate }) {
+  const [copied, setCopied] = useState(false);
   let savedOrder = null;
   try {
     savedOrder = JSON.parse(sessionStorage.getItem('maketa_last_order') || 'null');
@@ -145,6 +273,8 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
   const mergedOrder = orderInfo || savedOrder || {};
   const orderRef = mergedOrder.orderRef || 'MAK-POTVRDA';
   const totalRsd = Number(mergedOrder.totalRsd || 0);
+  const pairDiscountRsd = Number(mergedOrder.pairDiscountRsd || 0);
+  const isPriority = Boolean(mergedOrder.addons?.priority48h);
 
   return (
     <div className="shop-container info-page-shell" style={{ maxWidth: 760 }}>
@@ -152,13 +282,13 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#246642', marginBottom: 14 }}>
           <CheckCircle2 size={24} style={{ flexShrink: 0 }} />
           <span className="mono" style={{ fontSize: 12, letterSpacing: '0.1em' }}>
-            PORUDŽBINA PRIMLJENA · POUZEĆEM
+            PORUDŽBINA PRIMLJENA · 0 RSD UNAPRED
           </span>
         </div>
         <h1 className="serif info-page-h1" style={{ marginBottom: 12 }}>
-          Hvala! Vaša maketa ulazi u ručnu proveru.
+          Hvala! Tvoja maketa ulazi u ručnu proveru.
         </h1>
-        <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 22 }}>
+        <p style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--shop-ink-soft)', marginBottom: 18 }}>
           Broj porudžbine: <strong className="mono">{orderRef}</strong>
           {totalRsd > 0 && (
             <>
@@ -166,16 +296,58 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
               Iznos za plaćanje kuriru: <strong className="mono">{formatRsd(totalRsd)}</strong>
             </>
           )}
-          <br />
-          Plaćanje vršite kuriru tek prilikom preuzimanja paketa. Naš tim pregleda vašu lokaciju i napomenu i javlja
-          se pre početka izrade.
+          {pairDiscountRsd > 0 && (
+            <>
+              <br />
+              <span style={{ color: '#1c5c3c', fontWeight: 600 }}>
+                Ostvarena ušteda „Priča u paru”: -{formatRsd(pairDiscountRsd)}
+              </span>
+            </>
+          )}
+          {isPriority && (
+            <>
+              <br />
+              <span style={{ color: 'var(--shop-terracotta)', fontWeight: 600 }}>
+                ⚡ Prioritetna izrada 48 h je aktivirana.
+              </span>
+            </>
+          )}
         </p>
-        <div className="info-action-row">
+
+        <div className="order-timeline">
+          <div>
+            <strong>1. Ručna provera i potvrda (u roku od 2 h)</strong>
+            <div className="order-timeline-sub">Javljamo se na Viber/WhatsApp pre nego što pustimo štampu.</div>
+          </div>
+          <div>
+            <strong>2. Ručna izrada u Srbiji ({isPriority ? '48 h prioritet' : '3–5 radnih dana'})</strong>
+            <div className="order-timeline-sub">Štampa, plava papirna reka, uramljivanje i gratis kartica sa posvetom.</div>
+          </div>
+          <div>
+            <strong>3. Dostava i plaćanje pouzećem</strong>
+            <div className="order-timeline-sub">Plaćaš gotovinom kuriru tek kad paket stigne. Uz Garanciju 1:1.</div>
+          </div>
+        </div>
+
+        <div className="info-action-row" style={{ marginTop: 20 }}>
           <button className="sbtn sbtn-primary" onClick={() => onNavigate('/')}>
             Nazad na prodavnicu
           </button>
-          <button className="sbtn sbtn-outline" onClick={() => onNavigate('/konfigurator')}>
-            Naruči još jednu maketu
+          <button
+            type="button"
+            className="sbtn sbtn-outline"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(window.location.origin);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              } catch {
+                // ignore
+              }
+            }}
+          >
+            <Copy size={14} />
+            {copied ? 'Link kopiran!' : 'Podeli sa prijateljem'}
           </button>
         </div>
       </div>

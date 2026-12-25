@@ -1,17 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import { ShoppingBag, Trash2, Truck, X } from 'lucide-react';
+import { Gift, Plus, ShoppingBag, Sparkles, Trash2, Truck, X, Zap } from 'lucide-react';
 import {
   FREE_SHIPPING_THRESHOLD_RSD,
-  STANDARD_SHIPPING_RSD,
+  GIFT_BOX_EXTRA_RSD,
+  PAIR_DISCOUNT_RSD,
+  PRIORITY_48H_EXTRA_RSD,
+  calculateCartTotals,
   formatRsd,
 } from '../engine/shopConfig.js';
 
-export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onClearCart, onOrderComplete }) {
-  const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
-  const [shipping, setShipping] = useState({ city: '', address: '', postalCode: '' });
+const CHECKOUT_DRAFT_KEY = 'maketa_checkout_draft_v1';
+
+function readCheckoutDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(CHECKOUT_DRAFT_KEY) || 'null') || {};
+  } catch {
+    return {};
+  }
+}
+
+export default function CartDrawer({
+  isOpen,
+  onClose,
+  items,
+  onRemoveItem,
+  onClearCart,
+  onOrderComplete,
+  onNavigate,
+}) {
+  const [customer, setCustomer] = useState(() => {
+    const d = readCheckoutDraft();
+    return d.customer || { name: '', email: '', phone: '' };
+  });
+  const [shipping, setShipping] = useState(() => {
+    const d = readCheckoutDraft();
+    return d.shipping || { city: '', address: '', postalCode: '' };
+  });
+  const [giftBox, setGiftBox] = useState(false);
+  const [priority48h, setPriority48h] = useState(false);
+  const [dedicationText, setDedicationText] = useState('');
   const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify({ customer, shipping }));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [customer, shipping]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -29,11 +67,18 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
 
   if (!isOpen) return null;
 
-  const subtotalRsd = items.reduce((s, it) => s + (it.priceRsd || 0), 0);
-  const shippingRsd =
-    subtotalRsd === 0 || subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD ? 0 : STANDARD_SHIPPING_RSD;
-  const totalRsd = subtotalRsd + shippingRsd;
-  const remainingForFree = Math.max(0, FREE_SHIPPING_THRESHOLD_RSD - subtotalRsd);
+  const totals = calculateCartTotals(items, { giftBox, priority48h });
+  const {
+    baseSubtotalRsd,
+    pairDiscountRsd,
+    giftBoxRsd,
+    priorityRsd,
+    subtotalRsd,
+    shippingRsd,
+    totalRsd,
+  } = totals;
+  const remainingForFree =
+    shippingRsd === 0 ? 0 : Math.max(0, FREE_SHIPPING_THRESHOLD_RSD - subtotalRsd);
 
   async function handleCheckout(e) {
     e.preventDefault();
@@ -54,11 +99,17 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
           filamentId: it.filamentId,
           detailTier: it.detailTier,
           frameId: it.frameId,
+          dedication: it.dedication || '',
           note: it.note,
           priceRsd: it.priceRsd,
         })),
         customer,
         shipping,
+        addons: {
+          giftBox,
+          priority48h,
+          dedicationText: dedicationText.trim(),
+        },
         newsletterOptIn,
         paymentMethod: 'cod',
       };
@@ -159,6 +210,11 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                           ? ` · ${Number(item.bearingDeg) > 0 ? `+${item.bearingDeg}` : item.bearingDeg}°`
                           : ''}
                       </div>
+                      {item.dedication && (
+                        <div style={{ fontSize: 11.5, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
+                          Posveta: „{item.dedication}”
+                        </div>
+                      )}
                       {item.note && (
                         <div style={{ fontSize: 11.5, color: 'var(--shop-terracotta)', marginTop: 4 }}>
                           Napomena: {item.note}
@@ -170,6 +226,89 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Upsell #1: Priča u paru (-2.000 RSD) */}
+              {items.length === 1 ? (
+                <div className="cart-upsell-card">
+                  <div className="cart-upsell-head">
+                    <Sparkles size={15} style={{ flexShrink: 0, color: 'var(--shop-terracotta)' }} />
+                    <strong>Dodaj 2. lokaciju i uštedi {formatRsd(PAIR_DISCOUNT_RSD)}!</strong>
+                  </div>
+                  <p className="cart-upsell-desc">
+                    Npr. gde ste se upoznali + gde živite. Popust i besplatna dostava se aktiviraju automatski.
+                  </p>
+                  <button
+                    type="button"
+                    className="sbtn sbtn-outline sbtn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      onClose();
+                      if (onNavigate) onNavigate('/konfigurator');
+                    }}
+                  >
+                    <Plus size={14} />
+                    Dodaj drugu lokaciju (-{formatRsd(PAIR_DISCOUNT_RSD)})
+                  </button>
+                </div>
+              ) : (
+                <div className="cart-discount-badge">
+                  ✓ Otključan popust „Priča u paru”: <strong>-{formatRsd(pairDiscountRsd)}</strong>
+                </div>
+              )}
+
+              {/* Upsell #2: 1-Click Order Bumps */}
+              <div className="cart-bumps-wrap">
+                <div className="mono" style={{ fontSize: 11, color: 'var(--shop-muted)', textTransform: 'uppercase' }}>
+                  Dodatne opcije (1 klik)
+                </div>
+
+                <label className={`cart-bump-card ${giftBox ? 'active' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={giftBox}
+                    onChange={(e) => setGiftBox(e.target.checked)}
+                  />
+                  <div className="cart-bump-body">
+                    <div className="cart-bump-title">
+                      <Gift size={14} style={{ flexShrink: 0 }} />
+                      <span>Luksuzna poklon kutija + kartica</span>
+                      <span className="mono cart-bump-price">+{formatRsd(GIFT_BOX_EXTRA_RSD)}</span>
+                    </div>
+                    <div className="cart-bump-desc">
+                      Spremno za uručenje bez pakovanja — sa tvrdom karticom i tvojom posvetom.
+                    </div>
+                  </div>
+                </label>
+
+                {giftBox && (
+                  <input
+                    type="text"
+                    className="shop-input"
+                    maxLength={220}
+                    placeholder="Tekst posvete za poklon karticu..."
+                    value={dedicationText}
+                    onChange={(e) => setDedicationText(e.target.value)}
+                  />
+                )}
+
+                <label className={`cart-bump-card ${priority48h ? 'active' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={priority48h}
+                    onChange={(e) => setPriority48h(e.target.checked)}
+                  />
+                  <div className="cart-bump-body">
+                    <div className="cart-bump-title">
+                      <Zap size={14} style={{ flexShrink: 0 }} />
+                      <span>Prioritetna izrada za 48 h</span>
+                      <span className="mono cart-bump-price">+{formatRsd(PRIORITY_48H_EXTRA_RSD)}</span>
+                    </div>
+                    <div className="cart-bump-desc">
+                      Tvoja maketa ide prva na štampač — idealno kad je poklon hitan.
+                    </div>
+                  </div>
+                </label>
               </div>
 
               <form id="maketa-order-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -250,7 +389,29 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
 
         {items.length > 0 && (
           <div className="drawer-foot">
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--shop-ink-soft)', marginBottom: 3 }}>
+              <span>Makete</span>
+              <span className="mono">{formatRsd(baseSubtotalRsd)}</span>
+            </div>
+            {pairDiscountRsd > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#1c5c3c', fontWeight: 600, marginBottom: 3 }}>
+                <span>Popust „Priča u paru”</span>
+                <span className="mono">-{formatRsd(pairDiscountRsd)}</span>
+              </div>
+            )}
+            {giftBoxRsd > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--shop-ink-soft)', marginBottom: 3 }}>
+                <span>Poklon kutija + kartica</span>
+                <span className="mono">+{formatRsd(giftBoxRsd)}</span>
+              </div>
+            )}
+            {priorityRsd > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--shop-ink-soft)', marginBottom: 3 }}>
+                <span>Prioritetna izrada 48 h</span>
+                <span className="mono">+{formatRsd(priorityRsd)}</span>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
               <span>Dostava</span>
               <span className="mono">{shippingRsd === 0 ? 'Besplatna' : formatRsd(shippingRsd)}</span>
             </div>
@@ -260,14 +421,16 @@ export default function CartDrawer({ isOpen, onClose, items, onRemoveItem, onCle
                 justifyContent: 'space-between',
                 fontSize: 17,
                 fontWeight: 600,
-                marginBottom: 14,
+                marginBottom: 10,
+                paddingTop: 6,
+                borderTop: '1px solid var(--shop-line)',
               }}
             >
-              <span>Ukupno</span>
+              <span>Ukupno pouzećem</span>
               <span className="mono">{formatRsd(totalRsd)}</span>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--shop-ink-soft)', marginBottom: 10 }}>
-              Plaćanje pouzećem — gotovinom kuriru prilikom preuzimanja paketa.
+            <div style={{ fontSize: 11.5, color: 'var(--shop-ink-soft)', marginBottom: 10 }}>
+              0 RSD unapred · Garancija 1:1 · Plaćaš gotovinom kuriru kad paket stigne.
             </div>
             <button
               type="submit"

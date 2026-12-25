@@ -208,3 +208,182 @@ export function buildPrintableFrameMesh(options = {}) {
     triangleCount,
   };
 }
+
+/**
+ * Build a zero-support, 100% watertight 3D-printable LED shadow-box gallery frame
+ * for 180 x 180 mm MAKETA reliefs (Z-up, flat backplate at Z=0, centered at X=0, Y=0).
+ *
+ * Key geometry:
+ * - Outer size:       205.2 x 205.2 x 24.0 mm (12 mm border, 1.2 mm 45° front chamfer)
+ * - Upper pocket:     181.2 x 181.2 x 13.8 mm (seats 180 x 180 mm relief cleanly on 5 mm inner ledge)
+ * - Rear LED chamber: 171.2 x 171.2 x 8.0 mm below the relief (plenty of room for COB/LED strip + diffusion)
+ * - Bottom cable exit: 7.6 mm wide x 8.3 mm peaked 45° arch channel (zero supports!) exiting rear bottom wall
+ * - Wall mount:       28 mm wide self-leveling 45° undercut slot on top rear wall (zero supports!)
+ */
+export function buildPrintableLedFrameMesh(options = {}) {
+  const {
+    innerSizeMm = 180,
+    clearanceMm = 1.2,
+    borderMm = 12.0,
+    backThicknessMm = 2.2,
+    ledPlenumDepthMm = 8.0,
+    reliefPocketDepthMm = 13.8,
+    ledgeWidthMm = 5.0,
+    chamferMm = 1.2,
+    hangSlotWidthMm = 28.0,
+    cableWidthMm = 7.6,
+    cableStraightHeightMm = 4.5,
+  } = options;
+
+  const cavityMm = innerSizeMm + clearanceMm; // 181.2
+  const innerHalf = cavityMm / 2; // 90.6
+  const ledInnerHalf = innerHalf - ledgeWidthMm; // 85.6 (5 mm supporting ledge per side)
+  const outerHalf = innerHalf + borderMm; // 102.6
+  const zShelf = backThicknessMm + ledPlenumDepthMm; // 10.2
+  const H = zShelf + reliefPocketDepthMm; // 24.0
+  const c = Math.min(chamferMm, borderMm * 0.3, reliefPocketDepthMm * 0.25);
+  const slotHalf = Math.min(hangSlotWidthMm / 2, innerHalf - 20);
+  const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
+  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 1.2); // 45° roof, solid below zShelf
+  const ov = 0.1;
+
+  const parts = [];
+
+  // 1. Left bar (X in [-outerHalf, -ledInnerHalf], Y in [-ledInnerHalf-ov, ledInnerHalf+ov]) — stepped CCW in (Z, X)
+  const leftSteppedZX = [
+    [0, -outerHalf],
+    [H - c, -outerHalf],
+    [H, -outerHalf + c],
+    [H, -innerHalf - c],
+    [H - c, -innerHalf],
+    [zShelf, -innerHalf],
+    [zShelf, -ledInnerHalf],
+    [0, -ledInnerHalf],
+  ];
+  parts.push(extrudeProfileAlongY(leftSteppedZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+
+  // 2. Right bar (X in [ledInnerHalf, outerHalf], Y in [-ledInnerHalf-ov, ledInnerHalf+ov]) — stepped CCW in (Z, X)
+  const rightSteppedZX = [
+    [0, ledInnerHalf],
+    [zShelf, ledInnerHalf],
+    [zShelf, innerHalf],
+    [H - c, innerHalf],
+    [H, innerHalf + c],
+    [H, outerHalf - c],
+    [H - c, outerHalf],
+    [0, outerHalf],
+  ];
+  parts.push(extrudeProfileAlongY(rightSteppedZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+
+  // 3. Top bar (full width, Y in [ledInnerHalf, outerHalf]), split around 28mm rear hanger slot — stepped CCW in (Y, Z)
+  const topSteppedYZ = [
+    [ledInnerHalf, 0],
+    [outerHalf, 0],
+    [outerHalf, H - c],
+    [outerHalf - c, H],
+    [innerHalf + c, H],
+    [innerHalf, H - c],
+    [innerHalf, zShelf],
+    [ledInnerHalf, zShelf],
+  ];
+  parts.push(extrudeProfileAlongX(topSteppedYZ, -outerHalf, -slotHalf + 0.05));
+  parts.push(extrudeProfileAlongX(topSteppedYZ, slotHalf - 0.05, outerHalf));
+
+  const yInnerWall = innerHalf + 1.4; // 92.0 (solid wall behind relief pocket)
+  const yEntryTop = yInnerWall + 5.6; // 97.6
+  const yUndercutTop = outerHalf - 2.4; // 100.2
+  const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 2.6 mm 45° ramp
+  const zPocketTop = 5.8;
+
+  const topSlotSteppedYZ = [
+    [ledInnerHalf, 0],
+    [yInnerWall, 0],
+    [yInnerWall, zPocketTop],
+    [yUndercutTop, zPocketTop],
+    [yUndercutTop, zRamp],
+    [yEntryTop, 0],
+    [outerHalf, 0],
+    [outerHalf, H - c],
+    [outerHalf - c, H],
+    [innerHalf + c, H],
+    [innerHalf, H - c],
+    [innerHalf, zShelf],
+    [ledInnerHalf, zShelf],
+  ];
+  parts.push(extrudeProfileAlongX(topSlotSteppedYZ, -slotHalf, slotHalf));
+
+  // 4. Bottom bar (full width, Y in [-outerHalf, -ledInnerHalf]), split around 45° support-free cable arch
+  const bottomSteppedYZ = [
+    [-outerHalf, 0],
+    [-ledInnerHalf, 0],
+    [-ledInnerHalf, zShelf],
+    [-innerHalf, zShelf],
+    [-innerHalf, H - c],
+    [-innerHalf - c, H],
+    [-outerHalf + c, H],
+    [-outerHalf, H - c],
+  ];
+  // 4a. Left & right solid bottom bar segments
+  parts.push(extrudeProfileAlongX(bottomSteppedYZ, -outerHalf, -cableHalf + 0.05));
+  parts.push(extrudeProfileAlongX(bottomSteppedYZ, cableHalf - 0.05, outerHalf));
+
+  // 4b. Lower bridge directly above the 45° peaked cable arch (extruded along Y from outer wall into LED chamber)
+  // CCW in (Z, X): increasing Z on bottom side (-cableHalf), up across top (zShelf+0.1), down (+cableHalf), peaked arch back
+  const cableArchZX = [
+    [cableStraightHeightMm, -cableHalf],
+    [zShelf + ov, -cableHalf],
+    [zShelf + ov, cableHalf],
+    [cableStraightHeightMm, cableHalf],
+    [cablePeakZ, 0],
+  ];
+  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf + ov));
+
+  // 4c. Solid front rim segment above cable arch (X in [-cableHalf - ov, cableHalf + ov], Z in [zShelf, H])
+  const cableFrontRimYZ = [
+    [-outerHalf, zShelf - ov],
+    [-innerHalf, zShelf - ov],
+    [-innerHalf, H - c],
+    [-innerHalf - c, H],
+    [-outerHalf + c, H],
+    [-outerHalf, H - c],
+  ];
+  parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
+
+  // 5. Integrated solid backplate sealing the LED chamber (Z in [0, backThicknessMm], overlaps walls cleanly)
+  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 172.0 mm (embeds 0.4 mm into each stepped wall)
+  const backPlate = new THREE.BoxGeometry(backSize, backSize, backThicknessMm);
+  backPlate.translate(0, 0, backThicknessMm / 2);
+  parts.push(prepareForMerge(backPlate));
+
+  const merged = mergeGeometries(parts, false);
+  if (!merged) {
+    throw new Error('Spajanje geometrije LED 3D rama nije uspelo.');
+  }
+
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox;
+  const cx = (bb.min.x + bb.max.x) / 2;
+  const cy = (bb.min.y + bb.max.y) / 2;
+  merged.translate(-cx, -cy, -bb.min.z);
+  merged.computeBoundingBox();
+  merged.computeVertexNormals();
+
+  const fb = merged.boundingBox;
+  const dimensionsMm = {
+    x: Number((fb.max.x - fb.min.x).toFixed(2)),
+    y: Number((fb.max.y - fb.min.y).toFixed(2)),
+    z: Number((fb.max.z - fb.min.z).toFixed(2)),
+  };
+  const triangleCount = Math.floor(merged.attributes.position.count / 3);
+
+  return {
+    mesh: new THREE.Mesh(merged),
+    dimensionsMm,
+    innerCavityMm: Number(cavityMm.toFixed(2)),
+    ledChamberMm: {
+      width: Number((ledInnerHalf * 2).toFixed(2)),
+      depth: Number(ledPlenumDepthMm.toFixed(2)),
+    },
+    triangleCount,
+  };
+}

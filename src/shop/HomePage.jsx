@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, Sparkles } from 'lucide-react';
-import { CURATED_LOCATIONS, FAQ_ITEMS, SHOP_SIZES, formatRsd } from '../engine/shopConfig.js';
+import {
+  CURATED_LOCATIONS,
+  FAQ_ITEMS,
+  PAIR_DISCOUNT_RSD,
+  SHOP_SIZES,
+  WEEKLY_CAPACITY_TOTAL,
+  WEEKLY_SLOTS_LEFT,
+  formatRsd,
+} from '../engine/shopConfig.js';
 import NewsletterSignup from './NewsletterSignup.jsx';
 
 export default function HomePage({ onNavigate, onSelectLocation }) {
@@ -8,48 +16,50 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
   return (
     <div>
-      {/* 1. Editorial Hero */}
+      {/* 1. Editorial Hero — Hormozi Dream Outcome + Attraction Offer + Risk Reversal */}
       <section className="shop-hero">
         <div className="shop-container">
           <div className="shop-hero-grid">
             <div>
               <div className="shop-kicker">
-                <span>DOMAĆI BREND · RUČNA IZRADA U SRBIJI</span>
+                <span>
+                  DOMAĆA RADIONICA U SRBIJI · OGRANIČENO NA {WEEKLY_CAPACITY_TOTAL} MAKETA NEDELJNO (PREOSTALO {WEEKLY_SLOTS_LEFT})
+                </span>
               </div>
               <h1 className="shop-hero-h1">
-                Grad koji nosiš u sebi, <em>izvajan u milimetar.</em>
+                Mesto koje nosiš u sebi — <em>poklon koji se pamti ceo život.</em>
               </h1>
               <p className="shop-hero-lead">
-                Izaberi bilo koju tačku na planeti — od svog kvarta u Srbiji do ulica Pariza i Rima. Generišemo 5
-                pregleda iz različitih uglova i animaciju gradnje, a zatim ručno izrađujemo uramljenu maketu u našoj
-                radionici u Srbiji.
+                Izaberi ulicu gde ste se upoznali, rodni grad ili prvi zajednički stan. Za 30 sekundi{' '}
+                <strong>besplatno</strong> vidi 3D pregled iz 5 uglova i 360° animaciju — a plaćaš tek kad gotov ram
+                stigne u tvoje ruke.
               </p>
 
               <div className="shop-hero-cta">
                 <button className="sbtn sbtn-primary" onClick={() => onNavigate('/konfigurator')}>
-                  Napravi svoju maketu
+                  Napravi besplatan 3D pregled
                   <ArrowRight size={15} />
                 </button>
                 <button
                   className="sbtn sbtn-outline"
-                  onClick={() => document.getElementById('kolekcija')?.scrollIntoView({ behavior: 'smooth' })}
+                  onClick={() => document.getElementById('ponuda')?.scrollIntoView({ behavior: 'smooth' })}
                 >
-                  Odabrani gradovi
+                  Pogledaj paket i cene
                 </button>
               </div>
 
               <div className="shop-hero-specs">
                 <div>
-                  <div className="shop-spec-val">Mat bela maketa</div>
-                  <div className="shop-spec-label">Crni ram i plava reka</div>
+                  <div className="shop-spec-val">0 RSD unapred</div>
+                  <div className="shop-spec-label">Plaćanje pouzećem kuriru</div>
                 </div>
                 <div>
-                  <div className="shop-spec-val">18 / 24 cm</div>
-                  <div className="shop-spec-label">Dva formata iz jednog komada</div>
+                  <div className="shop-spec-val">Garancija 1:1</div>
+                  <div className="shop-spec-label">Uživo kao na 3D pregledu</div>
                 </div>
                 <div>
-                  <div className="shop-spec-val">od {formatRsd(SHOP_SIZES[0].baseRsd)}</div>
-                  <div className="shop-spec-label">Ručna izrada u Srbiji</div>
+                  <div className="shop-spec-val">3 gratis bonusa</div>
+                  <div className="shop-spec-label">Posveta + 360° video + pakovanje</div>
                 </div>
               </div>
             </div>
@@ -61,40 +71,195 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               />
               <div className="shop-frame-caption">
                 <span>BEOGRAD · KALEMEGDAN & UŠĆE</span>
-                <span>24 × 24 CM · 1 : 3.950</span>
+                <span>24 × 24 CM · GARANCIJA 1:1</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Provenance Strip */}
+      {/* 2. Risk-Reversal & Value Strip */}
       <section className="shop-strip">
         <div className="shop-container">
           <div className="shop-strip-grid">
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Domaća izrada u Srbiji</div>
+              <div className="shop-strip-title">0 dinara unapred</div>
               <div className="shop-strip-desc">
-                Ručna provera svakog modela, čista mat završnica i uramljivanje bez posrednika.
+                Bez kartice i rizika — plaćaš gotovinom kuriru tek kad otvoriš vrata i preuzmeš paket.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">5 uglova + animacija gradnje</div>
+              <div className="shop-strip-title">Garancija zamene 1:1</div>
               <div className="shop-strip-desc">
-                Vidiš lokaciju iz svih ključnih uglova i pustiš 360° animaciju pre poručivanja.
+                Ako uživo ne izgleda kao na tvom 3D pregledu, pravimo novu o našem trošku ili vraćamo 100% novca.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Reka od plavog papira</div>
+              <div className="shop-strip-title">Par maketa -{formatRsd(PAIR_DISCOUNT_RSD)}</div>
               <div className="shop-strip-desc">
-                Korito glatko spušteno do svetloplavog galerijskog papira u dnu rama.
+                Naruči 2 lokacije (npr. gde ste se upoznali + gde živite) i automatski dobijaš besplatnu dostavu.
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Isporuka za 3–5 dana</div>
+              <div className="shop-strip-title">Ručna izrada u Srbiji 3–5 dana</div>
               <div className="shop-strip-desc">
-                Besplatna dostava brzom poštom širom Srbije za porudžbine preko 10.000 RSD.
+                Lično proveravamo svaku mapu pre štampe i javljamo se na Viber/WhatsApp pre nego što krene izrada.
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2b. Grand Slam Value Stack & Guarantee */}
+      <section className="shop-section value-stack-section" id="ponuda">
+        <div className="shop-container">
+          <div className="shop-section-head">
+            <div>
+              <div className="shop-kicker">MAKETA POKLON PAKET · BEZ SKRIVENIH TROŠKOVA</div>
+              <h2 className="shop-h2">Platiš samo maketu — sve ostalo ide gratis.</h2>
+            </div>
+            <p className="shop-sub">
+              Većina poklona završi u fioci za 7 dana. Ovo je jedini poklon zbog kog svaki gost u stanu zastane i pita:
+              <em> „Gde si ovo nabavio?”</em>
+            </p>
+          </div>
+
+          <div className="value-stack-grid">
+            <div className="spec-box value-stack-card">
+              <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 8 }}>
+                ŠTA SVE DOBIJAŠ U SVAKOJ PORUDŽBINI
+              </div>
+              <h3 className="serif" style={{ fontSize: 28, margin: '0 0 18px' }}>
+                Kompletan poklon spreman za zid
+              </h3>
+
+              <div className="value-bonus-row">
+                <div>
+                  <strong>Uramljena 3D maketa bilo koje lokacije na svetu</strong>
+                  <div className="value-bonus-sub">Mat bela arhitektonska završnica · crni ram · plava papirna reka</div>
+                </div>
+                <div className="mono value-bonus-val">od {formatRsd(SHOP_SIZES[0].baseRsd)}</div>
+              </div>
+
+              <div className="value-bonus-row">
+                <div>
+                  <strong>BONUS 1: Kartica sa koordinatama i tvojom posvetom</strong>
+                  <div className="value-bonus-sub">Ime lokacije, tačna širina/dužina i poruka po tvom izboru</div>
+                </div>
+                <div className="mono value-bonus-price">
+                  <span className="value-strike">800 RSD</span>
+                  <span className="value-free">GRATIS</span>
+                </div>
+              </div>
+
+              <div className="value-bonus-row">
+                <div>
+                  <strong>BONUS 2: 360° video gradnje tvoje ulice</strong>
+                  <div className="value-bonus-sub">Šaljemo na Viber/WhatsApp — podeli dok paket stiže</div>
+                </div>
+                <div className="mono value-bonus-price">
+                  <span className="value-strike">1.000 RSD</span>
+                  <span className="value-free">GRATIS</span>
+                </div>
+              </div>
+
+              <div className="value-bonus-row" style={{ borderBottom: 'none' }}>
+                <div>
+                  <strong>BONUS 3: Ručna provera + zaštitna kutija i tipl za zid</strong>
+                  <div className="value-bonus-sub">Svaki most i zgrada provereni ručno + sve spremno za kačenje</div>
+                </div>
+                <div className="mono value-bonus-price">
+                  <span className="value-strike">900 RSD</span>
+                  <span className="value-free">GRATIS</span>
+                </div>
+              </div>
+
+              <div className="value-stack-foot">
+                <span>Ukupna vrednost bonusa: <s>2.700 RSD</s></span>
+                <strong className="value-free">Tvoja doplata: 0 RSD</strong>
+              </div>
+            </div>
+
+            <div className="value-stack-side">
+              <div className="guarantee-box">
+                <div className="mono" style={{ fontSize: 11, color: '#246642', marginBottom: 8 }}>
+                  100% GARANCIJA BEZ RIZIKA
+                </div>
+                <h3 className="serif" style={{ fontSize: 27, margin: '0 0 10px' }}>
+                  Garancija 1:1 — uživo ili vraćamo novac
+                </h3>
+                <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '0 0 14px' }}>
+                  Ako tvoja maketa uživo ne izgleda kao na 3D pregledu, stigne oštećena ili prosto nisi oduševljen kad
+                  otvoriš kutiju — javi nam se u roku od 48 sati. Šaljemo novu o našem trošku ili vraćamo 100% iznosa.
+                </p>
+                <div className="mono" style={{ fontSize: 11.5, color: '#246642', fontWeight: 600 }}>
+                  ✓ 0 RSD unapred · Plaćanje tek pri preuzimanju
+                </div>
+              </div>
+
+              <div className="pair-promo-box">
+                <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
+                  NAJPOPULARNIJI IZBOR · PRIČA U PARU
+                </div>
+                <h3 className="serif" style={{ fontSize: 26, margin: '0 0 8px' }}>
+                  2 lokacije = -{formatRsd(PAIR_DISCOUNT_RSD)} + besplatna dostava
+                </h3>
+                <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
+                  Spoji <strong>„gde smo se upoznali”</strong> i <strong>„gde sada živimo”</strong> — ili rodni grad i
+                  grad gde radiš. Popust se automatski aktivira u korpi.
+                </p>
+                <button className="sbtn sbtn-primary shop-mobile-full" onClick={() => onNavigate('/konfigurator')}>
+                  Napravi besplatan 3D pregled
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2c. 3 Starving Crowds */}
+      <section className="shop-section">
+        <div className="shop-container">
+          <div className="shop-section-head">
+            <div>
+              <div className="shop-kicker">ZA KOGA JE MAKETA</div>
+              <h2 className="shop-h2">Tri prilike kada običan poklon nije dovoljan</h2>
+            </div>
+          </div>
+
+          <div className="crowd-grid">
+            <div className="crowd-card">
+              <div className="mono crowd-num">01 · GODIŠNJICE & USELJENJA</div>
+              <h3 className="serif crowd-title">Mesto gde je počela vaša priča</h3>
+              <p className="crowd-desc">
+                Prvi sastanak, veridba ili novi stan. Poklon zbog kog se zastane i koji ostaje na zidu decenijama.
+              </p>
+              <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/konfigurator')}>
+                Pronađi vašu ulicu →
+              </button>
+            </div>
+
+            <div className="crowd-card">
+              <div className="mono crowd-num">02 · RODNI KRAJ & DIJASPORA</div>
+              <h3 className="serif crowd-title">Komad Srbije na tvom zidu</h3>
+              <p className="crowd-desc">
+                Za ljude koji žive u inostranstvu ili drugom gradu — tvoje selo, kraj ili reka u preciznom reljefu.
+              </p>
+              <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/konfigurator')}>
+                Pronađi rodni grad →
+              </button>
+            </div>
+
+            <div className="crowd-card">
+              <div className="mono crowd-num">03 · INVESTITORI & ARHITEKTE</div>
+              <h3 className="serif crowd-title">Poklon kupcu uz ključeve stana</h3>
+              <p className="crowd-desc">
+                Uramljena maketa vaše zgrade ili bloka sa logotipom firme — popust na serije od 5+ komada.
+              </p>
+              <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/kontakt')}>
+                Zatraži B2B ponudu →
+              </button>
             </div>
           </div>
         </div>

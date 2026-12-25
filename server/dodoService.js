@@ -5,6 +5,9 @@ const SIZE_PRICES_RSD = {
   180: 5900,
   240: 8900,
 };
+const PAIR_DISCOUNT_RSD = 2000;
+const GIFT_BOX_EXTRA_RSD = 900;
+const PRIORITY_48H_EXTRA_RSD = 1500;
 const FREE_SHIPPING_THRESHOLD_RSD = 10000;
 const STANDARD_SHIPPING_RSD = 550;
 const RSD_PER_EUR = 117;
@@ -16,22 +19,41 @@ export function isDodoConfigured() {
   return hasKey && (hasPwywProduct || hasFixedProducts);
 }
 
-export function computeServerTotals(items = []) {
-  let subtotalRsd = 0;
+export function computeServerTotals(items = [], addons = {}) {
+  const safeItems = Array.isArray(items) ? items : [];
+  let baseSubtotalRsd = 0;
   const countsBySize = {};
 
-  for (const it of items) {
+  for (const it of safeItems) {
     const mm = Number(it?.printSizeMm) === 180 ? 180 : 240;
-    subtotalRsd += SIZE_PRICES_RSD[mm];
+    baseSubtotalRsd += SIZE_PRICES_RSD[mm];
     countsBySize[mm] = (countsBySize[mm] || 0) + 1;
   }
 
+  const pairCount = Math.floor(safeItems.length / 2);
+  const pairDiscountRsd = pairCount * PAIR_DISCOUNT_RSD;
+  const giftBoxRsd = safeItems.length > 0 && addons?.giftBox ? GIFT_BOX_EXTRA_RSD : 0;
+  const priorityRsd = safeItems.length > 0 && addons?.priority48h ? PRIORITY_48H_EXTRA_RSD : 0;
+
+  const subtotalRsd = Math.max(0, baseSubtotalRsd - pairDiscountRsd + giftBoxRsd + priorityRsd);
   const shippingRsd =
-    subtotalRsd > 0 && subtotalRsd < FREE_SHIPPING_THRESHOLD_RSD ? STANDARD_SHIPPING_RSD : 0;
+    subtotalRsd > 0 && safeItems.length < 2 && subtotalRsd < FREE_SHIPPING_THRESHOLD_RSD
+      ? STANDARD_SHIPPING_RSD
+      : 0;
   const totalRsd = subtotalRsd + shippingRsd;
   const totalEur = Math.max(10, Math.round((totalRsd / RSD_PER_EUR) * 100) / 100);
 
-  return { subtotalRsd, shippingRsd, totalRsd, totalEur, countsBySize };
+  return {
+    baseSubtotalRsd,
+    pairDiscountRsd,
+    giftBoxRsd,
+    priorityRsd,
+    subtotalRsd,
+    shippingRsd,
+    totalRsd,
+    totalEur,
+    countsBySize,
+  };
 }
 
 function appendQueryParam(urlStr, key, val) {

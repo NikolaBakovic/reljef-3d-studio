@@ -374,6 +374,7 @@ export default function App() {
         onRemoveItem={handleRemoveItem}
         onClearCart={handleClearCart}
         onOrderComplete={handleOrderComplete}
+        onNavigate={navigate}
       />
     </div>
   );

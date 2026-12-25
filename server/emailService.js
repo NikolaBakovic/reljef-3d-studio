@@ -261,12 +261,29 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+export function buildSerbianWhatsAppUrl(phone, text = '') {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (!digits || digits.length < 7) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = `381${digits.slice(1)}`;
+  else if (!digits.startsWith('381') && digits.startsWith('6') && digits.length <= 10) {
+    digits = `381${digits}`;
+  }
+  const msg = text ? `?text=${encodeURIComponent(text)}` : '';
+  return `https://wa.me/${digits}${msg}`;
+}
+
 export async function sendOrderNotificationEmail({
   orderRef,
   items = [],
   customer = {},
   shipping = {},
+  addons = {},
   paymentMethod = 'Plaćanje pouzećem pri preuzimanju',
+  baseSubtotalRsd = 0,
+  pairDiscountRsd = 0,
+  giftBoxRsd = 0,
+  priorityRsd = 0,
   subtotalRsd = 0,
   shippingRsd = 0,
   totalRsd = 0,
@@ -290,6 +307,17 @@ export async function sendOrderNotificationEmail({
   });
 
   const workshopTo = process.env.WORKSHOP_EMAIL?.trim() || cfg.user;
+  const isPriority = Boolean(addons?.priority48h);
+  const isGiftBox = Boolean(addons?.giftBox);
+  const orderDedication = String(addons?.dedicationText || '').trim();
+  const locationsSummary = items
+    .map((it) => `${it.locationTitle || 'Maketa'} (${Number(it.printSizeMm) === 180 ? 18 : 24} cm)`)
+    .join(', ');
+
+  const waText = `Pozdrav ${customer.name || ''}! Primili smo tvoju MAKETA porudžbinu ${orderRef} (${locationsSummary}, ukupno ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD pouzećem). Možeš li samo kratko da potvrdiš adresu: ${shipping.address}, ${shipping.postalCode} ${shipping.city}? Krećemo sa ručnom proverom modela pre štampe!`;
+  const waUrl = buildSerbianWhatsAppUrl(customer.phone, waText);
+  const telHref = customer.phone ? `tel:${String(customer.phone).replace(/[^\d+]/g, '')}` : null;
+
   const itemsRows = items
     .map((it, idx) => {
       const sizeCm = Number(it.printSizeMm) === 180 ? 18 : 24;
@@ -299,6 +327,9 @@ export async function sendOrderNotificationEmail({
           : '—';
       const noteHtml = it.note
         ? `<div style="margin-top:4px;color:#9c2c23;font-size:12px;">Napomena: ${escapeHtml(it.note)}</div>`
+        : '';
+      const dedHtml = it.dedication
+        ? `<div style="margin-top:3px;color:#5a4630;font-size:12px;"><strong>Posveta (kartica):</strong> ${escapeHtml(it.dedication)}</div>`
         : '';
       const bearingNote =
         Number(it.bearingDeg) && Math.abs(Number(it.bearingDeg)) >= 0.5
@@ -310,6 +341,7 @@ export async function sendOrderNotificationEmail({
           <td style="padding:12px;border-bottom:1px solid #ece8e0;">
             <strong>${idx + 1}. ${escapeHtml(it.locationTitle || 'Lokacija')}</strong>
             <div style="font-size:12px;color:#6d665c;margin-top:2px;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
+            ${dedHtml}
             ${noteHtml}
             <div style="margin-top:9px;">
               <a href="${escapeHtml(studioUrl)}" style="display:inline-block;background:#181715;color:#f7f5f0;text-decoration:none;font-size:12px;font-weight:600;padding:7px 12px;border-radius:4px;">Otvori u Pro Studiju (.3mf / .stl) →</a>
@@ -318,6 +350,43 @@ export async function sendOrderNotificationEmail({
         </tr>`;
     })
     .join('');
+
+  const priorityBannerHtml = isPriority
+    ? `<div style="background:#b5382a;color:#ffffff;padding:10px 26px;font-size:12.5px;font-weight:700;letter-spacing:0.06em;">⚡ PRIORITETNA IZRADA 48h — OVA PORUDŽBINA IDE PRVA NA ŠTAMPAČ</div>`
+    : '';
+
+  const giftBoxHtml =
+    isGiftBox || orderDedication
+      ? `<div style="background:#fbf5e8;border:1px solid #e1cfa7;padding:11px 14px;margin:12px 0;font-size:13px;color:#4a3b20;">
+          ${isGiftBox ? '<div><strong>🎁 Poklon pakovanje + premium kartica (+900 RSD)</strong></div>' : ''}
+          ${orderDedication ? `<div style="margin-top:3px;"><strong>Posveta za karticu:</strong> „${escapeHtml(orderDedication)}”</div>` : ''}
+        </div>`
+      : '';
+
+  const quickActionsHtml =
+    waUrl || telHref
+      ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px;">
+          ${
+            waUrl
+              ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;background:#1e7a48;color:#ffffff;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:4px;">Potvrdi na WhatsApp-u (1 klik) →</a>`
+              : ''
+          }
+          ${
+            telHref
+              ? `<a href="${escapeHtml(telHref)}" style="display:inline-block;background:#f4f2ee;color:#181715;border:1px solid #d5cdc0;text-decoration:none;font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:4px;">Pozovi kupca</a>`
+              : ''
+          }
+        </div>`
+      : '';
+
+  const courierCopyText = [
+    `IME: ${customer.name || ''}`,
+    `ADRESA: ${shipping.address || ''}`,
+    `MESTO: ${shipping.postalCode || ''} ${shipping.city || ''}`.trim(),
+    `TEL: ${customer.phone || ''}`,
+    `OTKUP: ${Math.round(totalRsd)} RSD`,
+    `REF: ${orderRef}${isPriority ? ' [HITNO 48h]' : ''}${isGiftBox ? ' [POKLON]' : ''}`,
+  ].join('\n');
 
   const attachmentNotesHtml =
     attachmentNotes.length > 0
@@ -330,6 +399,16 @@ export async function sendOrderNotificationEmail({
       </div>`
       : '';
 
+  const totalsLines = [
+    baseSubtotalRsd > 0 ? `Makete: ${Math.round(baseSubtotalRsd).toLocaleString('sr-RS')} RSD` : null,
+    pairDiscountRsd > 0 ? `Popust za par: -${Math.round(pairDiscountRsd).toLocaleString('sr-RS')} RSD` : null,
+    giftBoxRsd > 0 ? `Poklon kutija: +${Math.round(giftBoxRsd).toLocaleString('sr-RS')} RSD` : null,
+    priorityRsd > 0 ? `Prioritet 48h: +${Math.round(priorityRsd).toLocaleString('sr-RS')} RSD` : null,
+    `Dostava: ${shippingRsd === 0 ? 'Besplatna' : `${Math.round(shippingRsd).toLocaleString('sr-RS')} RSD`}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   const workshopHtml = `
 <!DOCTYPE html>
 <html lang="sr">
@@ -340,20 +419,24 @@ export async function sendOrderNotificationEmail({
       <div style="font-size:11px;letter-spacing:0.2em;color:#c8b89a;">MAKETA · NOVA PORUDŽBINA</div>
       <h1 style="margin:6px 0 0;font-size:22px;">${escapeHtml(orderRef)} — ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</h1>
     </div>
+    ${priorityBannerHtml}
     <div style="padding:22px 26px;font-size:14px;line-height:1.6;">
-      <p style="margin:0 0 12px;"><strong>Kupac:</strong> ${escapeHtml(customer.name)}<br/>
+      <p style="margin:0 0 8px;"><strong>Kupac:</strong> ${escapeHtml(customer.name)}<br/>
       <strong>Telefon:</strong> ${escapeHtml(customer.phone)}<br/>
       <strong>Email:</strong> ${escapeHtml(customer.email)}<br/>
       <strong>Adresa:</strong> ${escapeHtml(shipping.address)}, ${escapeHtml(shipping.postalCode)} ${escapeHtml(shipping.city)}<br/>
       <strong>Plaćanje:</strong> ${escapeHtml(paymentMethod)}</p>
+      ${quickActionsHtml}
+      ${giftBoxHtml}
       <table style="width:100%;border-collapse:collapse;background:#faf8f4;border:1px solid #ece8e0;margin:14px 0;">
         ${itemsRows}
       </table>
       ${attachmentNotesHtml}
+      <div style="background:#f8f7f4;border:1px dashed #c8c0b3;padding:10px 12px;margin:14px 0;font-family:Consolas,Menlo,monospace;font-size:11.5px;white-space:pre-line;color:#35312c;">
+        <div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:10.5px;font-weight:700;color:#7a746b;margin-bottom:4px;letter-spacing:0.06em;">ZA KURIRA / POSTEXPRESS (KOPIRAJ):</div>${escapeHtml(courierCopyText)}
+      </div>
       <p style="margin:12px 0 0;font-size:13px;color:#4a453e;">
-        Međuzbir: ${Math.round(subtotalRsd).toLocaleString('sr-RS')} RSD · Dostava: ${
-          shippingRsd === 0 ? 'Besplatna' : `${Math.round(shippingRsd).toLocaleString('sr-RS')} RSD`
-        }<br/>
+        ${totalsLines}<br/>
         <strong>Ukupno za naplatu kuriru: ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</strong>
       </p>
     </div>
@@ -365,7 +448,7 @@ export async function sendOrderNotificationEmail({
     from: cfg.from,
     to: workshopTo,
     replyTo: customer.email || undefined,
-    subject: `Nova MAKETA porudžbina ${orderRef} (${Math.round(totalRsd).toLocaleString('sr-RS')} RSD)`,
+    subject: `${isPriority ? '[HITNO 48h] ' : ''}Nova MAKETA porudžbina ${orderRef} (${Math.round(totalRsd).toLocaleString('sr-RS')} RSD)`,
     html: workshopHtml,
     attachments: Array.isArray(attachments) && attachments.length > 0 ? attachments : undefined,
   });
@@ -389,8 +472,8 @@ export async function sendOrderNotificationEmail({
     <div style="padding:22px 26px;font-size:14px;line-height:1.65;">
       <p style="margin:0 0 12px;">Broj porudžbine: <strong>${escapeHtml(orderRef)}</strong><br/>
       Iznos za plaćanje pouzećem: <strong>${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</strong></p>
-      <p style="margin:0 0 12px;">Naš tim pregleda vašu lokaciju i eventualnu napomenu i javlja se pre početka izrade. Plaćanje vršite gotovinom kuriru prilikom preuzimanja paketa.</p>
-      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
+      <p style="margin:0 0 12px;">Naš tim pregleda vašu lokaciju i javlja vam se na Viber/WhatsApp u roku od 2 sata pre početka izrade. Plaćate tek gotovinom kuriru kad paket stigne u vaše ruke.</p>
+      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Garancija 1:1 · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
     </div>
   </div>
 </body>
@@ -400,6 +483,73 @@ export async function sendOrderNotificationEmail({
       console.warn('Customer confirmation email failed:', custErr.message);
     }
   }
+
+  return { emailSent: true };
+}
+
+export async function sendB2bInquiryEmail({
+  name,
+  company = '',
+  email = '',
+  phone = '',
+  quantity = '',
+  cityOrProject = '',
+  message = '',
+}) {
+  const cfg = getSmtpConfig();
+  if (!cfg.configured) {
+    return { emailSent: false };
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass,
+    },
+  });
+
+  const workshopTo = process.env.WORKSHOP_EMAIL?.trim() || cfg.user;
+  const waUrl = buildSerbianWhatsAppUrl(
+    phone,
+    `Pozdrav ${name || ''}! Hvala na B2B upitu za MAKETA arhitektonske makete (${cityOrProject || company || ''}). Kada vam odgovara da se čujemo oko detalja?`
+  );
+
+  const html = `
+<!DOCTYPE html>
+<html lang="sr">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:20px;background:#f4f2ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1d1b18;">
+  <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e6e2da;">
+    <div style="background:#181715;color:#f7f5f0;padding:20px 24px;">
+      <div style="font-size:11px;letter-spacing:0.2em;color:#c8b89a;">MAKETA · B2B UPIT</div>
+      <h1 style="margin:6px 0 0;font-size:20px;">${escapeHtml(company || name || 'Novi B2B klijent')}</h1>
+    </div>
+    <div style="padding:20px 24px;font-size:14px;line-height:1.65;">
+      <p style="margin:0 0 12px;">
+        <strong>Kontakt:</strong> ${escapeHtml(name)}<br/>
+        <strong>Firma:</strong> ${escapeHtml(company || '—')}<br/>
+        <strong>Email:</strong> ${escapeHtml(email || '—')}<br/>
+        <strong>Telefon:</strong> ${escapeHtml(phone || '—')}<br/>
+        <strong>Količina:</strong> ${escapeHtml(quantity || '—')}<br/>
+        <strong>Projekat / Grad:</strong> ${escapeHtml(cityOrProject || '—')}
+      </p>
+      ${message ? `<div style="background:#faf8f4;border-left:3px solid #9e845c;padding:10px 14px;margin:12px 0;">${escapeHtml(message)}</div>` : ''}
+      ${waUrl ? `<a href="${escapeHtml(waUrl)}" style="display:inline-block;background:#1e7a48;color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 14px;border-radius:4px;">Odgovori na WhatsApp-u →</a>` : ''}
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+  await transporter.sendMail({
+    from: cfg.from,
+    to: workshopTo,
+    replyTo: email || undefined,
+    subject: `MAKETA B2B upit: ${company || name} (${quantity || 'serija'})`,
+    html,
+  });
 
   return { emailSent: true };
 }

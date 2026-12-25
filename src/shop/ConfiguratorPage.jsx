@@ -43,6 +43,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [animState, setAnimState] = useState({ playing: false, completed: false, stageLabel: '', progress: 0 });
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const [previewSpec, setPreviewSpec] = useState(null);
+  const [dedication, setDedication] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [addedToast, setAddedToast] = useState(false);
@@ -389,9 +390,39 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       ledEnabled,
       includePlaque,
       highlightBuilding: null,
+      dedication: dedication.trim(),
       note: note.trim(),
       priceRsd: price.subtotalRsd,
       thumbnailUrl: previewShots.shots[0].dataUrl,
+    });
+    setAddedToast(true);
+    setTimeout(() => setAddedToast(false), 3500);
+  }
+
+  function handleQuickAddToCart() {
+    const matched = CURATED_LOCATIONS.find(
+      (loc) => Math.abs(loc.lat - center.lat) < 0.004 && Math.abs(loc.lon - center.lon) < 0.004
+    );
+    const thumb = previewShots?.shots?.[0]?.dataUrl || matched?.renderImage || '/renders/hero-beograd.png';
+    onAddToCart({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      locationTitle,
+      lat: center.lat,
+      lon: center.lon,
+      sizeMeters,
+      bearingDeg,
+      printSizeMm,
+      renderStyle,
+      filamentId,
+      detailTier,
+      frameId,
+      ledEnabled,
+      includePlaque,
+      highlightBuilding: null,
+      dedication: dedication.trim(),
+      note: note.trim(),
+      priceRsd: price.subtotalRsd,
+      thumbnailUrl: thumb,
     });
     setAddedToast(true);
     setTimeout(() => setAddedToast(false), 3500);
@@ -402,9 +433,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   return (
     <div className="shop-container">
       <div className="conf-header">
-        <div className="shop-kicker">KONFIGURATOR PO MERI · MAKETA SRBIJA</div>
+        <div className="shop-kicker">BESPLATAN 3D PREGLED · 0 RSD UNAPRED · GARANCIJA 1:1</div>
         <h1 className="serif conf-h1">
-          Izaberi mesto, pregledaj 5 uglova i poruči
+          Napravi 3D pregled svoje ulice za 30 sekundi
         </h1>
       </div>
 
@@ -749,11 +780,25 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 color: 'var(--shop-ink-soft)',
               }}
             >
-              <li>• Mat bela arhitektonska maketa iz jednog komada</li>
-              <li>• Crni galerijski ram spreman za zid ili sto</li>
-              <li>• Svetloplava papirna podloga za reke i jezera</li>
-              <li>• Ručna provera modela pre izrade</li>
+              <li>• Mat bela maketa + crni ram + plava papirna reka</li>
+              <li>• <strong>GRATIS</strong> kartica sa koordinatama i posvetom</li>
+              <li>• <strong>GRATIS</strong> 360° video gradnje na Viber/WhatsApp</li>
+              <li>• <strong>0 RSD unapred</strong> · Garancija zamene 1:1</li>
             </ul>
+
+            <div style={{ marginTop: 14 }}>
+              <label className="mono" style={{ display: 'block', fontSize: 11, color: 'var(--shop-muted)', marginBottom: 6 }}>
+                POSVETA ZA GRATIS KARTICU (OPCIONO)
+              </label>
+              <input
+                type="text"
+                className="shop-input"
+                maxLength={120}
+                placeholder="npr. Za Anu — mesto gde je sve počelo"
+                value={dedication}
+                onChange={(e) => setDedication(e.target.value)}
+              />
+            </div>
           </div>
 
           <div style={{ paddingTop: 18 }}>
@@ -771,7 +816,18 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
               onClick={handleGenerateThreePreviews}
             >
               <Camera size={16} />
-              {generating ? progressText || 'Generišem 5 pregleda i animaciju...' : 'Generiši 5 pregleda i animaciju'}
+              {generating ? progressText || 'Generišem 5 pregleda i animaciju...' : 'Generiši besplatan 3D pregled'}
+            </button>
+
+            <button
+              type="button"
+              className="sbtn sbtn-outline sbtn-sm"
+              style={{ width: '100%', marginTop: 8, minHeight: 42 }}
+              disabled={generating}
+              onClick={handleQuickAddToCart}
+            >
+              <ShoppingBag size={14} />
+              Dodaj odmah u korpu bez čekanja rendera
             </button>
 
             {generating && (

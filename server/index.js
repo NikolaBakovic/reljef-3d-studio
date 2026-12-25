@@ -9,7 +9,12 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { fetchMapData, searchLocations } from './mapService.js';
 import { getMapTilerKey, hasMapTilerKey } from './maptilerService.js';
-import { getSmtpConfig, sendModelEmail, sendOrderNotificationEmail } from './emailService.js';
+import {
+  getSmtpConfig,
+  sendB2bInquiryEmail,
+  sendModelEmail,
+  sendOrderNotificationEmail,
+} from './emailService.js';
 import {
   listSubscribers,
   removeSubscriber,
@@ -255,9 +260,67 @@ app.get('/api/config/shop-status', (_req, res) => {
   });
 });
 
+app.post('/api/b2b-inquiry', async (req, res) => {
+  try {
+    if (String(req.body?.website || '').trim()) {
+      return res.json({ ok: true, message: 'Hvala! Upit je primljen.' });
+    }
+    const name = String(req.body?.name || '').trim();
+    const company = String(req.body?.company || '').trim();
+    const email = String(req.body?.email || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+    const quantity = String(req.body?.quantity || '').trim();
+    const cityOrProject = String(req.body?.cityOrProject || '').trim();
+    const message = String(req.body?.message || '').trim().slice(0, 1200);
+
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'Unesite ime i prezime.' });
+    }
+    if (!email && phone.length < 6) {
+      return res.status(400).json({ error: 'Unesite email ili broj telefona za kontakt.' });
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
+    }
+
+    console.log('MAKETA B2B INQUIRY:', JSON.stringify({ name, company, email, phone, quantity, cityOrProject }));
+
+    let emailSent = false;
+    try {
+      const resMail = await sendB2bInquiryEmail({
+        name,
+        company,
+        email,
+        phone,
+        quantity,
+        cityOrProject,
+        message,
+      });
+      emailSent = Boolean(resMail?.emailSent);
+    } catch (err) {
+      console.warn('B2B inquiry email failed:', err.message);
+    }
+
+    return res.json({
+      ok: true,
+      emailSent,
+      message: 'Hvala! Javljamo se sa 3D predlogom i cenom u roku od 24 sata.',
+    });
+  } catch (err) {
+    console.error('B2B inquiry error:', err);
+    return res.status(500).json({ error: 'Slanje upita nije uspelo. Pokušajte ponovo.' });
+  }
+});
+
 app.post('/api/orders', async (req, res) => {
   try {
     const { items = [], customer = {}, shipping = {} } = req.body || {};
+    const rawAddons = req.body?.addons || {};
+    const addons = {
+      giftBox: Boolean(rawAddons.giftBox),
+      priority48h: Boolean(rawAddons.priority48h),
+      dedicationText: String(rawAddons.dedicationText || '').trim().slice(0, 220),
+    };
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Korpa je prazna.' });
     }
@@ -281,7 +344,15 @@ app.post('/api/orders', async (req, res) => {
       return res.status(400).json({ error: 'Unesite grad i adresu za dostavu.' });
     }
 
-    const { subtotalRsd, shippingRsd, totalRsd } = computeServerTotals(items);
+    const {
+      baseSubtotalRsd,
+      pairDiscountRsd,
+      giftBoxRsd,
+      priorityRsd,
+      subtotalRsd,
+      shippingRsd,
+      totalRsd,
+    } = computeServerTotals(items, addons);
     const orderRef = `MAK-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
       .toString(36)
       .slice(2, 6)
@@ -294,14 +365,20 @@ app.post('/api/orders', async (req, res) => {
         orderRef,
         customer: { name, email, phone },
         shipping: { city, address, postalCode },
+        addons,
         items: items.map((it) => ({
           locationTitle: it.locationTitle,
           lat: it.lat,
           lon: it.lon,
           sizeMeters: it.sizeMeters,
           printSizeMm: it.printSizeMm,
+          dedication: it.dedication || '',
           note: it.note || '',
         })),
+        baseSubtotalRsd,
+        pairDiscountRsd,
+        giftBoxRsd,
+        priorityRsd,
         subtotalRsd,
         shippingRsd,
         totalRsd,
@@ -330,7 +407,12 @@ app.post('/api/orders', async (req, res) => {
         items,
         customer: { name, email, phone },
         shipping: { city, address, postalCode },
+        addons,
         paymentMethod,
+        baseSubtotalRsd,
+        pairDiscountRsd,
+        giftBoxRsd,
+        priorityRsd,
         subtotalRsd,
         shippingRsd,
         totalRsd,
@@ -356,6 +438,11 @@ app.post('/api/orders', async (req, res) => {
       mode: 'cod_order',
       orderRef,
       paymentMethod,
+      addons,
+      baseSubtotalRsd,
+      pairDiscountRsd,
+      giftBoxRsd,
+      priorityRsd,
       subtotalRsd,
       shippingRsd,
       totalRsd,
