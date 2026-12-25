@@ -47,7 +47,11 @@ import {
 } from '../engine/themes.js';
 import { buildCityModel, exportPrintReadySTL } from '../engine/modelBuilder.js';
 import { BAMBU_LAYER_PRESETS, exportBambuProject3MF } from '../engine/bambu3mfExporter.js';
-import { buildPrintableFrameMesh, buildPrintableLedFrameMesh } from '../engine/frameBuilder.js';
+import {
+  buildDiffuserPlateMesh,
+  buildPrintableFrameMesh,
+  buildPrintableLedFrameMesh,
+} from '../engine/frameBuilder.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 import { parseCoordinatesInput } from '../engine/coordParser.js';
@@ -194,6 +198,7 @@ export default function StudioApp({ onNavigate }) {
   const [exporting3mf, setExporting3mf] = useState(false);
   const [exportingFrame3mf, setExportingFrame3mf] = useState(false);
   const [exportingLedFrame3mf, setExportingLedFrame3mf] = useState(false);
+  const [exportingDiffuser3mf, setExportingDiffuser3mf] = useState(false);
   const [enhanceRoofs, setEnhanceRoofs] = useState(true);
   const [enhanceLandmarks, setEnhanceLandmarks] = useState(true);
   const [includePlaque, setIncludePlaque] = useState(false);
@@ -955,14 +960,14 @@ export default function StudioApp({ onNavigate }) {
       const { blob } = exportBambuProject3MF(mesh, {
         modelName: 'maketa-ram-18x18-led',
         nozzleMm: 0.4,
-        layerPresetId: '0.20',
+        layerPresetId: '0.24',
         filamentHex: '#1E1D1B',
         wallGenerator: 'arachne',
-        sparseInfillPattern: 'gyroid',
-        sparseInfillDensity: '15%',
-        topShellLayers: 4,
-        bottomShellLayers: 3,
-        wallLoops: 3,
+        sparseInfillPattern: 'lightning',
+        sparseInfillDensity: '10%',
+        topShellLayers: 3,
+        bottomShellLayers: 2,
+        wallLoops: 2,
         enableSupport: false,
         brimType: 'no_brim',
       });
@@ -974,6 +979,37 @@ export default function StudioApp({ onNavigate }) {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } finally {
       setExportingLedFrame3mf(false);
+    }
+  }
+
+  async function handleDownloadDiffuser3mf() {
+    if (exportingDiffuser3mf) return;
+    setExportingDiffuser3mf(true);
+    try {
+      await new Promise((r) => setTimeout(r, 24));
+      const { mesh } = buildDiffuserPlateMesh({ innerSizeMm: 180 });
+      const { blob } = exportBambuProject3MF(mesh, {
+        modelName: 'maketa-difuzor-18x18-beli',
+        nozzleMm: 0.4,
+        layerPresetId: '0.20',
+        filamentHex: '#FFFFFF',
+        wallGenerator: 'arachne',
+        sparseInfillPattern: 'gyroid',
+        sparseInfillDensity: '10%',
+        topShellLayers: 3,
+        bottomShellLayers: 3,
+        wallLoops: 2,
+        enableSupport: false,
+        brimType: 'no_brim',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'maketa-difuzor-18x18-beli-bambu-a1.3mf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      setExportingDiffuser3mf(false);
     }
   }
 
@@ -2830,7 +2866,22 @@ export default function StudioApp({ onNavigate }) {
                       : 'Preuzmi 3D LED Ram za 18×18 cm (.3mf · mesto za traku + kabl)'}
                   </button>
                   <div className="section-hint" style={{ marginTop: -2 }}>
-                    205 × 205 × 24 mm · 8 mm komora za LED + 45° kanal za USB kabl · bez supporta.
+                    199 × 199 × 20 mm · brza štampa 0.24 mm · Lightning 10% · bez supporta.
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-full btn-sm"
+                    disabled={exportingDiffuser3mf}
+                    onClick={handleDownloadDiffuser3mf}
+                  >
+                    <Download size={14} />
+                    {exportingDiffuser3mf
+                      ? 'Pripremam difuzor...'
+                      : 'Preuzmi Belu Difuzornu Ploču 0.6 mm (.3mf · ~35 min)'}
+                  </button>
+                  <div className="section-hint" style={{ marginTop: -2 }}>
+                    180.4 × 180.4 × 0.6 mm · Mat Beli PLA (3 sloja) · ravna podloga za papir.
                   </div>
                 </div>
 

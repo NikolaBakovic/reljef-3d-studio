@@ -210,41 +210,41 @@ export function buildPrintableFrameMesh(options = {}) {
 }
 
 /**
- * Build a zero-support, 100% watertight 3D-printable LED shadow-box gallery frame
+ * Build a fast, slim, zero-support, 100% watertight 3D-printable LED shadow-box gallery frame
  * for 180 x 180 mm MAKETA reliefs (Z-up, flat backplate at Z=0, centered at X=0, Y=0).
  *
- * Key geometry:
- * - Outer size:       205.2 x 205.2 x 24.0 mm (12 mm border, 1.2 mm 45° front chamfer)
- * - Upper pocket:     181.2 x 181.2 x 13.8 mm (seats 180 x 180 mm relief cleanly on 5 mm inner ledge)
- * - Rear LED chamber: 171.2 x 171.2 x 8.0 mm below the relief (plenty of room for COB/LED strip + diffusion)
- * - Bottom cable exit: 7.6 mm wide x 8.3 mm peaked 45° arch channel (zero supports!) exiting rear bottom wall
+ * Optimized for fast Bambu Lab A1 printing (with 0.24 mm layer height & 10% Lightning infill):
+ * - Outer size:       199.2 x 199.2 x 20.0 mm (slim 9 mm border, 1.0 mm 45° front chamfer)
+ * - Upper pocket:     181.2 x 181.2 x 12.1 mm (seats 0.6 mm white diffuser + blue paper + 180x180 relief on 4 mm ledge)
+ * - Rear LED chamber: 173.2 x 173.2 x 6.5 mm below the diffuser (room for 5V COB LED strip + uniform diffusion)
+ * - Bottom cable exit: 7.4 mm wide x 6.9 mm peaked 45° arch channel (zero supports!) exiting rear bottom wall
  * - Wall mount:       28 mm wide self-leveling 45° undercut slot on top rear wall (zero supports!)
  */
 export function buildPrintableLedFrameMesh(options = {}) {
   const {
     innerSizeMm = 180,
     clearanceMm = 1.2,
-    borderMm = 12.0,
-    backThicknessMm = 2.2,
-    ledPlenumDepthMm = 8.0,
-    reliefPocketDepthMm = 13.8,
-    ledgeWidthMm = 5.0,
-    chamferMm = 1.2,
+    borderMm = 9.0,
+    backThicknessMm = 1.4,
+    ledPlenumDepthMm = 6.5,
+    reliefPocketDepthMm = 12.1,
+    ledgeWidthMm = 4.0,
+    chamferMm = 1.0,
     hangSlotWidthMm = 28.0,
-    cableWidthMm = 7.6,
-    cableStraightHeightMm = 4.5,
+    cableWidthMm = 7.4,
+    cableStraightHeightMm = 3.2,
   } = options;
 
   const cavityMm = innerSizeMm + clearanceMm; // 181.2
   const innerHalf = cavityMm / 2; // 90.6
-  const ledInnerHalf = innerHalf - ledgeWidthMm; // 85.6 (5 mm supporting ledge per side)
-  const outerHalf = innerHalf + borderMm; // 102.6
-  const zShelf = backThicknessMm + ledPlenumDepthMm; // 10.2
-  const H = zShelf + reliefPocketDepthMm; // 24.0
+  const ledInnerHalf = innerHalf - ledgeWidthMm; // 86.6 (4 mm supporting ledge per side)
+  const outerHalf = innerHalf + borderMm; // 99.6
+  const zShelf = backThicknessMm + ledPlenumDepthMm; // 7.9
+  const H = zShelf + reliefPocketDepthMm; // 20.0
   const c = Math.min(chamferMm, borderMm * 0.3, reliefPocketDepthMm * 0.25);
   const slotHalf = Math.min(hangSlotWidthMm / 2, innerHalf - 20);
   const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
-  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 1.2); // 45° roof, solid below zShelf
+  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.8); // 45° roof, solid below zShelf
   const ov = 0.1;
 
   const parts = [];
@@ -289,11 +289,11 @@ export function buildPrintableLedFrameMesh(options = {}) {
   parts.push(extrudeProfileAlongX(topSteppedYZ, -outerHalf, -slotHalf + 0.05));
   parts.push(extrudeProfileAlongX(topSteppedYZ, slotHalf - 0.05, outerHalf));
 
-  const yInnerWall = innerHalf + 1.4; // 92.0 (solid wall behind relief pocket)
-  const yEntryTop = yInnerWall + 5.6; // 97.6
-  const yUndercutTop = outerHalf - 2.4; // 100.2
-  const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 2.6 mm 45° ramp
-  const zPocketTop = 5.8;
+  const yInnerWall = innerHalf + 1.2; // 91.8 (solid wall behind relief pocket)
+  const yEntryTop = yInnerWall + 4.2; // 96.0
+  const yUndercutTop = outerHalf - 1.8; // 97.8
+  const zRamp = Math.max(1.2, yUndercutTop - yEntryTop); // 1.8 mm 45° ramp
+  const zPocketTop = 5.0;
 
   const topSlotSteppedYZ = [
     [ledInnerHalf, 0],
@@ -328,7 +328,6 @@ export function buildPrintableLedFrameMesh(options = {}) {
   parts.push(extrudeProfileAlongX(bottomSteppedYZ, cableHalf - 0.05, outerHalf));
 
   // 4b. Lower bridge directly above the 45° peaked cable arch (extruded along Y from outer wall into LED chamber)
-  // CCW in (Z, X): increasing Z on bottom side (-cableHalf), up across top (zShelf+0.1), down (+cableHalf), peaked arch back
   const cableArchZX = [
     [cableStraightHeightMm, -cableHalf],
     [zShelf + ov, -cableHalf],
@@ -350,7 +349,7 @@ export function buildPrintableLedFrameMesh(options = {}) {
   parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
 
   // 5. Integrated solid backplate sealing the LED chamber (Z in [0, backThicknessMm], overlaps walls cleanly)
-  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 172.0 mm (embeds 0.4 mm into each stepped wall)
+  const backSize = cavityMm - 2 * ledgeWidthMm + 0.8; // 174.0 mm (embeds 0.4 mm into each stepped wall)
   const backPlate = new THREE.BoxGeometry(backSize, backSize, backThicknessMm);
   backPlate.translate(0, 0, backThicknessMm / 2);
   parts.push(prepareForMerge(backPlate));
@@ -385,5 +384,35 @@ export function buildPrintableLedFrameMesh(options = {}) {
       depth: Number(ledPlenumDepthMm.toFixed(2)),
     },
     triangleCount,
+  };
+}
+
+/**
+ * Build a flat, thin white PLA diffuser plate that rests on the LED frame's 4 mm inner ledge.
+ * Supports the sky-blue river paper 100% evenly across its center and diffuses LED light without hotspots.
+ */
+export function buildDiffuserPlateMesh(options = {}) {
+  const {
+    innerSizeMm = 180,
+    clearanceMm = 0.4,
+    thicknessMm = 0.6,
+  } = options;
+
+  const plateSizeMm = innerSizeMm + clearanceMm; // 180.4 mm (fits cleanly inside 181.2 mm cavity)
+  const raw = new THREE.BoxGeometry(plateSizeMm, plateSizeMm, thicknessMm);
+  raw.translate(0, 0, thicknessMm / 2);
+  const geom = prepareForMerge(raw);
+  geom.computeBoundingBox();
+  geom.computeVertexNormals();
+
+  const fb = geom.boundingBox;
+  return {
+    mesh: new THREE.Mesh(geom),
+    dimensionsMm: {
+      x: Number((fb.max.x - fb.min.x).toFixed(2)),
+      y: Number((fb.max.y - fb.min.y).toFixed(2)),
+      z: Number((fb.max.z - fb.min.z).toFixed(2)),
+    },
+    triangleCount: Math.floor(geom.attributes.position.count / 3),
   };
 }

@@ -273,9 +273,17 @@ export function exportBambuProject3MF(printMesh, options = {}) {
   const presets = BAMBU_LAYER_PRESETS[nozzleKey];
   const defaultPresetId = nozzleKey === '0.4' ? '0.16' : '0.10';
   const layerPreset =
-    presets.find((p) => p.id === layerPresetId) ||
-    presets.find((p) => p.id === defaultPresetId) ||
-    presets[0];
+    nozzleKey === '0.4' && layerPresetId === '0.24'
+      ? {
+          id: '0.24',
+          label: '0.24 mm Draft',
+          printSettingsId: '0.24mm Draft @BBL A1',
+          layerHeight: '0.24',
+          initialLayerHeight: '0.24',
+        }
+      : presets.find((p) => p.id === layerPresetId) ||
+        presets.find((p) => p.id === defaultPresetId) ||
+        presets[0];
 
   const cleanBaseName = String(modelName || 'maketa-reljef')
     .replace(/\.[^/.]+$/, '')
