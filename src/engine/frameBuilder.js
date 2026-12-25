@@ -416,3 +416,138 @@ export function buildDiffuserPlateMesh(options = {}) {
     triangleCount: Math.floor(geom.attributes.position.count / 3),
   };
 }
+
+/**
+ * Ultra-fast 1-piece open-back prototype LED collar frame for 180 x 180 mm reliefs.
+ * Designed for quick white PLA testing on Bambu Lab A1:
+ * - Outer size:       193.2 x 193.2 x 16.0 mm (slim 6 mm border, NO backplate!)
+ * - Upper pocket:     181.2 x 181.2 x 10.0 mm (relief + blue paper rest on 4 mm inner ledge)
+ * - Rear LED recess:  173.2 x 173.2 x 6.0 mm open back (glue LED strip inside walls, rest on cardboard/wall)
+ * - Bottom cable exit: 7.4 mm wide x 5.4 mm peaked 45° arch (zero supports!)
+ */
+export function buildPrototypeLedFrameMesh(options = {}) {
+  const {
+    innerSizeMm = 180,
+    clearanceMm = 1.2,
+    borderMm = 6.0,
+    ledPlenumDepthMm = 6.0,
+    reliefPocketDepthMm = 10.0,
+    ledgeWidthMm = 4.0,
+    chamferMm = 0.8,
+    cableWidthMm = 7.4,
+    cableStraightHeightMm = 2.0,
+  } = options;
+
+  const cavityMm = innerSizeMm + clearanceMm; // 181.2
+  const innerHalf = cavityMm / 2; // 90.6
+  const ledInnerHalf = innerHalf - ledgeWidthMm; // 86.6 (4 mm ledge per side)
+  const outerHalf = innerHalf + borderMm; // 96.6
+  const zShelf = ledPlenumDepthMm; // 6.0
+  const H = zShelf + reliefPocketDepthMm; // 16.0
+  const c = Math.min(chamferMm, borderMm * 0.25, reliefPocketDepthMm * 0.2);
+  const cableHalf = Math.min(cableWidthMm / 2, ledInnerHalf - 16);
+  const cablePeakZ = Math.min(cableStraightHeightMm + cableHalf, zShelf - 0.6); // 5.4 mm (< 6.0 mm)
+  const ov = 0.1;
+
+  const parts = [];
+
+  // Left bar (CCW in Z, X)
+  const leftZX = [
+    [0, -outerHalf],
+    [H - c, -outerHalf],
+    [H, -outerHalf + c],
+    [H, -innerHalf - c],
+    [H - c, -innerHalf],
+    [zShelf, -innerHalf],
+    [zShelf, -ledInnerHalf],
+    [0, -ledInnerHalf],
+  ];
+  parts.push(extrudeProfileAlongY(leftZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+
+  // Right bar (CCW in Z, X)
+  const rightZX = [
+    [0, ledInnerHalf],
+    [zShelf, ledInnerHalf],
+    [zShelf, innerHalf],
+    [H - c, innerHalf],
+    [H, innerHalf + c],
+    [H, outerHalf - c],
+    [H - c, outerHalf],
+    [0, outerHalf],
+  ];
+  parts.push(extrudeProfileAlongY(rightZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+
+  // Top bar (full width, CCW in Y, Z)
+  const topYZ = [
+    [ledInnerHalf, 0],
+    [outerHalf, 0],
+    [outerHalf, H - c],
+    [outerHalf - c, H],
+    [innerHalf + c, H],
+    [innerHalf, H - c],
+    [innerHalf, zShelf],
+    [ledInnerHalf, zShelf],
+  ];
+  parts.push(extrudeProfileAlongX(topYZ, -outerHalf, outerHalf));
+
+  // Bottom bar split around 45° peaked cable arch (CCW in Y, Z)
+  const bottomYZ = [
+    [-outerHalf, 0],
+    [-ledInnerHalf, 0],
+    [-ledInnerHalf, zShelf],
+    [-innerHalf, zShelf],
+    [-innerHalf, H - c],
+    [-innerHalf - c, H],
+    [-outerHalf + c, H],
+    [-outerHalf, H - c],
+  ];
+  parts.push(extrudeProfileAlongX(bottomYZ, -outerHalf, -cableHalf + 0.05));
+  parts.push(extrudeProfileAlongX(bottomYZ, cableHalf - 0.05, outerHalf));
+
+  // Cable arch bridge (extruded along Y, CCW in Z, X)
+  const cableArchZX = [
+    [cableStraightHeightMm, -cableHalf],
+    [zShelf + ov, -cableHalf],
+    [zShelf + ov, cableHalf],
+    [cableStraightHeightMm, cableHalf],
+    [cablePeakZ, 0],
+  ];
+  parts.push(extrudeProfileAlongY(cableArchZX, -outerHalf, -ledInnerHalf + ov));
+
+  // Front rim directly above cable arch (Z in [zShelf, H])
+  const cableFrontRimYZ = [
+    [-outerHalf, zShelf - ov],
+    [-innerHalf, zShelf - ov],
+    [-innerHalf, H - c],
+    [-innerHalf - c, H],
+    [-outerHalf + c, H],
+    [-outerHalf, H - c],
+  ];
+  parts.push(extrudeProfileAlongX(cableFrontRimYZ, -cableHalf - ov, cableHalf + ov));
+
+  const merged = mergeGeometries(parts, false);
+  if (!merged) {
+    throw new Error('Spajanje geometrije prototip LED rama nije uspelo.');
+  }
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox;
+  merged.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -bb.min.z);
+  merged.computeBoundingBox();
+  merged.computeVertexNormals();
+
+  const fb = merged.boundingBox;
+  return {
+    mesh: new THREE.Mesh(merged),
+    dimensionsMm: {
+      x: Number((fb.max.x - fb.min.x).toFixed(2)),
+      y: Number((fb.max.y - fb.min.y).toFixed(2)),
+      z: Number((fb.max.z - fb.min.z).toFixed(2)),
+    },
+    innerCavityMm: Number(cavityMm.toFixed(2)),
+    ledChamberMm: {
+      width: Number((ledInnerHalf * 2).toFixed(2)),
+      depth: Number(ledPlenumDepthMm.toFixed(2)),
+    },
+    triangleCount: Math.floor(merged.attributes.position.count / 3),
+  };
+}
