@@ -260,9 +260,9 @@ export function buildPrintableLedFrameMesh(options = {}) {
     [zShelf, -ledInnerHalf],
     [0, -ledInnerHalf],
   ];
-  parts.push(extrudeProfileAlongY(leftSteppedZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(leftSteppedZX, -innerHalf - ov, innerHalf + ov));
 
-  // 2. Right bar (X in [ledInnerHalf, outerHalf], Y in [-ledInnerHalf-ov, ledInnerHalf+ov]) — stepped CCW in (Z, X)
+  // 2. Right bar (X in [ledInnerHalf, outerHalf], Y in [-innerHalf-ov, innerHalf+ov]) — stepped CCW in (Z, X)
   const rightSteppedZX = [
     [0, ledInnerHalf],
     [zShelf, ledInnerHalf],
@@ -273,7 +273,7 @@ export function buildPrintableLedFrameMesh(options = {}) {
     [H - c, outerHalf],
     [0, outerHalf],
   ];
-  parts.push(extrudeProfileAlongY(rightSteppedZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(rightSteppedZX, -innerHalf - ov, innerHalf + ov));
 
   // 3. Top bar (full width, Y in [ledInnerHalf, outerHalf]), split around 28mm rear hanger slot — stepped CCW in (Y, Z)
   const topSteppedYZ = [
@@ -464,7 +464,7 @@ export function buildPrototypeLedFrameMesh(options = {}) {
     [zShelf, -ledInnerHalf],
     [0, -ledInnerHalf],
   ];
-  parts.push(extrudeProfileAlongY(leftZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(leftZX, -innerHalf - ov, innerHalf + ov));
 
   // Right bar (CCW in Z, X)
   const rightZX = [
@@ -477,7 +477,7 @@ export function buildPrototypeLedFrameMesh(options = {}) {
     [H - c, outerHalf],
     [0, outerHalf],
   ];
-  parts.push(extrudeProfileAlongY(rightZX, -ledInnerHalf - ov, ledInnerHalf + ov));
+  parts.push(extrudeProfileAlongY(rightZX, -innerHalf - ov, innerHalf + ov));
 
   // Top bar (full width, CCW in Y, Z)
   const topYZ = [
