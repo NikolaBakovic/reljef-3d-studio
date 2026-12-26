@@ -66,11 +66,11 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
             <div className="shop-hero-frame">
               <img
-                src="/renders/hero-beograd.png"
-                alt="MAKETA: 3D maketa Beograda i Kalemegdana"
+                src="/renders/hero-pariz.jpg"
+                alt="MAKETA: 3D maketa Pariza i Ajfelovog tornja"
               />
               <div className="shop-frame-caption">
-                <span>BEOGRAD · KALEMEGDAN I UŠĆE</span>
+                <span>PARIZ · AJFELOV TORANJ I SENA</span>
                 <span>24 × 24 CM · GARANCIJA 1:1</span>
               </div>
             </div>
@@ -316,7 +316,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
           <div className="compare-grid">
             <div className="compare-card">
-              <img src="/renders/beograd-hram.png" alt="Izbor lokacije i formata" className="compare-img" />
+              <img src="/renders/beograd-hram.jpg" alt="Izbor lokacije i formata" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
                 01 · IZABERI MESTO
               </div>
@@ -329,7 +329,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="compare-card">
-              <img src="/renders/pariz-ajfel.png" alt="5 uglova i besplatan 360° 3D pregled" className="compare-img" />
+              <img src="/renders/pariz-ajfel.jpg" alt="5 uglova i besplatan 360° 3D pregled" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
                 02 · 5 UGLOVA + 360° 3D
               </div>
@@ -343,7 +343,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             </div>
 
             <div className="compare-card">
-              <img src="/renders/hero-beograd.png" alt="Ručna izrada u Srbiji" className="compare-img" />
+              <img src="/renders/hero-pariz.jpg" alt="Ručna izrada u Srbiji" className="compare-img" />
               <div className="mono" style={{ fontSize: 11, color: 'var(--shop-terracotta)', marginBottom: 6 }}>
                 03 · RUČNA IZRADA U SRBIJI
               </div>
@@ -391,7 +391,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
             <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <div>
                 <img
-                  src="/renders/compare-04mm.png"
+                  src="/renders/compare-04mm.jpg"
                   alt="Mat bela maketa u crnom ramu"
                   style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', border: '1px solid var(--shop-line)', marginBottom: 14 }}
                 />

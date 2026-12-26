@@ -477,7 +477,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     const matched = CURATED_LOCATIONS.find(
       (loc) => Math.abs(loc.lat - center.lat) < 0.004 && Math.abs(loc.lon - center.lon) < 0.004
     );
-    const thumb = previewShots?.shots?.[0]?.dataUrl || matched?.renderImage || '/renders/hero-beograd.png';
+    const thumb = previewShots?.shots?.[0]?.dataUrl || matched?.renderImage || '/renders/hero-pariz.jpg';
     onAddToCart({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       locationTitle,

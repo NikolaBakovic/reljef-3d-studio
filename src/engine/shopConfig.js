@@ -14,7 +14,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Najpopularnije u Srbiji',
     description: 'Spoj dve reke sa spuštenim koritom za plavi papir, reljefna greda tvrđave i beogradski blokovi starog grada.',
-    renderImage: '/renders/beograd-kalemegdan.png',
+    renderImage: '/renders/beograd-kalemegdan.jpg',
   },
   {
     id: 'beograd-hram',
@@ -29,7 +29,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Arhitektonski fokus',
     description: 'Centralna kupola Vračara sa parkovskim stazama, drvoredima i pravilnom geometrijom okolnih ulica.',
-    renderImage: '/renders/beograd-hram.png',
+    renderImage: '/renders/beograd-hram.jpg',
   },
   {
     id: 'novi-sad',
@@ -44,7 +44,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Staro jezgro',
     description: 'Prepoznatljivi zvonik Katedrale Imena Marijinog i čista geometrija ulica starog jezgra Novog Sada.',
-    renderImage: '/renders/novi-sad.png',
+    renderImage: '/renders/novi-sad.jpg',
   },
   {
     id: 'pariz-ajfel',
@@ -59,7 +59,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Klasik kolekcije',
     description: 'Silueta Ajfelovog tornja, Marsova polja sa krošnjama i most Pont d’Iéna preko Sene.',
-    renderImage: '/renders/pariz-ajfel.png',
+    renderImage: '/renders/pariz-ajfel.jpg',
   },
   {
     id: 'milano-duomo',
@@ -74,7 +74,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Detalji katedrale',
     description: 'Precizno poravnata katedrala Duomo di Milano u srcu istorijskog milanskog trga.',
-    renderImage: '/renders/milano-duomo.png',
+    renderImage: '/renders/milano-duomo.jpg',
   },
   {
     id: 'rim-koloseum',
@@ -89,7 +89,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'Antička arhitektura',
     description: 'Antički amfiteatar okružen karakterističnim rimskim blokovima i gradskim parkovima.',
-    renderImage: '/renders/rim-koloseum.png',
+    renderImage: '/renders/rim-koloseum.jpg',
   },
   {
     id: 'kotor',
@@ -104,7 +104,7 @@ export const CURATED_LOCATIONS = [
     defaultStyle: 'monochrome',
     tag: 'More i zidine',
     description: 'Srednjovekovni kameni blokovi pod strmim liticama Lovćena i mirno plavetnilo zaliva.',
-    renderImage: '/renders/kotor.png',
+    renderImage: '/renders/kotor.jpg',
   },
 ];
 
