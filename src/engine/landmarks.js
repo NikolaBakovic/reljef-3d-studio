@@ -27,6 +27,76 @@ function makeDome(rx, ry, rz, x = 0, y = 0, z = 0, segs = 28) {
   return g;
 }
 
+function makeStadiumExtrude(lengthX, widthZ, heightY, yBottom = 0, cx = 0, cz = 0, segs = 20) {
+  const r = widthZ / 2;
+  const halfStraight = Math.max(0, (lengthX - widthZ) / 2);
+  const shape = new THREE.Shape();
+  shape.absarc(halfStraight, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  shape.absarc(-halfStraight, 0, r, Math.PI / 2, (Math.PI * 3) / 2, false);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: heightY, bevelEnabled: false, curveSegments: segs });
+  g.rotateX(-Math.PI / 2);
+  g.translate(cx, yBottom, cz);
+  return g;
+}
+
+function makeMansardDome(wX, wZ, h, yBottom, cx, cz, topRatio = 0.56) {
+  const levels = [
+    { t: 0.0, s: 1.0 },
+    { t: 0.32, s: 0.96 },
+    { t: 0.68, s: 0.80 },
+    { t: 1.0, s: topRatio },
+  ];
+  const hx = wX / 2;
+  const hz = wZ / 2;
+  const rings = levels.map(({ t, s }) => {
+    const y = yBottom + t * h;
+    const x = hx * s;
+    const z = hz * s;
+    return [
+      [cx + x, y, cz - z],
+      [cx - x, y, cz - z],
+      [cx - x, y, cz + z],
+      [cx + x, y, cz + z],
+    ];
+  });
+  const pos = [];
+  const pushTri = (a, b, c) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i];
+    const r1 = rings[i + 1];
+    for (let j = 0; j < 4; j++) {
+      const k = (j + 1) % 4;
+      pushTri(r0[j], r0[k], r1[k]);
+      pushTri(r0[j], r1[k], r1[j]);
+    }
+  }
+  // Bottom cap (-Y) and top cap (+Y)
+  const b0 = rings[0];
+  pushTri(b0[0], b0[2], b0[1]);
+  pushTri(b0[0], b0[3], b0[2]);
+  const t0 = rings[rings.length - 1];
+  pushTri(t0[0], t0[1], t0[2]);
+  pushTri(t0[0], t0[2], t0[3]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
+function makePitchedRoof(lenX, widthZ, heightY, yBottom, cx, cz) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-widthZ / 2, 0);
+  shape.lineTo(widthZ / 2, 0);
+  shape.lineTo(0, heightY);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: lenX, bevelEnabled: false });
+  g.rotateY(Math.PI / 2);
+  g.translate(cx - lenX / 2, yBottom, cz);
+  return g;
+}
+
 function makeCross(heightM, x = 0, baseY = 0, z = 0) {
   const t = Math.max(heightM * 0.14, 1.1);
   const v = makeBox(t, heightM, t, x, baseY + heightM * 0.48, z);
@@ -295,64 +365,91 @@ function buildCrkvaSvetogMarkaMeters() {
 }
 
 /**
- * KULA BEOGRAD (Belgrade Waterfront — iconic 168m St. Regis twisting hourglass tower)
- * Exact OSM layout: podium way/670824807 (87 x 43m, rot=63.6°), tower way/933848544 offset (-23.8, -0.5)
- * - Stepped St. Regis riverside podium with entry colonnade groove & roof terrace parapet
- * - Flared structural base skirt transitioning into 90-degree twisting rounded-superellipse shaft
- * - 12 sculpted helical structural fins (thick enough for crisp 0.4mm FDM print)
- * - Cantilevered crown observatory ring & stepped rooftop mechanical lantern (168m total)
+ * KULA BEOGRAD (Belgrade Waterfront, 168m SOM St. Regis twisting tower)
+ * Rebuilt directly from Google Earth 3D reference angles (SW, NW, ENE, Nadir).
+ * Local frame at rotationDeg=63.6°:
+ *   +X = NNE (along Sava riverfront toward Kalemegdan / oval podium nose)
+ *   -X = SSW (toward Galerija Mall / skybridge)
+ *   -Z = WNW (Sava River)
+ *   +Z = ESE (inland)
  */
 function buildKulaBeogradMeters() {
   const parts = [];
 
-  // 1. Stepped St. Regis podium centered at (0, 0) (matches way/670824807: 87 x 43m)
-  parts.push(makeBox(85, 5.5, 41, 0, 2.75, 0));
-  parts.push(makeBox(82, 4.5, 38, 0, 7.75, 0));
-  // Subtle recessed colonnade reveal band + cantilevered podium cornice
-  parts.push(makeBox(79, 2.2, 35, 0, 11.1, 0));
-  parts.push(makeBox(83.5, 1.8, 39.5, 0, 13.1, 0));
-  // Stepped hotel mezzanine terrace flanking the tower base
-  parts.push(makeBox(48, 5.0, 32, -16, 16.5, 0));
-  parts.push(makeBox(36, 3.0, 28, -21, 19.8, 0));
+  // 1. Streamlined oval/stadium St. Regis podium (matching Shots 2, 4, 5)
+  // Recessed dark lower wall + printable chamfered lip + crisp overhanging white roof fascia
+  parts.push(makeStadiumExtrude(88, 38, 9.6, 0, 0, 0, 24));
+  parts.push(makeStadiumExtrude(90.5, 40.5, 1.0, 9.2, 0, 0, 24));
+  parts.push(makeStadiumExtrude(93, 43, 2.5, 10.0, 0, 0, 24));
+  // Rectangular raised skylight/penthouse centered on NNE podium terrace
+  parts.push(makeBox(22, 2.8, 17, 19, 13.8, 0));
+  // Subtle roof parapet rim around skylight block
+  parts.push(makeBox(23.2, 0.8, 18.2, 19, 15.1, 0));
+  // Enclosed pedestrian skybridge stub heading SSW toward Galerija Mall (grounded pier)
+  parts.push(makeBox(12, 4.4, 6.2, -45.5, 9.6, 0));
+  parts.push(makeBox(3.4, 7.6, 5.2, -49.2, 3.8, 0));
 
-  // Tower centerline offset matching real OSM way/933848544 inside way/670824807
-  const tx = -23.8;
-  const tz = -0.5;
-
-  // 2. Flared structural base collar anchoring tower seamlessly to podium
-  parts.push(makeCyl(17.5, 21.0, 8.0, 28, tx, 20.0, tz));
-
-  // 3. Smooth watertight 90° twisted hourglass loft (y = 14m -> 161m)
-  const rings = 28;
-  const segs = 32;
-  const ringVerts = [];
-  const towerProfile = (t) => {
-    const y = 14 + t * 147;
-    // Pinched waist around t=0.45, graceful flared base & broad shoulder crown
-    const waist = 1 - 0.16 * Math.sin(Math.pow(t, 0.92) * Math.PI);
-    const flareBot = t < 0.12 ? 1 + (1 - t / 0.12) * 0.14 : 1;
-    const rx = (21.5 - t * 3.0) * waist * flareBot;
-    const rz = (12.2 + t * 1.8) * waist * flareBot;
-    const twist = t * (Math.PI / 2);
-    return { y, rx, rz, twist };
+  // 2. Iconic 168m SOM twisting rounded-rectangle tower (NO fins, NO stacked cylinder crown)
+  // Lower straight hotel slab (y=0..42m) parallel to Sava riverfront ->
+  // concentrated smoothstep 90° CCW S-twist (y=42..94m) ->
+  // upper straight wider residential slab (y=94..168m) perpendicular to Sava riverfront.
+  const smoothstep = (e0, e1, x) => {
+    const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return u * u * (3 - 2 * u);
   };
 
-  for (let ir = 0; ir <= rings; ir++) {
-    const t = ir / rings;
-    const { y, rx, rz, twist } = towerProfile(t);
-    const cosT = Math.cos(twist);
-    const sinT = Math.sin(twist);
+  const rings = 96;
+  const segs = 56;
+  const towerHeight = 168;
+  const wellBottomY = 162.5;
+  const parapetInset = 3.2;
 
+  const towerProfile = (y) => {
+    const w = smoothstep(42, 94, y);
+    // CCW rotation viewed from above: +X (NNE) rotates toward -Z (WNW / Sava River)
+    const theta = w * (Math.PI / 2);
+    // Asymmetric shift: SSW edge stays nearly flush while NNE edge sweeps sharply inward
+    const cx = -20.0 - 6.0 * w;
+    // Slight WNW riverfront shift matching Shot 5 nadir footprint
+    const cz = -2.5 * w;
+    const waist = 1 - 0.055 * Math.sin(w * Math.PI);
+    const topTaper = 1 - 0.045 * smoothstep(138, 168, y);
+    const topChamfer = 1 - 0.015 * smoothstep(164, 168, y);
+    // Subtle sculpted horizontal accent band at upper observation gallery (no harsh zebra stripes)
+    const crownReveal = y >= 153 && y <= 159 ? 0.992 : 1;
+    const spandrel = y >= 16 && y <= 152 ? 1 + 0.0045 * Math.cos(((y - 16) / 6.0) * Math.PI * 2) : 1;
+    const rx = (22.0 + 2.0 * w) * waist * topTaper * topChamfer * crownReveal * spandrel;
+    const rz = (12.0 + 2.0 * w) * waist * topTaper * topChamfer * crownReveal * spandrel;
+    return { y, cx, cz, theta, rx, rz };
+  };
+
+  const makeRing = (info, inset = 0) => {
+    const cosT = Math.cos(info.theta);
+    const sinT = Math.sin(info.theta);
+    const rx = Math.max(2, info.rx - inset);
+    const rz = Math.max(2, info.rz - inset);
     const ring = [];
     for (let is = 0; is < segs; is++) {
       const phi = (is / segs) * Math.PI * 2;
-      const cx = Math.cos(phi);
-      const sz = Math.sin(phi);
-      const lx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.50) * rx;
-      const lz = -Math.sign(sz) * Math.pow(Math.abs(sz), 0.50) * rz;
-      ring.push([tx + lx * cosT - lz * sinT, y, tz + lx * sinT + lz * cosT]);
+      const c = Math.cos(phi);
+      const s = Math.sin(phi);
+      // Rounded-rectangle superellipse (exp=0.44) matching SOM smooth curved corners
+      const lx = Math.sign(c) * Math.pow(Math.abs(c), 0.44) * rx;
+      const lz = -Math.sign(s) * Math.pow(Math.abs(s), 0.44) * rz;
+      // Pure CCW rotation in XZ viewed from +Y (det = +1)
+      ring.push([
+        info.cx + lx * cosT + lz * sinT,
+        info.y,
+        info.cz - lx * sinT + lz * cosT,
+      ]);
     }
-    ringVerts.push(ring);
+    return ring;
+  };
+
+  const ringVerts = [];
+  for (let ir = 0; ir <= rings; ir++) {
+    const y = (ir / rings) * towerHeight;
+    ringVerts.push(makeRing(towerProfile(y), 0));
   }
 
   const positions = [];
@@ -360,218 +457,204 @@ function buildKulaBeogradMeters() {
     positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
   };
 
+  // Outer tower skin (outward winding verified: (b-a) x (d-a) points outward)
   for (let ir = 0; ir < rings; ir++) {
     const r0 = ringVerts[ir];
     const r1 = ringVerts[ir + 1];
     for (let is = 0; is < segs; is++) {
       const next = (is + 1) % segs;
-      const a = r0[is];
-      const b = r0[next];
-      const c = r1[is];
-      const d = r1[next];
-      pushTri(a, b, d);
-      pushTri(a, d, c);
+      pushTri(r0[is], r0[next], r1[next]);
+      pushTri(r0[is], r1[next], r1[is]);
     }
   }
 
-  // Watertight bottom & top caps
-  const botCenter = [tx, 14, tz];
-  const topCenter = [tx, 161, tz];
+  // Watertight bottom cap at y=0 (normal -Y)
+  const botInfo = towerProfile(0);
+  const botCenter = [botInfo.cx, 0, botInfo.cz];
   const botRing = ringVerts[0];
-  const topRing = ringVerts[rings];
   for (let is = 0; is < segs; is++) {
     const next = (is + 1) % segs;
     pushTri(botCenter, botRing[next], botRing[is]);
-    pushTri(topCenter, topRing[is], topRing[next]);
+  }
+
+  // Recessed crown parapet rim + mechanical roof well (matching Shots 3 & 5)
+  const topOuterInfo = towerProfile(towerHeight);
+  const topOuter = ringVerts[rings];
+  const topInner = makeRing(topOuterInfo, parapetInset);
+  const wellBotInfo = { ...topOuterInfo, y: wellBottomY };
+  const wellBot = makeRing(wellBotInfo, parapetInset);
+  const wellCenter = [topOuterInfo.cx, wellBottomY, topOuterInfo.cz];
+
+  for (let is = 0; is < segs; is++) {
+    const next = (is + 1) % segs;
+    // Top parapet lip (normal +Y)
+    pushTri(topOuter[is], topOuter[next], topInner[next]);
+    pushTri(topOuter[is], topInner[next], topInner[is]);
+    // Inner parapet wall dropping to recessed deck (normal inward)
+    pushTri(topInner[is], topInner[next], wellBot[next]);
+    pushTri(topInner[is], wellBot[next], wellBot[is]);
+    // Recessed roof well floor (normal +Y)
+    pushTri(wellCenter, wellBot[is], wellBot[next]);
   }
 
   const loft = new THREE.BufferGeometry();
   loft.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   parts.push(loft);
 
-  // 4. 12 sculptural helical structural ribs/fins following the 90° twist (robust >= 1.6m thick)
-  const finCount = 12;
-  const finSteps = 14;
-  for (let fi = 0; fi < finCount; fi++) {
-    const phi = (fi / finCount) * Math.PI * 2;
-    const cx = Math.cos(phi);
-    const sz = Math.sin(phi);
-    for (let si = 0; si < finSteps; si++) {
-      const t0 = si / finSteps;
-      const t1 = (si + 1) / finSteps;
-      const p0Info = towerProfile(t0);
-      const p1Info = towerProfile(t1);
-      const mkPt = (info) => {
-        const lx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.50) * (info.rx + 0.55);
-        const lz = -Math.sign(sz) * Math.pow(Math.abs(sz), 0.50) * (info.rz + 0.55);
-        return new THREE.Vector3(
-          tx + lx * Math.cos(info.twist) - lz * Math.sin(info.twist),
-          info.y,
-          tz + lx * Math.sin(info.twist) + lz * Math.cos(info.twist)
-        );
-      };
-      const a = mkPt(p0Info);
-      const b = mkPt(p1Info);
-      const dir = b.clone().sub(a);
-      const fin = new THREE.BoxGeometry(1.7, dir.length() + 1.0, 1.9);
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      fin.applyQuaternion(q);
-      const mid = a.clone().add(b).multiplyScalar(0.5);
-      fin.translate(mid.x, mid.y, mid.z);
-      parts.push(fin);
-    }
-  }
-
-  // 5. Crown observatory ring + recessed mechanical lantern parapet (total height ~168.5m)
-  parts.push(makeCyl(16.8, 15.8, 2.2, 28, tx, 161.2, tz));
-  parts.push(makeCyl(17.6, 17.2, 1.8, 28, tx, 163.2, tz));
-  parts.push(makeCyl(13.2, 14.0, 3.6, 24, tx, 165.4, tz));
-  parts.push(makeCyl(9.0, 10.2, 1.8, 20, tx, 167.6, tz));
+  // 3. Compact rooftop HVAC/mechanical enclosures inside recessed crown well (stay below 168m rim)
+  parts.push(makeBox(11.0, 3.6, 15.0, topOuterInfo.cx, wellBottomY + 1.8, topOuterInfo.cz - 7.5));
+  parts.push(makeBox(10.0, 3.2, 12.0, topOuterInfo.cx, wellBottomY + 1.6, topOuterInfo.cz + 8.5));
 
   return mergeBufferGeometries(parts);
 }
 
 /**
- * SPOMENIK KNEZU MIHAILU "KONJ" (Trg Republike, Beograd — way/392952280)
- * Iconic 1882 equestrian monument facing SE (+X in local frame, rotated -48°):
- * - Stepped granite octagon/rectangle platform (9.2 x 6.8m)
- * - Tall bronze relief plinth with cornice collar & corner moldings
- * - Solid print-ready sculpted horse + Prince Mihailo rider silhouette pointing SE
+ * SPOMENIK KNEZU MIHAILU "KONJ" (Trg Republike, Beograd, way/392952280)
+ * Refined from Google Earth 3D Shots C & D:
+ * - Octagonal stepped white granite terrace
+ * - Crisp tall rectangular bronze-relief pedestal with cornice
+ * - Solid print-ready sculpted horse + Prince Mihailo rider pointing SE (+X at rot=-48°)
  */
 function buildSpomenikKnezuMihailuMeters() {
   const parts = [];
 
-  // 1. Stepped granite base platform
-  parts.push(makeBox(9.2, 0.9, 6.8, 0, 0.45, 0));
-  parts.push(makeBox(7.8, 1.1, 5.4, 0, 1.35, 0));
-  parts.push(makeBox(6.2, 1.0, 4.2, 0, 2.3, 0));
+  // 1. Stepped octagonal white stone terrace
+  parts.push(makeCyl(5.6, 6.0, 0.7, 8, 0, 0.35, 0));
+  parts.push(makeCyl(4.6, 5.0, 0.8, 8, 0, 1.05, 0));
+  parts.push(makeBox(4.8, 0.6, 3.4, 0, 1.65, 0));
 
   // 2. Vertical relief plinth shaft + top cornice slab
-  parts.push(makeBox(4.8, 3.4, 3.1, 0, 4.4, 0));
-  parts.push(makeBox(5.5, 0.7, 3.7, 0, 6.3, 0));
-  parts.push(makeBox(4.9, 0.4, 3.2, 0, 6.8, 0));
+  parts.push(makeBox(3.8, 4.6, 2.4, 0, 4.15, 0));
+  parts.push(makeBox(4.4, 0.6, 3.0, 0, 6.65, 0));
+  parts.push(makeBox(4.0, 0.35, 2.6, 0, 7.05, 0));
 
-  // 3. Sculpted bronze equestrian silhouette facing +X (SE at rotationDeg = -48°)
-  // Horse barrel body (solid horizontal capsule-like core)
-  const horseBody = new THREE.CylinderGeometry(1.05, 1.15, 3.6, 12);
+  // 3. Sculpted equestrian silhouette facing +X (SE at rotationDeg = -48°, total ~11.2m)
+  const horseBody = new THREE.CylinderGeometry(0.92, 0.98, 3.1, 12);
   horseBody.rotateZ(Math.PI / 2);
-  horseBody.translate(-0.1, 8.85, 0);
+  horseBody.translate(-0.05, 8.85, 0);
   parts.push(horseBody);
-  // Horse chest & haunches
-  parts.push(makeCyl(1.05, 1.05, 1.1, 10, 1.5, 8.85, 0));
-  parts.push(makeCyl(1.12, 1.08, 1.1, 10, -1.7, 8.8, 0));
-  // 4 sturdy legs solidly anchored into cornice (print-ready thickness)
+  parts.push(makeCyl(0.9, 0.9, 0.95, 10, 1.35, 8.85, 0));
+  parts.push(makeCyl(0.96, 0.94, 0.95, 10, -1.45, 8.8, 0));
+  // 4 sturdy legs solidly anchored into cornice (print-ready radius >= 0.35m)
   for (const [lx, lz] of [
-    [1.35, 0.62],
-    [1.35, -0.62],
-    [-1.45, 0.62],
-    [-1.45, -0.62],
+    [1.18, 0.56],
+    [1.18, -0.56],
+    [-1.26, 0.56],
+    [-1.26, -0.56],
   ]) {
-    parts.push(makeCyl(0.32, 0.36, 2.1, 8, lx, 7.8, lz));
+    parts.push(makeCyl(0.35, 0.38, 1.85, 8, lx, 7.85, lz));
   }
-  // Proud arched neck & head facing +X
-  const neck = new THREE.CylinderGeometry(0.55, 0.85, 1.9, 10);
+  const neck = new THREE.CylinderGeometry(0.48, 0.72, 1.65, 10);
   neck.rotateZ(-0.42);
-  neck.translate(1.95, 9.75, 0);
+  neck.translate(1.75, 9.65, 0);
   parts.push(neck);
-  const head = new THREE.BoxGeometry(1.25, 0.68, 0.68);
+  const head = new THREE.BoxGeometry(1.1, 0.6, 0.62);
   head.rotateZ(-0.35);
-  head.translate(2.55, 10.45, 0);
+  head.translate(2.28, 10.25, 0);
   parts.push(head);
-  // Solid sculpted tail anchored to haunches
-  const tail = new THREE.CylinderGeometry(0.28, 0.42, 1.7, 8);
+  const tail = new THREE.CylinderGeometry(0.30, 0.38, 1.5, 8);
   tail.rotateZ(0.35);
-  tail.translate(-2.35, 8.2, 0);
+  tail.translate(-2.05, 8.2, 0);
   parts.push(tail);
 
-  // 4. Prince Mihailo rider silhouette + signature raised right arm pointing SE (+X)
-  parts.push(makeCyl(0.62, 0.72, 1.5, 10, -0.1, 10.25, 0)); // torso
-  parts.push(makeCyl(0.36, 0.44, 0.45, 10, -0.1, 11.15, 0)); // collar
-  const riderHead = new THREE.SphereGeometry(0.42, 10, 8);
-  riderHead.translate(-0.1, 11.6, 0);
+  // 4. Prince Mihailo rider silhouette + raised right arm pointing SE (+X)
+  parts.push(makeCyl(0.55, 0.64, 1.25, 10, -0.05, 10.05, 0));
+  const riderHead = new THREE.SphereGeometry(0.38, 10, 8);
+  riderHead.translate(-0.05, 10.92, 0);
   parts.push(riderHead);
-  // Raised right arm pointing forward-right toward Stambol (SE)
-  const arm = new THREE.CylinderGeometry(0.22, 0.28, 1.65, 8);
+  const arm = new THREE.CylinderGeometry(0.26, 0.30, 1.4, 8);
   arm.rotateZ(-1.12);
-  arm.translate(0.75, 10.95, 0.45);
+  arm.translate(0.7, 10.55, 0.42);
   parts.push(arm);
 
   return mergeBufferGeometries(parts);
 }
 
 /**
- * NARODNI MUZEJ SRBIJE (Trg Republike, Beograd — way/23067279)
- * Classical symmetrical palace (62m depth along X, 50m width along Z),
- * with grand pedimented entrance portico on +X facing Konj & Trg Republike:
- * - Stepped podium + flanking symmetrical wings + roof parapet
- * - Grand projecting 6-column portico + entablature + triangular pediment (+X face)
- * - 4 corner pavilion cupolas + central tall ribbed dome & lantern (~34m)
+ * NARODNI MUZEJ SRBIJE (Trg Republike, Beograd, way/23067279)
+ * Rebuilt directly from Google Earth 3D Shots C & D:
+ * - Front grand facade (+X facing SE / Konj) with 3 copper mansard/bell domes in FRONT ROW ONLY
+ * - Shallow projecting 4-column central entrance pavilion (no oversized temple triangle)
+ * - Rear U-shaped courtyard wings with pitched roofs + central inner glass-atrium pitched hall
  */
 function buildNarodniMuzejMeters() {
   const parts = [];
 
-  // 1. Stepped stone podium
-  parts.push(makeBox(62, 2.8, 50, 0, 1.4, 0));
-  parts.push(makeBox(60, 1.4, 48, 0, 3.2, 0));
+  // 1. Ground rusticated base plinth (64m depth along X, 56m width along Z)
+  parts.push(makeBox(64, 3.2, 56, 0, 1.6, 0));
 
-  // 2. Main classical block & projecting corner pavilions
-  parts.push(makeBox(56, 17.5, 44, 0, 12.2, 0));
-  parts.push(makeBox(58.5, 1.6, 46.5, 0, 21.0, 0)); // cornice
+  // 2. Grand front facade wing (x = +12..+30, width Z = 54) + continuous classical cornice
+  parts.push(makeBox(18, 16.3, 54, 21, 11.35, 0));
+  parts.push(makeBox(19.6, 1.5, 55.6, 21, 20.25, 0));
+  // Subtle pitched mansard crest behind front parapet (ridge along Z, width 50m)
+  const frontRoof = makePitchedRoof(50, 14, 2.2, 20.5, 0, 0);
+  frontRoof.rotateY(Math.PI / 2);
+  frontRoof.translate(21, 0, 0);
+  parts.push(frontRoof);
 
-  for (const sx of [-23, 23]) {
-    for (const sz of [-17.5, 17.5]) {
-      parts.push(makeBox(13, 19.2, 13, sx, 13.0, sz));
-      parts.push(makeBox(14.2, 1.5, 14.2, sx, 22.8, sz));
-      // Corner pavilion cupolas
-      parts.push(makeCyl(3.9, 4.3, 2.6, 14, sx, 24.6, sz));
-      parts.push(makeDome(4.0, 3.8, 4.0, sx, 25.8, sz, 16));
-      parts.push(makeCyl(0.65, 1.0, 2.4, 8, sx, 30.2, sz));
-    }
+  // 3. Rear U-shaped perimeter wings (x = -30..+12) with pitched/hipped roofs
+  // Left & right flank wings (z = ±21, width 12m)
+  for (const sz of [-21, 21]) {
+    parts.push(makeBox(42, 15.3, 12, -9, 10.85, sz));
+    parts.push(makeBox(43.2, 1.2, 13.2, -9, 18.8, sz));
+    parts.push(makePitchedRoof(42, 12, 3.0, 19.0, -9, sz));
   }
+  // Rear closing wing (x = -24, depth 12m, z = -27..+27)
+  parts.push(makeBox(12, 15.3, 54, -24, 10.85, 0));
+  parts.push(makeBox(13.2, 1.2, 55.2, -24, 18.8, 0));
+  const rearRoof = makePitchedRoof(54, 12, 3.0, 19.0, 0, 0);
+  rearRoof.rotateY(Math.PI / 2);
+  rearRoof.translate(-24, 0, 0);
+  parts.push(rearRoof);
 
-  // 3. Grand projecting entrance portico on +X face (directly facing Konj & Trg Republike)
-  parts.push(makeBox(8.5, 3.4, 24, 30.5, 4.0, 0)); // entrance stairs podium
-  for (let i = 0; i < 6; i++) {
-    const cz = -9.5 + i * 3.8;
-    parts.push(makeCyl(0.95, 1.1, 13.2, 10, 32.6, 12.0, cz));
+  // 4. Inner courtyard podium fill (prevents deep FDM slot) + central raised glass-atrium pitched hall
+  parts.push(makeBox(36, 13.5, 34, -4, 6.75, 0));
+  parts.push(makeBox(20, 14.3, 26, -2, 10.35, 0));
+  const atriumRoof = makePitchedRoof(26, 20, 3.2, 17.3, 0, 0);
+  atriumRoof.rotateY(Math.PI / 2);
+  atriumRoof.translate(-2, 0, 0);
+  parts.push(atriumRoof);
+
+  // 5. Shallow projecting front entrance pavilion (+X face, z = -10..+10)
+  // Core wall setback + 4 sturdy classical columns + entablature & attic parapet (NO Greek triangle)
+  parts.push(makeBox(5.0, 18.3, 20, 29.5, 10.75, 0));
+  parts.push(makeBox(3.4, 3.2, 21.6, 31.0, 2.2, 0)); // stepped entry stairs base
+  for (const cz of [-6.6, -2.2, 2.2, 6.6]) {
+    parts.push(makeCyl(0.85, 1.0, 13.3, 12, 31.6, 10.85, cz));
   }
-  parts.push(makeBox(9.0, 2.4, 25.2, 30.5, 19.5, 0)); // entablature
-  const pedShape = new THREE.Shape();
-  pedShape.moveTo(-12.8, 0);
-  pedShape.lineTo(12.8, 0);
-  pedShape.lineTo(0, 5.2);
-  pedShape.closePath();
-  const ped = new THREE.ExtrudeGeometry(pedShape, { depth: 8.6, bevelEnabled: false });
-  ped.rotateY(Math.PI / 2);
-  ped.translate(26.2, 20.6, 0);
-  parts.push(ped);
+  parts.push(makeBox(4.6, 2.2, 21.6, 30.8, 18.6, 0)); // entablature
+  parts.push(makeBox(5.4, 2.0, 21.0, 30.4, 21.2, 0)); // attic parapet
 
-  // 4. Central raised hall + square tambour + ribbed neoclassical dome (~34.5m)
-  parts.push(makeBox(22, 6.2, 22, 0, 23.6, 0));
-  parts.push(makeBox(24, 1.5, 24, 0, 26.6, 0));
-  parts.push(makeCyl(9.2, 9.8, 3.8, 20, 0, 28.8, 0));
-  parts.push(makeDome(9.4, 7.6, 9.4, 0, 30.6, 0, 24));
-  parts.push(makeCyl(1.4, 1.9, 2.4, 10, 0, 38.4, 0));
-  parts.push(makeCyl(0.65, 0.9, 2.0, 8, 0, 40.4, 0));
+  // 6. THREE front-row copper mansard/bell domes ONLY (ZERO rear domes, matching Shots C & D)
+  // Central dominant front dome positioned above front entrance bay (x = +22.5, z = 0)
+  parts.push(makeMansardDome(14, 16, 2.8, 21.0, 22.5, 0, 0.94));
+  parts.push(makeMansardDome(13.2, 15.2, 6.7, 23.8, 22.5, 0, 0.44));
+  parts.push(makeBox(6.6, 1.5, 7.6, 22.5, 31.25, 0)); // crest balustrade (~32m total)
+
+  // Two smaller front corner pavilion domes at x = +22.5, z = ±21.5
+  for (const sz of [-21.5, 21.5]) {
+    parts.push(makeBox(11.6, 21.2, 11.6, 22.5, 11.2, sz));
+    parts.push(makeMansardDome(11.0, 11.0, 2.2, 20.5, 22.5, sz, 0.95));
+    parts.push(makeMansardDome(10.6, 10.6, 5.1, 22.7, 22.5, sz, 0.42));
+    parts.push(makeBox(4.4, 1.0, 4.4, 22.5, 28.3, sz));
+  }
 
   return mergeBufferGeometries(parts);
 }
 
 /**
  * SAVA CENTAR — Main Brutalist Congress Hall (way/203161878, rot=57.6°)
- * Stojan Maksimović's iconic 1977 twin 45° sloped glass/concrete prism halls:
- * - Long stepped concrete terrace podium (~246 x 104m)
- * - Twin dramatic chamfered/sloped 45° concrete-ribbed glass prism pavilions
- * - Enclosed skybridge reaching toward Crowne Plaza (+Z / SE side, x=+58m)
+ * Rebuilt directly from Google Earth 3D Shots A & B:
+ * - ONE continuous sloped-wall concrete spine (216m) with flat roof parapet
+ * - Raised square rooftop skylight/penthouse near NNE end (+X)
+ * - Protruding SSW highway-end entrance box (-X)
+ * - Rhythmic stepped east loggia/terrace sawtooth wing (+Z flank)
+ * - Crowne Plaza skybridge at NNE end + 2 grounded courtyard walkways to Plava dvorana
  */
 function buildSavaCentarMeters() {
   const parts = [];
 
-  // 1. Long stepped concrete terrace base (aligned along X axis = NE-SW spine)
-  parts.push(makeBox(244, 4.2, 100, 0, 2.1, 0));
-  parts.push(makeBox(232, 3.2, 88, 0, 5.6, 0));
-
-  // Helper: brutalist trapezoidal 45° sloped prism hall extruded along X
+  // Helper: brutalist trapezoidal sloped prism hall extruded along X
   const addSlopedPrism = (lenX, botZ, topZ, baseY, heightY, cx, cz) => {
     const shape = new THREE.Shape();
     shape.moveTo(-botZ / 2, baseY);
@@ -585,30 +668,38 @@ function buildSavaCentarMeters() {
     parts.push(g);
   };
 
-  // 2. Twin iconic 45° sloped prism congress halls (east & west wings)
-  addSlopedPrism(98, 72, 42, 6.8, 17.5, -56, 0);
-  addSlopedPrism(98, 72, 42, 6.8, 17.5, 58, 0);
-  // Central connector lobby hall (slightly lower horizontal glass bridge spine)
-  parts.push(makeBox(38, 13.0, 56, 1, 13.0, 0));
-  // Signature brutalist horizontal concrete slab brise-soleils & overhang cornices
-  for (const cx of [-56, 58]) {
-    parts.push(makeBox(102, 1.8, 45, cx, 24.4, 0));
-    parts.push(makeBox(100, 1.4, 62, cx, 14.5, 0));
-    // Vertical structural concrete fins across sloped glass walls
-    for (let i = -3; i <= 3; i++) {
-      parts.push(makeBox(2.2, 17.0, 58, cx + i * 14, 15.2, 0));
-    }
-  }
-  // Low flanking corner entry pavilions on north & south flanks
-  parts.push(makeBox(42, 8.5, 22, -96, 9.8, 36));
-  parts.push(makeBox(46, 8.5, 22, 92, 9.8, -36));
+  // 1. Main continuous brutalist sloped-wall spine (x = -108..+108, z = -8)
+  addSlopedPrism(216, 62, 44, 0, 17.5, 0, -8);
+  // Crisp flat rooftop parapet rim & recessed roof deck visual step
+  parts.push(makeBox(216, 1.3, 45.2, 0, 18.15, -8));
 
-  // 3. Elevated enclosed skybridge connector reaching toward Crowne Plaza (+Z / SE)
-  // Supported cleanly on sturdy brutalist piers so zero parts float
-  parts.push(makeBox(11.5, 5.2, 60, 58, 11.8, 72));
-  parts.push(makeBox(13.0, 1.4, 62, 58, 14.8, 72));
-  for (const pz of [58, 86]) {
-    parts.push(makeBox(4.8, 10.5, 4.2, 58, 5.25, pz));
+  // Raised square rooftop skylight/penthouse near NNE end (+X)
+  parts.push(makeBox(26, 4.2, 24, 62, 20.4, -8));
+  parts.push(makeBox(27.5, 1.0, 25.5, 62, 22.4, -8));
+
+  // Protruding SSW highway-end entrance box (-X)
+  parts.push(makeBox(26, 12.5, 24, -112, 6.25, -8));
+  parts.push(makeBox(28, 1.6, 26, -112, 13.0, -8));
+
+  // 2. Stepped rhythmic east loggia/terrace wing (+Z flank, x = -96..+88, z = +16..+40)
+  parts.push(makeBox(184, 9.5, 26, -4, 4.75, 27));
+  // 10 rhythmic brutalist skylight/sawtooth bay pavilions along the east flank
+  for (let i = 0; i < 10; i++) {
+    const bx = -84 + i * 18;
+    parts.push(makeBox(11, 4.5, 22, bx, 11.75, 27));
+  }
+
+  // 3. Elevated enclosed skybridge reaching Crowne Plaza at NNE end (x = +62, z = +36..+104)
+  parts.push(makeBox(11, 5.2, 68, 62, 11.2, 70));
+  parts.push(makeBox(12.5, 1.2, 70, 62, 14.2, 70));
+  for (const pz of [56, 84]) {
+    parts.push(makeBox(5, 9.0, 4.5, 62, 4.5, pz));
+  }
+
+  // 4. Two grounded lower courtyard walkway bridges connecting Object A to Plava dvorana
+  for (const wx of [-26, -62]) {
+    parts.push(makeBox(10, 7.5, 42, wx, 3.75, 58));
+    parts.push(makeBox(11.4, 1.0, 42, wx, 7.9, 58));
   }
 
   return mergeBufferGeometries(parts);
@@ -616,39 +707,71 @@ function buildSavaCentarMeters() {
 
 /**
  * SAVA CENTAR — PLAVA DVORANA (Blue Hall auditorium wing, way/1384308588, rot=57.6°)
- * Separate entry so Crowne Plaza (way/203161795) stays 100% preserved as real OSM:
- * - Stepped amphitheater concrete podium (~82 x 138m)
- * - Sloped brutalist auditorium wedge roof rising toward main hall (-Z)
- * - Signature chamfered vertical concrete ribs
+ * Rebuilt directly from Google Earth 3D Shots A & B:
+ * - Stepped concrete podium (72 x 98m)
+ * - Dark-grey flat auditorium volume with rooftop parapet
+ * - Tall brutalist stage fly-tower (scenska kula, 28.5m) on NW courtyard corner
+ * - 45° sloped faceted corner glass foyer canopy wrapping South (-X) & East (+Z) corner
  */
 function buildSavaCentarPlavaDvoranaMeters() {
   const parts = [];
 
-  // 1. Wide brutalist auditorium podium
-  parts.push(makeBox(80, 4.8, 134, 0, 2.4, 0));
-  parts.push(makeBox(74, 4.2, 122, 0, 6.6, -2));
+  // 1. Stepped concrete podium
+  parts.push(makeBox(72, 5.0, 98, 0, 2.5, 0));
 
-  // 2. Monumental sloped wedge auditorium volume (higher at main hall end -Z, lower at stage +Z)
-  const shape = new THREE.Shape();
-  shape.moveTo(-54, 8.0);
-  shape.lineTo(54, 8.0);
-  shape.lineTo(50, 20.5);
-  shape.lineTo(-48, 30.0);
-  shape.closePath();
-  const wedge = new THREE.ExtrudeGeometry(shape, { depth: 62, bevelEnabled: false });
-  wedge.rotateY(Math.PI / 2);
-  wedge.translate(-31, 0, 0);
-  parts.push(wedge);
+  // 2. Main flat auditorium volume (top y = 20.0m) + crisp rooftop parapet border
+  parts.push(makeBox(54, 15.0, 66, 2, 12.5, -4));
+  parts.push(makeBox(55.4, 1.2, 67.4, 2, 19.6, -4));
 
-  // Brutalist concrete side ribs & crowning overhang parapet
-  for (let i = -2; i <= 2; i++) {
-    parts.push(makeBox(2.8, 22.0, 96, i * 15, 16.5, -2));
-  }
-  parts.push(makeBox(68, 2.0, 32, 0, 28.8, -32));
-  parts.push(makeBox(66, 1.8, 28, 0, 21.0, 36));
+  // 3. Tall brutalist stage fly-tower (scenska kula) on NW courtyard corner (+X, -Z)
+  parts.push(makeBox(24, 28.5, 28, 14, 14.25, -30));
+  parts.push(makeBox(25.6, 1.4, 29.6, 14, 27.9, -30));
 
-  // Neck connector toward Sava Centar main hall (-Z)
-  parts.push(makeBox(44, 12.5, 22, 0, 11.2, -62));
+  // 4. Iconic 45° sloped faceted corner glass foyer canopy wrapping South (-X) & East (+Z) corner
+  // Clean non-overlapping miter: southWedge covers z=+4..+28, eastWedge covers x=-14..+32,
+  // cornerGeo fills exact SE quadrant x=-36..-14, z=+28..+50 with outward-wound hip planes.
+  const southShape = new THREE.Shape();
+  southShape.moveTo(-36, 5.0);
+  southShape.lineTo(-14, 5.0);
+  southShape.lineTo(-14, 18.5);
+  southShape.closePath();
+  const southWedge = new THREE.ExtrudeGeometry(southShape, { depth: 24, bevelEnabled: false });
+  southWedge.translate(0, 0, 4);
+  parts.push(southWedge);
+
+  const eastShape = new THREE.Shape();
+  eastShape.moveTo(-50, 5.0);
+  eastShape.lineTo(-28, 5.0);
+  eastShape.lineTo(-28, 18.5);
+  eastShape.closePath();
+  const eastWedge = new THREE.ExtrudeGeometry(eastShape, { depth: 46, bevelEnabled: false });
+  eastWedge.rotateY(Math.PI / 2);
+  eastWedge.translate(-14, 0, 0);
+  parts.push(eastWedge);
+
+  // Clean watertight SE corner hip pyramid (x=-36..-14, z=+28..+50, apex at inner corner (-14, 18.5, 28))
+  const c0 = [-36, 5, 50];
+  const c1 = [-14, 5, 50];
+  const c2 = [-14, 5, 28];
+  const c3 = [-36, 5, 28];
+  const apex = [-14, 18.5, 28];
+  const cp = [];
+  const pTri = (a, b, c) => cp.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  // East slope (+Z outward) & South slope (-X outward)
+  pTri(c0, c1, apex);
+  pTri(c3, c0, apex);
+  // Inner backs closing seamlessly against eastWedge & southWedge
+  pTri(c1, c2, apex);
+  pTri(c2, c3, apex);
+  // Bottom cap (-Y outward)
+  pTri(c0, c3, c2);
+  pTri(c0, c2, c1);
+  const cornerGeo = new THREE.BufferGeometry();
+  cornerGeo.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+  parts.push(cornerGeo);
+
+  // Crisp outer base skirt under corner canopy grounding it into podium
+  parts.push(makeBox(24, 5.2, 44, -24, 2.6, 26));
 
   return mergeBufferGeometries(parts);
 }
@@ -940,9 +1063,9 @@ export const LANDMARK_REGISTRY = [
     lat: 44.805446,
     lon: 20.446733,
     rotationDeg: 63.6,
-    clearRadiusMeters: 50,
-    clearHalfX: 46,
-    clearHalfZ: 25,
+    clearRadiusMeters: 52,
+    clearHalfX: 48,
+    clearHalfZ: 26,
     buildMeters: buildKulaBeogradMeters,
   },
   {
@@ -960,9 +1083,9 @@ export const LANDMARK_REGISTRY = [
     lat: 44.816776,
     lon: 20.459662,
     rotationDeg: -49.6,
-    clearRadiusMeters: 36,
-    clearHalfX: 33,
-    clearHalfZ: 27,
+    clearRadiusMeters: 38,
+    clearHalfX: 34,
+    clearHalfZ: 30,
     buildMeters: buildNarodniMuzejMeters,
   },
   {
@@ -971,9 +1094,9 @@ export const LANDMARK_REGISTRY = [
     lat: 44.809167,
     lon: 20.431882,
     rotationDeg: 57.6,
-    clearRadiusMeters: 132,
-    clearHalfX: 132,
-    clearHalfZ: 58,
+    clearRadiusMeters: 122,
+    clearHalfX: 122,
+    clearHalfZ: 54,
     buildMeters: buildSavaCentarMeters,
   },
   {
@@ -982,9 +1105,9 @@ export const LANDMARK_REGISTRY = [
     lat: 44.808181,
     lon: 20.432937,
     rotationDeg: 57.6,
-    clearRadiusMeters: 74,
-    clearHalfX: 46,
-    clearHalfZ: 74,
+    clearRadiusMeters: 62,
+    clearHalfX: 44,
+    clearHalfZ: 56,
     buildMeters: buildSavaCentarPlavaDvoranaMeters,
   },
   {
