@@ -41,6 +41,9 @@ export default function Footer({ onNavigate }) {
             <button className="footer-link" onClick={() => onNavigate('/o-nama')}>
               O nama i proizvodnji
             </button>
+            <button className="footer-link" onClick={() => onNavigate('/investitori')}>
+              Za investitore (B2B)
+            </button>
             <button className="footer-link" onClick={() => onNavigate('/kontakt')}>
               Kontakt i posebni zahtevi
             </button>

@@ -408,7 +408,37 @@ function parseMetersTag(raw) {
   return val;
 }
 
-function estimateBuildingHeight(tags = {}) {
+function isConstructionTag(tags = {}) {
+  if (!tags) return false;
+  const b = String(tags.building || '').toLowerCase();
+  if (b === 'construction' || b === 'proposed') return true;
+  if (tags.construction || tags.proposed) return true;
+  if (tags.landuse === 'construction') return true;
+  return false;
+}
+
+const CONSTRUCTION_BUILDING_KINDS = new Set([
+  'yes',
+  'residential',
+  'apartments',
+  'commercial',
+  'office',
+  'retail',
+  'hotel',
+  'mixed_use',
+  'civic',
+  'public',
+  'tower',
+  'university',
+  'hospital',
+  'school',
+  'industrial',
+  'warehouse',
+  'construction',
+  'proposed',
+]);
+
+function estimateBuildingHeight(tags = {}, isConstruction = false) {
   const h = parseMetersTag(tags.height);
   if (h !== null && h >= 1.5 && h <= 900) return h;
 
@@ -416,6 +446,15 @@ function estimateBuildingHeight(tags = {}) {
   if (levels !== null && levels > 0 && levels <= 200) {
     const roofLevels = parseMetersTag(tags['roof:levels']) || 0;
     return Math.max(3.5, levels * 3.35 + roofLevels * 2.4 + 1.0);
+  }
+
+  if (isConstruction) {
+    const cType = String(tags.construction || tags.proposed || tags.building || '').toLowerCase();
+    if (cType === 'tower') return 32;
+    if (cType === 'office' || cType === 'commercial' || cType === 'hotel') return 28;
+    if (cType === 'apartments' || cType === 'residential' || cType === 'mixed_use') return 24;
+    if (cType === 'industrial' || cType === 'warehouse') return 18;
+    return 22;
   }
 
   const type = (tags.building || tags['building:part'] || '').toLowerCase();
@@ -466,7 +505,7 @@ function parseRoofDirection(raw) {
   return Number.isFinite(num) ? ((num % 360) + 360) % 360 : null;
 }
 
-function isNonSurfaceBuilding(tags = {}) {
+function isNonSurfaceBuilding(tags = {}, includeConstruction = false) {
   if (!tags) return false;
   if (
     tags.location === 'underground' ||
@@ -480,15 +519,24 @@ function isNonSurfaceBuilding(tags = {}) {
   const buildingTag = String(tags.building || '').toLowerCase();
   if (
     buildingTag === 'underground' ||
-    buildingTag === 'proposed' ||
     buildingTag === 'demolished' ||
-    buildingTag === 'razed' ||
-    buildingTag === 'construction'
+    buildingTag === 'razed'
   ) {
     return true;
   }
-  if ((tags.proposed || tags.construction) && !tags.building) {
-    return true;
+  if (!includeConstruction) {
+    if (buildingTag === 'proposed' || buildingTag === 'construction') {
+      return true;
+    }
+    if ((tags.proposed || tags.construction) && !tags.building) {
+      return true;
+    }
+  } else {
+    // Reject non-building proposed/construction items like proposed roads (e.g. proposed=secondary)
+    const cp = String(tags.proposed || tags.construction || '').toLowerCase();
+    if (!tags.building && cp && !CONSTRUCTION_BUILDING_KINDS.has(cp)) {
+      return true;
+    }
   }
 
   const explicitHeight = parseMetersTag(tags.height) || 0;
@@ -555,7 +603,8 @@ function makeCircleRing(cx, cy, radiusM, segs = 12) {
 }
 
 function extractBuildingMetadata(id, outer, holes, tags = {}) {
-  const height = estimateBuildingHeight(tags);
+  const isConstruction = isConstructionTag(tags);
+  const height = estimateBuildingHeight(tags, isConstruction);
   const minHeight = Math.min(parseMinHeight(tags), Math.max(0, height - 0.5));
   const rawRoofShape = (tags['roof:shape'] || tags['building:shape'] || '').toLowerCase().trim();
   const roofHeightTag = parseMetersTag(tags['roof:height']);
@@ -570,6 +619,7 @@ function extractBuildingMetadata(id, outer, holes, tags = {}) {
   const isPart = Boolean(tags['building:part'] && tags['building:part'] !== 'no');
   const partIsNo = tags['building:part'] === 'no';
   const hasExplicitHeight = Boolean(tags.height || tags['building:levels']);
+  const isLanduseConstruction = tags.landuse === 'construction' && !tags.building;
 
   return {
     id,
@@ -584,12 +634,14 @@ function extractBuildingMetadata(id, outer, holes, tags = {}) {
     roofOrientation: (tags['roof:orientation'] || '').toLowerCase() || null,
     isPart,
     partIsNo,
+    isConstruction,
+    isLanduseConstruction,
     hasExplicitHeight,
     indoor: tags.indoor === 'yes',
     name: tags.name || tags['name:en'] || tags['int_name'] || '',
     wikidata: tags.wikidata || '',
     dmrId: tags['3dmr'] || '',
-    kind: (tags.building || tags['building:part'] || 'yes').toLowerCase(),
+    kind: (tags.building || tags['building:part'] || tags.construction || tags.proposed || 'yes').toLowerCase(),
     denomination: (tags.denomination || '').toLowerCase(),
     manMade: (tags.man_made || '').toLowerCase(),
   };
@@ -625,7 +677,7 @@ function roadWidthMeters(highway) {
   }
 }
 
-async function fetchOsmData(bounds) {
+async function fetchOsmData(bounds, { includeConstruction = false } = {}) {
   const osmBbox = `${bounds.west.toFixed(6)},${bounds.south.toFixed(6)},${bounds.east.toFixed(6)},${bounds.north.toFixed(6)}`;
   try {
     const osmUrl = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${osmBbox}`;
@@ -649,6 +701,12 @@ async function fetchOsmData(bounds) {
   }
 
   const bbox = `${bounds.south.toFixed(6)},${bounds.west.toFixed(6)},${bounds.north.toFixed(6)},${bounds.east.toFixed(6)}`;
+  const constructionQueryLines = includeConstruction
+    ? `  way["landuse"="construction"](${bbox});
+  relation["landuse"="construction"](${bbox});
+  way["construction"](${bbox});
+  way["proposed"](${bbox});`
+    : '';
   const query = `
 [out:json][timeout:25];
 (
@@ -656,6 +714,7 @@ async function fetchOsmData(bounds) {
   way["building:part"](${bbox});
   relation["building"](${bbox});
   relation["building:part"](${bbox});
+${constructionQueryLines}
   way["man_made"~"^(tower|bridge|pier|quay|embankment|silo|storage_tank|chimney|water_tower|lighthouse)$"](${bbox});
   relation["man_made"="bridge"](${bbox});
   way["natural"="water"](${bbox});
@@ -850,7 +909,7 @@ function ringAreaAbs(pts) {
   return Math.abs(a) * 0.5;
 }
 
-function parseOsmElements(data, lat, lon, bounds) {
+function parseOsmElements(data, lat, lon, bounds, { includeConstruction = false } = {}) {
   const nodeMap = new Map();
   const wayMap = new Map();
   const rawBuildings = [];
@@ -930,7 +989,12 @@ function parseOsmElements(data, lat, lon, bounds) {
   for (const el of data.elements) {
     if (el.type !== 'relation' || !el.tags || !Array.isArray(el.members)) continue;
     const tags = el.tags;
-    const isBuilding = Boolean(tags.building || (tags['building:part'] && tags['building:part'] !== 'no'));
+    const isLanduseConstruction = includeConstruction && tags.landuse === 'construction';
+    const isBuilding = Boolean(
+      tags.building ||
+      (tags['building:part'] && tags['building:part'] !== 'no') ||
+      isLanduseConstruction
+    );
     const isBridge = !isBuilding && tags.man_made === 'bridge';
     const isStadium = !isBuilding && tags.leisure === 'stadium';
     const isWater = tags.natural === 'water' || tags.waterway === 'riverbank';
@@ -939,7 +1003,7 @@ function parseOsmElements(data, lat, lon, bounds) {
       tags.leisure === 'garden' ||
       parkLanduseSet.has(tags.landuse);
     if (!isBuilding && !isBridge && !isStadium && !isWater && !isPark) continue;
-    if (isBuilding && isNonSurfaceBuilding(tags)) continue;
+    if (isBuilding && isNonSurfaceBuilding(tags, includeConstruction)) continue;
 
     const outerChains = [];
     const innerChains = [];
@@ -984,6 +1048,13 @@ function parseOsmElements(data, lat, lon, bounds) {
 
     const isBuildingPart = Boolean(tags['building:part'] && tags['building:part'] !== 'no');
     const isBuilding = Boolean(tags.building && tags.building !== 'no');
+    const isConstructionWay =
+      includeConstruction &&
+      !isBuilding &&
+      !isBuildingPart &&
+      (tags.landuse === 'construction' ||
+        ((tags.construction || tags.proposed) &&
+          CONSTRUCTION_BUILDING_KINDS.has(String(tags.construction || tags.proposed || '').toLowerCase())));
     const manMadeType = String(tags.man_made || '').toLowerCase();
     const isVerticalManMade =
       pts.length >= 3 &&
@@ -994,8 +1065,8 @@ function parseOsmElements(data, lat, lon, bounds) {
         manMadeType === 'water_tower' ||
         manMadeType === 'lighthouse');
 
-    if ((isBuilding || isBuildingPart || isVerticalManMade) && !seenRelationWays.has(el.id)) {
-      if (isNonSurfaceBuilding(tags)) continue;
+    if ((isBuilding || isBuildingPart || isConstructionWay || isVerticalManMade) && !seenRelationWays.has(el.id)) {
+      if (isNonSurfaceBuilding(tags, includeConstruction)) continue;
       if (pts.length >= 3) {
         const extraTags =
           isVerticalManMade && !isBuilding
@@ -1214,6 +1285,9 @@ function parseOsmElements(data, lat, lon, bounds) {
     }));
 
   const buildings = [];
+  const completedCentroids = rawBuildings
+    .filter((b) => !b.isConstruction && !b.isPart && b.outer && b.outer.length >= 3)
+    .map((b) => ringCentroid(b.outer));
   for (const b of rawBuildings) {
     if (b.isPart) {
       // Skip purely indoor unmarked small partitions that have no explicit height
@@ -1225,6 +1299,15 @@ function parseOsmElements(data, lat, lon, bounds) {
     if (b.partIsNo) {
       // Explicit OSM Simple 3D Buildings rule: building:part=no means outline is replaced by parts
       continue;
+    }
+
+    // Avoid extruding huge construction zone site polygons (e.g. landuse=construction)
+    // on top of existing finished buildings inside them.
+    if (b.isLanduseConstruction && !b.hasExplicitHeight) {
+      const cArea = ringAreaAbs(b.outer);
+      if (cArea > 12000) continue;
+      const containsCompleted = completedCentroids.some((pt) => pointInPolygon(pt, b.outer));
+      if (containsCompleted) continue;
     }
 
     // Only suppress outer outline if >= 2 ground-touching parts cover > 65% of its footprint
@@ -1548,7 +1631,7 @@ function refineUntaggedBuildingHeights(buildings, urbanAtlasGrid, ghslGrid, cent
   let urbanAtlasHeightsApplied = 0;
   let ghslHeightsApplied = 0;
   for (const b of buildings) {
-    if (b.hasExplicitHeight || b.isPart || !b.outer || b.outer.length < 3) continue;
+    if (b.hasExplicitHeight || b.isPart || b.isConstruction || !b.outer || b.outer.length < 3) continue;
     const kind = String(b.kind || b.buildingType || '').toLowerCase();
     if (SPECIALIZED_BUILDING_KINDS.has(kind)) continue;
 
@@ -1745,14 +1828,22 @@ export function resampleRotatedGrid(
   return out;
 }
 
-export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', bearingDeg = 0 }) {
+export async function fetchMapData({
+  lat,
+  lon,
+  sizeMeters = 900,
+  mode = 'city',
+  bearingDeg = 0,
+  includeConstruction = false,
+}) {
   const isMountain = mode === 'mountain';
+  const withConstruction = !isMountain && Boolean(includeConstruction);
   const clampedSize = isMountain
     ? Math.min(Math.max(Number(sizeMeters) || 10000, 2000), 40000)
     : Math.min(Math.max(Number(sizeMeters) || 900, 250), 3000);
   const bearing = normalizeBearingDeg(bearingDeg);
   const useMapTiler = hasMapTilerKey();
-  const cacheKey = `v10:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}:r${bearing}`;
+  const cacheKey = `v11:${isMountain ? 'mountain' : 'city'}:${useMapTiler ? 'mt' : 'osm'}:${lat.toFixed(4)}:${lon.toFixed(4)}:${Math.round(clampedSize)}:r${bearing}:c${withConstruction ? 1 : 0}`;
   const cached = getCache(cacheKey);
   if (cached) {
     return { ...cached, fromCache: true };
@@ -1859,7 +1950,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
   const [mtVector, fabdemElev, osmRaw, overtureBuildings, urbanAtlasGrid, ghslGrid, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
     useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, fetchSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
     fetchFabdemElevationGrid(bounds, 64).catch((e) => { console.warn('FABDEM failed:', e.message); return null; }),
-    fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
+    fetchOsmData(bounds, { includeConstruction: withConstruction }).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
     fetchOvertureBuildings(lat, lon, bounds, fetchSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
     fetchUrbanAtlasHeightGrid(bounds).catch((e) => { console.warn('Urban Atlas BBH failed:', e.message); return null; }),
     fetchGhslHeightGrid(bounds).catch((e) => { console.warn('GHSL failed:', e.message); return null; }),
@@ -1879,7 +1970,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     elevationRaw = await fetchElevationGrid(bounds, 14);
   }
 
-  const osmParsed = osmRaw ? parseOsmElements(osmRaw, lat, lon, bounds) : null;
+  const osmParsed = osmRaw ? parseOsmElements(osmRaw, lat, lon, bounds, { includeConstruction: withConstruction }) : null;
 
   if (!osmParsed && !mtVector && (!overtureBuildings || overtureBuildings.length === 0)) {
     throw new Error('Nije moguće preuzeti podatke mape za izabranu lokaciju.');
@@ -1988,6 +2079,8 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
       urbanAtlasHeightsApplied,
       ghslHeightsApplied,
       buildingParts: buildings.filter((b) => b.isPart).length,
+      constructionBuildings: buildings.filter((b) => b.isConstruction).length,
+      includeConstruction: withConstruction,
       roads: roads.length,
       footways: footways.length,
       pitches: pitches.length,

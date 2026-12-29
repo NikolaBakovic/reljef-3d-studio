@@ -1222,6 +1222,9 @@ export function buildCityModel(mapData, options) {
     plaqueSubtitle = '',
     markerPos = null,
     highlightBuilding = null,
+    includeConstruction = true,
+    highlightConstruction = false,
+    plannedBuildings = [],
     ledEnabled = false,
     ledPresetId = 'warm',
     ledIntensity = 1.2,
@@ -1839,6 +1842,10 @@ export function buildCityModel(mapData, options) {
   const facadeRings = Array.from({ length: BUILDING_RINGS }, () => []);
   const glassRings = Array.from({ length: BUILDING_RINGS }, () => []);
   const coloredRoofMap = new Map();
+  const constructionGeoms = [];
+  const constructionFacadePositions = [];
+  let constructionBuildingsCount = 0;
+  let plannedBuildingsCount = 0;
   const siloGeoms = [];
   const siloColoredRoofMap = new Map();
   const landmarkGeoms = [];
@@ -1915,6 +1922,8 @@ export function buildCityModel(mapData, options) {
   const SILO_KINDS = new Set(['silo', 'storage_tank', 'chimney', 'water_tower', 'lighthouse']);
   for (let bIdx = 0; bIdx < buildingList.length; bIdx++) {
     const b = buildingList[bIdx];
+    if (b.isConstruction && !includeConstruction) continue;
+    const isConstructionBld = Boolean(b.isConstruction);
     const bKindLower = String(b.kind || 'yes').toLowerCase();
     const isSiloStructure =
       SILO_KINDS.has(bKindLower) || SILO_KINDS.has(String(b.manMade || '').toLowerCase());
@@ -2010,10 +2019,15 @@ export function buildCityModel(mapData, options) {
       Math.max(0, Math.floor((Math.hypot(cxMm, cyMm) / (innerHalfMm * 1.42)) * BUILDING_RINGS))
     );
     const isHighlighted = bIdx === highlightIdx;
+    const isGoldConstruction = isConstructionBld && highlightConstruction;
+    if (isConstructionBld) constructionBuildingsCount++;
     if (isHighlighted) {
       highlightRingIdx = ringIdx;
       if (wallGeom) highlightGeoms.push(wallGeom);
       if (roofGeom) highlightGeoms.push(roofGeom);
+    } else if (isGoldConstruction) {
+      if (wallGeom) constructionGeoms.push(wallGeom);
+      if (roofGeom) constructionGeoms.push(roofGeom);
     } else if (isSiloStructure) {
       if (wallGeom) siloGeoms.push(wallGeom);
       if (roofGeom) {
@@ -2074,7 +2088,11 @@ export function buildCityModel(mapData, options) {
     const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
     if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({
-        facadePositions: isHighlighted ? highlightFacadePositions : facadeRings[ringIdx],
+        facadePositions: isHighlighted
+          ? highlightFacadePositions
+          : isGoldConstruction
+            ? constructionFacadePositions
+            : facadeRings[ringIdx],
         windowGlassPositions: glassRings[ringIdx],
         outerMm: clippedOuter,
         groundY: maxGround,
@@ -2088,6 +2106,131 @@ export function buildCityModel(mapData, options) {
         windowScale,
         windowDepthMm,
       });
+    }
+  }
+
+  // 4a. Investor planned / proposed towers (exact lat/lon/widthM/depthM/heightM/rotDeg -> watertight print geometry)
+  const plannedArray = !isMountain && Array.isArray(plannedBuildings) ? plannedBuildings : [];
+  if (plannedArray.length > 0 && mapData?.center) {
+    const cLat = Number(mapData.center.lat);
+    const cLon = Number(mapData.center.lon);
+    const mPerDegLat = 111320;
+    const mPerDegLon = 111320 * Math.cos((cLat * Math.PI) / 180);
+    const bearRad = ((Number(mapData.bearingDeg) || 0) * Math.PI) / 180;
+    const cosB = Math.cos(bearRad);
+    const sinB = Math.sin(bearRad);
+
+    for (const pb of plannedArray) {
+      const pLat = Number(pb?.lat);
+      const pLon = Number(pb?.lon);
+      const widthM = Number(pb?.widthM);
+      const depthM = Number(pb?.depthM);
+      const heightM = Number(pb?.heightM);
+      const rotDeg = Number(pb?.rotDeg) || 0;
+      if (
+        !Number.isFinite(pLat) ||
+        !Number.isFinite(pLon) ||
+        !Number.isFinite(widthM) ||
+        !Number.isFinite(depthM) ||
+        !Number.isFinite(heightM) ||
+        widthM < 1 ||
+        depthM < 1 ||
+        heightM < 1
+      ) {
+        continue;
+      }
+
+      const rawX = (pLon - cLon) * mPerDegLon;
+      const rawY = (pLat - cLat) * mPerDegLat;
+      const cxM = rawX * cosB - rawY * sinB;
+      const cyM = rawX * sinB + rawY * cosB;
+
+      const rRad = (rotDeg * Math.PI) / 180 + bearRad;
+      const cosR = Math.cos(rRad);
+      const sinR = Math.sin(rRad);
+      const hw = widthM * 0.5;
+      const hd = depthM * 0.5;
+      const cornersLocal = [
+        [-hw, -hd],
+        [hw, -hd],
+        [hw, hd],
+        [-hw, hd],
+      ];
+      const outerMm = cornersLocal.map(([lx, ly]) => [
+        (cxM + lx * cosR - ly * sinR) * mmPerMeter,
+        (cyM + lx * sinR + ly * cosR) * mmPerMeter,
+      ]);
+      const clippedOuter = clipPolygonToSquare(outerMm, innerHalfMm - 0.65);
+      if (clippedOuter.length < 3 || Math.abs(polygonSignedArea(clippedOuter)) < 0.2) continue;
+
+      let minGround = Infinity;
+      let maxGround = -Infinity;
+      for (const pt of clippedOuter) {
+        const gy = sampleLandY(pt[0], pt[1]);
+        if (gy < minGround) minGround = gy;
+        if (gy > maxGround) maxGround = gy;
+      }
+      const centerGy = sampleLandY(cxM * mmPerMeter, cyM * mmPerMeter);
+      minGround = Math.min(minGround, centerGy);
+      maxGround = Math.max(maxGround, centerGy);
+
+      const maxBuildingMm = innerSizeMm * 0.48;
+      const totalHeightMm = Math.max(1.2, Math.min(heightM * mmPerMeter * heightScale, maxBuildingMm));
+      const bottomY = Math.max(0.0, minGround - 1.2);
+      const topY = maxGround + totalHeightMm;
+      if (topY > maxTopY) maxTopY = topY;
+
+      const { wallGeom, roofGeom } = buildDetailedBuildingGeometry({
+        outerMm: clippedOuter,
+        holesMm: [],
+        bottomY,
+        eaveY: topY,
+        topY,
+        roofShape: 'flat',
+        kind: 'apartments',
+        isPart: false,
+        enhanceRoofs: false,
+        separateFlatRoofCap: false,
+      });
+      if (!wallGeom && !roofGeom) continue;
+
+      // Subtle architectural parapet rim on planned towers when footprint is wide enough for 3D print
+      let parapetGeom = null;
+      const wMm = widthM * mmPerMeter;
+      const dMm = depthM * mmPerMeter;
+      if (wMm >= 2.8 && dMm >= 2.8 && clippedOuter.length === 4) {
+        const parapetW = Math.min(0.45, Math.min(wMm, dMm) * 0.14);
+        const parapetH = 0.42;
+        const inset = parapetW * 0.5;
+        const loopPts = [
+          [-hw + inset / mmPerMeter, -hd + inset / mmPerMeter],
+          [hw - inset / mmPerMeter, -hd + inset / mmPerMeter],
+          [hw - inset / mmPerMeter, hd - inset / mmPerMeter],
+          [-hw + inset / mmPerMeter, hd - inset / mmPerMeter],
+        ].map(([lx, ly]) => [
+          (cxM + lx * cosR - ly * sinR) * mmPerMeter,
+          (cyM + lx * sinR + ly * cosR) * mmPerMeter,
+        ]);
+        const closedLoop = [...loopPts, loopPts[0]];
+        parapetGeom = createDrapedRibbonWallGeometry(closedLoop, parapetW, parapetH, () => topY, 0.25);
+        if (parapetGeom) maxTopY = Math.max(maxTopY, topY + parapetH);
+      }
+
+      const targetArr = highlightConstruction ? constructionGeoms : buildingRings[0];
+      if (wallGeom) targetArr.push(wallGeom);
+      if (roofGeom) targetArr.push(roofGeom);
+      if (parapetGeom) targetArr.push(parapetGeom);
+
+      let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+      for (const [x, y] of clippedOuter) {
+        if (x < bMinX) bMinX = x;
+        if (x > bMaxX) bMaxX = x;
+        if (y < bMinY) bMinY = y;
+        if (y > bMaxY) bMaxY = y;
+      }
+      buildingFootprintsMm.push({ minX: bMinX - 0.9, maxX: bMaxX + 0.9, minY: bMinY - 0.9, maxY: bMaxY + 0.9, ring: clippedOuter });
+      renderedBuildings++;
+      plannedBuildingsCount++;
     }
   }
 
@@ -2194,6 +2337,36 @@ export function buildCityModel(mapData, options) {
     colRoofMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: (ringIdx / BUILDING_RINGS) * 0.56 };
     visualGroup.add(colRoofMesh);
     printGeometries.push(mergedColoredRoof.clone());
+  }
+
+  const mergedConstruction = mergeBufferGeometries(constructionGeoms);
+  if (mergedConstruction) {
+    applyFdmLayerUVs(mergedConstruction, layerHeightMm);
+    const constrMat = new THREE.MeshStandardMaterial({
+      color: '#d4a24c',
+      roughness: 0.36,
+      metalness: 0.26,
+      bumpMap: layerBumpTex,
+      bumpScale: layerBumpScale,
+    });
+    const constrMesh = new THREE.Mesh(mergedConstruction, constrMat);
+    constrMesh.name = 'ReljefConstructionMesh';
+    constrMesh.castShadow = true;
+    constrMesh.receiveShadow = true;
+    constrMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: 0.42 };
+    visualGroup.add(constrMesh);
+    printGeometries.push(mergedConstruction.clone());
+
+    const constrFacadeGeom = positionsToBufferGeometry(constructionFacadePositions);
+    if (constrFacadeGeom) {
+      applyFdmLayerUVs(constrFacadeGeom, layerHeightMm);
+      const cfMesh = new THREE.Mesh(constrFacadeGeom, constrMat);
+      cfMesh.castShadow = true;
+      cfMesh.receiveShadow = true;
+      cfMesh.userData = { animStage: 'buildings', animStyle: 'growY', animSubDelay: 0.42 };
+      visualGroup.add(cfMesh);
+      if (includeWindowsInStl) printGeometries.push(constrFacadeGeom.clone());
+    }
   }
 
   const mergedHighlights = mergeBufferGeometries(highlightGeoms);
@@ -2891,6 +3064,8 @@ export function buildCityModel(mapData, options) {
       paperCutSizeMm: Math.round(innerSizeMm),
       landmarks: landmarkNames,
       highlightedBuildingFound: highlightGeoms.length > 0,
+      constructionBuildingsCount,
+      plannedBuildingsCount,
       triangleCount,
       dimensionsMm,
       scaleText: `1 : ${realScaleDenominator.toLocaleString('sr-RS')}`,

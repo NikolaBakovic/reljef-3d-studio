@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, CheckCircle2, Copy, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Copy, Layers, Mail, MapPin, ShieldCheck, Sparkles, Truck } from 'lucide-react';
 import { formatRsd } from '../engine/shopConfig.js';
 
 export function AboutPage({ onNavigate }) {
@@ -355,6 +355,445 @@ export function ContactPage({ onNavigate }) {
           </button>
         </form>
       </div>
+    </div>
+  );
+}
+
+export function InvestitoriPage({ onNavigate }) {
+  const [form, setForm] = useState({
+    name: '',
+    company: '',
+    email: '',
+    phone: '',
+    projectName: '',
+    location: '',
+    packageType: 'vip-poklon',
+    quantity: '20-50 komada',
+    message: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  const packages = [
+    {
+      id: 'vip-poklon',
+      tag: '01 · VIP POKLON',
+      title: 'VIP poklon za kupce stanova',
+      spec: '20 do 500+ kom · 18×18 i 24×24 cm',
+      desc: 'Uramljena 3D maketa novog kvarta u ručno izrađenom drvenom ramu sa vašim logotipom ili gravurom. Poklon koji kupci stanova odmah kače na zid i pokazuju svakom gostu.',
+      bullets: [
+        'Mat crni, prirodni hrast ili tamni orah ram',
+        'Gravura naziva projekta i logotipa investitora',
+        'Količinski rabati za serije od 20, 50, 100 i 250+ kom',
+      ],
+      defaultQty: '20-50 komada',
+    },
+    {
+      id: 'salonska-maketa',
+      tag: '02 · PRODAJNI SALON',
+      title: 'Modularna salonska maketa',
+      spec: '50×50 do 100×100 cm · više ploča',
+      desc: 'Centralna zidna ili stolna maketa sastavljena od više precizno uklopljenih ploča. Buduće zgrade i faze gradnje ističemo u šampanj-zlatnoj boji, uz opciju diskretne LED trake.',
+      bullets: [
+        'Spojene modularne ploče za ceo blok ili kvart',
+        'Objekti u izgradnji istaknuti u zlatnoj boji',
+        'Opcija LED ambijentalne rasvete u drvenom ramu',
+      ],
+      defaultQty: '1 salonska maketa',
+    },
+    {
+      id: 'besplatan-pregled',
+      tag: '03 · BEZ RIZIKA',
+      title: 'Besplatan 3D pregled i probni uzorak',
+      spec: '0 RSD unapred · odgovor za 24 h',
+      desc: 'Pošaljite lokaciju ili koordinate projekta i dobijate digitalni 3D prikaz kvarta u izgradnji pre bilo kakve uplate. Po dogovoru radimo i jedan fizički probni primerak za vaš salon.',
+      bullets: [
+        '3D pregled iz više uglova pre donošenja odluke',
+        'Provera položaja objekata po vašem planu gradnje',
+        'Mogućnost fizičkog uzorka pre puštanja serije',
+      ],
+      defaultQty: 'Probni uzorak / 3D pregled',
+    },
+  ];
+
+  function selectPackage(pkg) {
+    setForm((prev) => ({
+      ...prev,
+      packageType: pkg.id,
+      quantity: pkg.defaultQty,
+    }));
+    setError('');
+    setResult(null);
+    document.getElementById('b2b-upit')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+
+    if (name.length < 2) {
+      setError('Unesite ime i prezime kontakt osobe.');
+      return;
+    }
+    if (!email && phone.length < 6) {
+      setError('Unesite email adresu ili broj telefona kako bismo mogli da vam se javimo.');
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Unesite ispravnu email adresu.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        name,
+        company: form.company.trim(),
+        email,
+        phone,
+        projectName: form.projectName.trim(),
+        location: form.location.trim(),
+        packageType: form.packageType,
+        quantity: form.quantity,
+        message: form.message.trim(),
+      };
+
+      const res = await fetch('/api/b2b-inquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Slanje upita trenutno nije uspelo. Pokušajte ponovo.');
+      }
+
+      setResult(
+        data.message ||
+          'Hvala! Vaš upit je primljen. Javljamo se sa 3D predlogom i procenom cene u roku od 24 sata.'
+      );
+      setForm({
+        name: '',
+        company: '',
+        email: '',
+        phone: '',
+        projectName: '',
+        location: '',
+        packageType: 'vip-poklon',
+        quantity: '20-50 komada',
+        message: '',
+      });
+    } catch (err) {
+      setError(
+        err?.message && !/fetch/i.test(err.message)
+          ? err.message
+          : 'Trenutno ne možemo da pošaljemo upit. Proverite vezu ili nam pišite direktno na nikolabakovic30@gmail.com.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="inv-page">
+      <section className="inv-hero">
+        <div className="shop-container">
+          <button
+            type="button"
+            className="sbtn sbtn-outline sbtn-sm"
+            onClick={() => onNavigate('/')}
+            style={{ marginBottom: 24 }}
+          >
+            <ArrowLeft size={14} /> Nazad na početnu
+          </button>
+
+          <div className="inv-hero-grid">
+            <div>
+              <div className="shop-kicker">B2B · INVESTITORI, PRODAJNI SALONI I ARHITEKTE</div>
+              <h1 className="shop-hero-h1 inv-hero-h1">
+                3D makete kvartova u izgradnji za <em>investitore i prodajne salone</em>
+              </h1>
+              <p className="inv-hero-lead">
+                Pretvorite svakog kupca stana u ambasadora vašeg projekta i pokažite budući kvart pre završetka
+                radova. Umesto poklon-kese koju svi zaborave, kupci uz ključeve dobijaju uramljenu 3D maketu
+                svog novog doma, dok vaš prodajni salon dobija centralni reljef koji prodaje priču na prvi pogled.
+              </p>
+
+              <div className="inv-hero-cta">
+                <button
+                  type="button"
+                  className="sbtn sbtn-primary"
+                  onClick={() =>
+                    document.getElementById('b2b-upit')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                >
+                  Zatražite besplatan 3D pregled
+                  <ArrowRight size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="sbtn sbtn-outline"
+                  onClick={() => onNavigate('/konfigurator')}
+                >
+                  Pogledajte konfigurator
+                </button>
+              </div>
+            </div>
+
+            <div className="inv-hero-stats">
+              <div className="inv-stat-card">
+                <div className="mono inv-stat-val">20 do 500+ kom</div>
+                <div className="inv-stat-label">Serije VIP poklona sa rabatom na količinu</div>
+              </div>
+              <div className="inv-stat-card">
+                <div className="mono inv-stat-val">50×50 do 100×100 cm</div>
+                <div className="inv-stat-label">Modularne salonske makete sa zlatnim akcentom</div>
+              </div>
+              <div className="inv-stat-card">
+                <div className="mono inv-stat-val">0 RSD</div>
+                <div className="inv-stat-label">Digitalni 3D predlog pre bilo kakve uplate</div>
+              </div>
+              <div className="inv-stat-note">
+                Pokrivamo projekte u Beogradu, Novom Sadu, na Zlatiboru i širom Srbije.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="shop-section">
+        <div className="shop-container">
+          <div className="shop-section-head">
+            <div>
+              <div className="shop-kicker">TRI B2B PAKETA</div>
+              <h2 className="shop-h2">Rešenja po meri vašeg projekta</h2>
+            </div>
+            <p className="shop-sub">
+              Sve makete izrađujemo u našoj radionici u Srbiji od mat belog PLA filamenta u ručno izrađenim
+              drvenim ramovima.
+            </p>
+          </div>
+
+          <div className="inv-packages-grid">
+            {packages.map((pkg, idx) => (
+              <article
+                key={pkg.id}
+                className={`inv-pkg-card ${idx === 1 ? 'highlight' : ''}`}
+              >
+                <div className="inv-pkg-head">
+                  <div className="mono inv-pkg-tag">{pkg.tag}</div>
+                  {idx === 0 ? (
+                    <Building2 size={18} />
+                  ) : idx === 1 ? (
+                    <Layers size={18} />
+                  ) : (
+                    <Sparkles size={18} />
+                  )}
+                </div>
+                <h3 className="serif inv-pkg-title">{pkg.title}</h3>
+                <div className="mono inv-pkg-spec">{pkg.spec}</div>
+                <p className="inv-pkg-desc">{pkg.desc}</p>
+                <ul className="inv-pkg-list">
+                  {pkg.bullets.map((b) => (
+                    <li key={b}>• {b}</li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className={`sbtn ${idx === 1 ? 'inv-btn-gold' : 'sbtn-outline'} sbtn-sm inv-pkg-btn`}
+                  onClick={() => selectPackage(pkg)}
+                >
+                  Izaberi ovaj paket
+                  <ArrowRight size={14} />
+                </button>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="shop-section inv-process-section">
+        <div className="shop-container">
+          <div className="shop-section-head">
+            <div>
+              <div className="shop-kicker">KAKO RADIMO</div>
+              <h2 className="shop-h2">Tri koraka od ideje do gotove makete</h2>
+            </div>
+            <button
+              type="button"
+              className="custom-size-link"
+              onClick={() => onNavigate('/konfigurator')}
+            >
+              Ili isprobajte odmah u konfiguratoru →
+            </button>
+          </div>
+
+          <div className="inv-steps-grid">
+            <div className="inv-step-card">
+              <div className="mono inv-step-num">01</div>
+              <h3 className="serif inv-step-title">Lokacija i faze gradnje</h3>
+              <p className="inv-step-desc">
+                Pošaljite adresu, koordinate ili osnovu budućih objekata za vaš projekat u Beogradu, Novom Sadu,
+                na Zlatiboru ili bilo gde u Srbiji.
+              </p>
+            </div>
+            <div className="inv-step-card">
+              <div className="mono inv-step-num">02</div>
+              <h3 className="serif inv-step-title">Digitalni 3D pregled</h3>
+              <p className="inv-step-desc">
+                U roku od 24 do 48 sati pripremamo tačan 3D model kvarta sa postojećim okruženjem i fazama u
+                izgradnji istaknutim u zlatnoj boji.
+              </p>
+            </div>
+            <div className="inv-step-card">
+              <div className="mono inv-step-num">03</div>
+              <h3 className="serif inv-step-title">Proizvodnja i isporuka</h3>
+              <p className="inv-step-desc">
+                Nakon odobrenja kreće precizna 3D štampa, ručna montaža drvenih ramova, gravura i bezbedna
+                isporuka direktno u vaš prodajni salon ili magacin.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="shop-section" id="b2b-upit" style={{ borderBottom: 'none' }}>
+        <div className="shop-container">
+          <div className="inv-form-layout">
+            <div className="inv-form-aside">
+              <div className="shop-kicker">UPIT ZA SARADNJU</div>
+              <h2 className="serif inv-form-h2">Zatražite besplatan 3D predlog i ponudu</h2>
+              <p className="inv-form-lead">
+                Popunite osnovne podatke o projektu. Javljamo vam se na email ili telefon u roku od 24 sata sa
+                predlogom kadra, rokovima izrade i transparentnom cenom po komadu.
+              </p>
+              <div className="inv-contact-list">
+                <div className="inv-contact-row">
+                  <Mail size={16} />
+                  <a href="mailto:nikolabakovic30@gmail.com">nikolabakovic30@gmail.com</a>
+                </div>
+                <div className="inv-contact-row">
+                  <MapPin size={16} />
+                  <span>Beograd, Novi Sad, Zlatibor i cela Srbija</span>
+                </div>
+                <div className="inv-contact-row">
+                  <ShieldCheck size={16} />
+                  <span>0 RSD za digitalni 3D pregled projekta</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="spec-box inv-form-card">
+              <form onSubmit={handleSubmit} className="b2b-form" noValidate>
+                <div className="newsletter-fields">
+                  <input
+                    className="shop-input"
+                    required
+                    placeholder="Ime i prezime *"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                  <input
+                    className="shop-input"
+                    placeholder="Kompanija / Investitor"
+                    value={form.company}
+                    onChange={(e) => setForm({ ...form, company: e.target.value })}
+                  />
+                </div>
+                <div className="newsletter-fields">
+                  <input
+                    className="shop-input"
+                    type="email"
+                    placeholder="Email adresa *"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                  <input
+                    className="shop-input"
+                    type="tel"
+                    placeholder="Telefon / Viber / WhatsApp"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
+                <div className="newsletter-fields">
+                  <input
+                    className="shop-input"
+                    placeholder="Naziv projekta (npr. West 65, Marina Dorćol)"
+                    value={form.projectName}
+                    onChange={(e) => setForm({ ...form, projectName: e.target.value })}
+                  />
+                  <input
+                    className="shop-input"
+                    placeholder="Lokacija / Grad / Koordinate"
+                    value={form.location}
+                    onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  />
+                </div>
+                <div className="newsletter-fields">
+                  <select
+                    className="shop-input"
+                    aria-label="Tip B2B paketa"
+                    value={form.packageType}
+                    onChange={(e) => setForm({ ...form, packageType: e.target.value })}
+                  >
+                    <option value="vip-poklon">VIP poklon za kupce stanova (20-500+ kom)</option>
+                    <option value="salonska-maketa">Modularna salonska maketa (50-100 cm)</option>
+                    <option value="besplatan-pregled">Besplatan 3D pregled i probni uzorak</option>
+                    <option value="kombinovano">Kombinovani paket (salon + VIP pokloni)</option>
+                  </select>
+                  <select
+                    className="shop-input"
+                    aria-label="Okvirna količina"
+                    value={form.quantity}
+                    onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  >
+                    <option value="Probni uzorak / 3D pregled">Probni uzorak / 3D pregled</option>
+                    <option value="1 salonska maketa">1 salonska maketa</option>
+                    <option value="20-50 komada">20-50 komada</option>
+                    <option value="50-100 komada">50-100 komada</option>
+                    <option value="100-250 komada">100-250 komada</option>
+                    <option value="250-500+ komada">250-500+ komada</option>
+                  </select>
+                </div>
+                <textarea
+                  className="shop-input"
+                  rows={4}
+                  placeholder="Kratko opišite projekat, rok useljenja, željenu vrstu drveta ili LED opciju..."
+                  value={form.message}
+                  onChange={(e) => setForm({ ...form, message: e.target.value })}
+                />
+                {error && (
+                  <div className="newsletter-status error" role="alert">
+                    {error}
+                  </div>
+                )}
+                {result && (
+                  <div className="newsletter-status success" role="status">
+                    <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                    <span>{result}</span>
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  className="sbtn sbtn-primary"
+                  style={{ width: '100%', minHeight: 48 }}
+                  disabled={submitting}
+                >
+                  {submitting ? 'Šaljem upit...' : 'Pošalji B2B upit'}
+                  <ArrowRight size={15} />
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -2587,3 +2587,383 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Wave 2: B2B Investors Page (/investitori) & Homepage B2B Banner */
+.inv-home-band {
+  background: #171614;
+  color: #f5f1ea;
+  border-bottom: 1px solid #2d2a25;
+  padding: 56px 0;
+}
+
+.inv-home-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  border: 1px solid #353028;
+  background: linear-gradient(135deg, #1d1b18 0%, #24201a 100%);
+  padding: 36px 40px;
+}
+
+.inv-home-copy {
+  max-width: 680px;
+}
+
+.inv-home-kicker {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #d4a24c;
+  margin-bottom: 10px;
+}
+
+.inv-home-h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.08;
+  margin: 0 0 10px;
+  color: #f7f3eb;
+}
+
+.inv-home-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #c5bdb0;
+}
+
+.inv-home-actions {
+  flex-shrink: 0;
+}
+
+.inv-home-cta {
+  background: #d4a24c;
+  border-color: #d4a24c;
+  color: #161513;
+  font-weight: 600;
+  min-height: 46px;
+  white-space: nowrap;
+}
+
+.inv-home-cta:hover:not(:disabled) {
+  background: #e1b261;
+  border-color: #e1b261;
+}
+
+.inv-page {
+  overflow-x: clip;
+}
+
+.inv-hero {
+  padding: 40px 0 64px;
+  border-bottom: 1px solid var(--shop-line);
+  background: linear-gradient(180deg, var(--shop-surface) 0%, var(--shop-bg) 100%);
+}
+
+.inv-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: 44px;
+  align-items: center;
+}
+
+.inv-hero-h1 {
+  font-size: clamp(36px, 4.6vw, 62px);
+  margin-bottom: 18px;
+}
+
+.inv-hero-lead {
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--shop-ink-soft);
+  max-width: 600px;
+  margin: 0 0 28px;
+}
+
+.inv-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.inv-hero-stats {
+  background: #171614;
+  color: #f5f1ea;
+  border: 1px solid #2e2a24;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inv-stat-card {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #2f2b24;
+}
+
+.inv-stat-val {
+  font-size: 19px;
+  font-weight: 600;
+  color: #d4a24c;
+  margin-bottom: 3px;
+}
+
+.inv-stat-label {
+  font-size: 13px;
+  color: #cbc3b6;
+  line-height: 1.45;
+}
+
+.inv-stat-note {
+  font-size: 12.5px;
+  color: #a69e90;
+  line-height: 1.5;
+}
+
+.inv-packages-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.inv-pkg-card {
+  background: var(--shop-card);
+  border: 1px solid var(--shop-line);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+}
+
+.inv-pkg-card.highlight {
+  background: #171614;
+  border-color: #3a3225;
+  color: #f5f1ea;
+}
+
+.inv-pkg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--shop-terracotta);
+  margin-bottom: 12px;
+}
+
+.inv-pkg-card.highlight .inv-pkg-head {
+  color: #d4a24c;
+}
+
+.inv-pkg-tag {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.inv-pkg-title {
+  font-size: 27px;
+  line-height: 1.12;
+  margin: 0 0 8px;
+}
+
+.inv-pkg-spec {
+  font-size: 11.5px;
+  color: var(--shop-muted);
+  margin-bottom: 14px;
+}
+
+.inv-pkg-card.highlight .inv-pkg-spec {
+  color: #d4a24c;
+}
+
+.inv-pkg-desc {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--shop-ink-soft);
+  margin: 0 0 16px;
+}
+
+.inv-pkg-card.highlight .inv-pkg-desc {
+  color: #c8c0b3;
+}
+
+.inv-pkg-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--shop-ink-soft);
+  flex: 1;
+}
+
+.inv-pkg-card.highlight .inv-pkg-list {
+  color: #ded7cc;
+}
+
+.inv-pkg-btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+.inv-btn-gold {
+  background: #d4a24c;
+  border-color: #d4a24c;
+  color: #161513;
+  font-weight: 600;
+}
+
+.inv-btn-gold:hover:not(:disabled) {
+  background: #e1b261;
+  border-color: #e1b261;
+}
+
+.inv-process-section {
+  background: var(--shop-surface);
+}
+
+.inv-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.inv-step-card {
+  background: var(--shop-card);
+  border: 1px solid var(--shop-line);
+  padding: 24px;
+}
+
+.inv-step-num {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--shop-terracotta);
+  margin-bottom: 10px;
+}
+
+.inv-step-title {
+  font-size: 25px;
+  margin: 0 0 8px;
+  line-height: 1.15;
+}
+
+.inv-step-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--shop-ink-soft);
+}
+
+.inv-form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.inv-form-h2 {
+  font-size: clamp(30px, 3.2vw, 44px);
+  line-height: 1.08;
+  margin: 0 0 14px;
+}
+
+.inv-form-lead {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--shop-ink-soft);
+  margin: 0 0 22px;
+}
+
+.inv-contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--shop-ink-soft);
+}
+
+.inv-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inv-contact-row a {
+  color: var(--shop-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inv-form-card {
+  scroll-margin-top: 90px;
+}
+
+#b2b-upit {
+  scroll-margin-top: 76px;
+}
+
+@media (max-width: 1024px) {
+  .inv-hero-grid,
+  .inv-packages-grid,
+  .inv-steps-grid,
+  .inv-form-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inv-home-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 28px 24px;
+    gap: 20px;
+  }
+
+  .inv-home-actions,
+  .inv-home-cta {
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .inv-home-band {
+    padding: 36px 0;
+  }
+
+  .inv-home-card {
+    padding: 22px 18px;
+  }
+
+  .inv-home-cta {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .inv-hero {
+    padding: 24px 0 38px;
+  }
+
+  .inv-hero-grid {
+    gap: 24px;
+  }
+
+  .inv-hero-cta {
+    flex-direction: column;
+  }
+
+  .inv-hero-cta .sbtn {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .inv-hero-stats {
+    padding: 20px 18px;
+  }
+
+  .inv-pkg-card,
+  .inv-step-card {
+    padding: 20px 18px;
+  }
+
+  .inv-form-layout {
+    gap: 22px;
+  }
+}

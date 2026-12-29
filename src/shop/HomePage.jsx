@@ -257,7 +257,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               <p className="crowd-desc">
                 Uramljena maketa vaše zgrade ili bloka sa logotipom firme, uz popust na serije od 5 i više komada.
               </p>
-              <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/kontakt')}>
+              <button className="sbtn sbtn-outline sbtn-sm" onClick={() => onNavigate('/investitori')}>
                 Zatraži B2B ponudu →
               </button>
             </div>
@@ -415,6 +415,36 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
 
       {/* 5. Newsletter Signup Band */}
       <NewsletterSignup variant="section" source="homepage" />
+
+      {/* 5b. Concise B2B Banner for Real Estate Developers */}
+      <section className="inv-home-band">
+        <div className="shop-container">
+          <div className="inv-home-card">
+            <div className="inv-home-copy">
+              <div className="mono inv-home-kicker">
+                ZA INVESTITORE, AGENCIJE I PRODAJNE SALONE
+              </div>
+              <h2 className="serif inv-home-h2">
+                3D makete kvartova u izgradnji i VIP pokloni uz ključeve stana
+              </h2>
+              <p className="inv-home-desc">
+                Serije od 20 do 500+ uramljenih maketa sa vašim logotipom ili modularne salonske makete
+                (50 × 50 do 100 × 100 cm) sa istaknutim budućim objektima u zlatnoj boji.
+              </p>
+            </div>
+            <div className="inv-home-actions">
+              <button
+                type="button"
+                className="sbtn inv-home-cta"
+                onClick={() => onNavigate('/investitori')}
+              >
+                Pogledaj ponudu za investitore
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* 6. FAQ Accordion */}
       <section className="shop-section" id="faq" style={{ borderBottom: 'none' }}>

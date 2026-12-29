@@ -215,6 +215,21 @@ export default function StudioApp({ onNavigate }) {
   // Landmarks & custom STL preload revision
   const [landmarkRev, setLandmarkRev] = useState(0);
 
+  // Investor mode (construction buildings + custom proposed towers)
+  const [investorMode, setInvestorMode] = useState(false);
+  const [plannedBuildings, setPlannedBuildings] = useState([]);
+  const [plannedDrawerOpen, setPlannedDrawerOpen] = useState(false);
+  const [plannedDraft, setPlannedDraft] = useState({
+    name: 'Nova kula',
+    lat: '',
+    lon: '',
+    widthM: '42',
+    depthM: '28',
+    heightM: '68',
+    rotDeg: '0',
+  });
+  const [plannedError, setPlannedError] = useState('');
+
   // Mountain / Nature Relief Mode state
   const [mountainPaletteId, setMountainPaletteId] = useState('alpine');
   const [mountainContours, setMountainContours] = useState(true);
@@ -454,8 +469,12 @@ export default function StudioApp({ onNavigate }) {
           ? findLandmarksInBounds(targetLat, targetLon, targetSize, targetBearing)
           : [];
 
+      const useConstruction =
+        options?.includeConstruction !== undefined ? Boolean(options.includeConstruction) : investorMode;
+      const mapUrl = useConstruction ? '/api/map-data?includeConstruction=1' : '/api/map-data';
+
       const [res, loadedCount] = await Promise.all([
-        fetch('/api/map-data', {
+        fetch(mapUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -464,6 +483,7 @@ export default function StudioApp({ onNavigate }) {
             sizeMeters: targetSize,
             bearingDeg: targetBearing,
             mode: targetMode,
+            includeConstruction: useConstruction,
           }),
         }),
         loadLandmarkGeometries(activeLms),
@@ -637,6 +657,9 @@ export default function StudioApp({ onNavigate }) {
       plaqueTitle,
       plaqueSubtitle,
       markerPos,
+      includeConstruction: investorMode,
+      highlightConstruction: investorMode,
+      plannedBuildings,
       ledEnabled,
       ledPresetId,
       ledIntensity,
@@ -693,6 +716,8 @@ export default function StudioApp({ onNavigate }) {
     plaqueTitle,
     plaqueSubtitle,
     markerPos,
+    investorMode,
+    plannedBuildings,
     ledEnabled,
     ledPresetId,
     ledIntensity,
@@ -753,6 +778,66 @@ export default function StudioApp({ onNavigate }) {
         0
       );
     }
+  }
+
+  function handleToggleInvestorMode(nextEnabled) {
+    setInvestorMode(nextEnabled);
+    if (nextEnabled) {
+      setPlannedDrawerOpen(true);
+    }
+    if (mapMode !== 'mountain') {
+      generate3DModel(center.lat, center.lon, sizeMeters, null, mapMode, bearingDeg, {
+        includeConstruction: nextEnabled,
+      });
+    }
+  }
+
+  function handleAddPlannedBuilding(e) {
+    if (e?.preventDefault) e.preventDefault();
+    setPlannedError('');
+    const parseNum = (v) => Number(String(v ?? '').trim().replace(',', '.'));
+    const lat = String(plannedDraft.lat).trim() ? parseNum(plannedDraft.lat) : center.lat;
+    const lon = String(plannedDraft.lon).trim() ? parseNum(plannedDraft.lon) : center.lon;
+    const widthM = parseNum(plannedDraft.widthM);
+    const depthM = parseNum(plannedDraft.depthM);
+    const heightM = parseNum(plannedDraft.heightM);
+    const rotDeg = parseNum(plannedDraft.rotDeg || 0);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
+      setPlannedError('Unesi ispravne koordinate (lat / lon).');
+      return;
+    }
+    if (!Number.isFinite(widthM) || widthM < 3 || widthM > 300 || !Number.isFinite(depthM) || depthM < 3 || depthM > 300) {
+      setPlannedError('Širina i dubina moraju biti između 3 i 300 m.');
+      return;
+    }
+    if (!Number.isFinite(heightM) || heightM < 3 || heightM > 400) {
+      setPlannedError('Visina mora biti između 3 i 400 m.');
+      return;
+    }
+    if (!Number.isFinite(rotDeg) || rotDeg < -180 || rotDeg > 180) {
+      setPlannedError('Rotacija mora biti između -180° i 180°.');
+      return;
+    }
+
+    const entry = {
+      id: `pb-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: String(plannedDraft.name || 'Buduća zgrada').trim() || 'Buduća zgrada',
+      lat,
+      lon,
+      widthM,
+      depthM,
+      heightM,
+      rotDeg,
+    };
+    setPlannedBuildings((prev) => [...prev, entry]);
+    if (!investorMode) {
+      setInvestorMode(true);
+    }
+  }
+
+  function handleRemovePlannedBuilding(id) {
+    setPlannedBuildings((prev) => prev.filter((item) => item.id !== id));
   }
 
   function handleToggleLed(checked) {
@@ -1758,6 +1843,198 @@ export default function StudioApp({ onNavigate }) {
             {/* TAB 2: MONOCHROME FILAMENT, PAPER RIVER, FRAME & LED */}
             {activeTab === 'design' && (
               <>
+                {mapMode !== 'mountain' && (
+                  <div className="panel-section">
+                    <div className="section-header">
+                      <span className="section-title">
+                        <Sparkles size={13} />
+                        Investitor mod (objekti u izgradnji)
+                      </span>
+                    </div>
+                    <label className="toggle-row">
+                      <span>Prikaži objekte u izgradnji u zlatnoj boji</span>
+                      <input
+                        type="checkbox"
+                        checked={investorMode}
+                        onChange={(e) => handleToggleInvestorMode(e.target.checked)}
+                      />
+                    </label>
+                    {investorMode && builtModel?.metrics && (
+                      <div className="section-hint" style={{ marginTop: 4 }}>
+                        U izgradnji: <strong>{builtModel.metrics.constructionBuildingsCount || 0}</strong> · Buduće kule:{' '}
+                        <strong>{builtModel.metrics.plannedBuildingsCount || 0}</strong>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={`btn btn-sm btn-full ${plannedDrawerOpen ? 'btn-accent' : 'btn-secondary'}`}
+                      style={{ marginTop: 6 }}
+                      onClick={() => setPlannedDrawerOpen((v) => !v)}
+                    >
+                      <Box size={13} />
+                      {plannedDrawerOpen
+                        ? 'Sakrij: Dodaj buduću zgradu (Investitor)'
+                        : 'Dodaj buduću zgradu (Investitor)'}
+                    </button>
+
+                    {plannedDrawerOpen && (
+                      <form
+                        onSubmit={handleAddPlannedBuilding}
+                        style={{
+                          marginTop: 8,
+                          padding: 10,
+                          borderRadius: 8,
+                          background: '#faf8f4',
+                          border: '1px solid #e4ddd0',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span className="field-label" style={{ margin: 0 }}>Parametri budućeg objekta</span>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            style={{ fontSize: 11 }}
+                            onClick={() =>
+                              setPlannedDraft((prev) => ({
+                                ...prev,
+                                lat: center.lat.toFixed(5),
+                                lon: center.lon.toFixed(5),
+                              }))
+                            }
+                          >
+                            Postavi na centar
+                          </button>
+                        </div>
+                        <input
+                          className="text-input"
+                          type="text"
+                          placeholder="Naziv (npr. Kula B)"
+                          value={plannedDraft.name}
+                          onChange={(e) => setPlannedDraft((p) => ({ ...p, name: e.target.value }))}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Lat</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              placeholder={center.lat.toFixed(5)}
+                              value={plannedDraft.lat}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, lat: e.target.value }))}
+                            />
+                          </label>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Lon</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              placeholder={center.lon.toFixed(5)}
+                              value={plannedDraft.lon}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, lon: e.target.value }))}
+                            />
+                          </label>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Širina (m)</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              value={plannedDraft.widthM}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, widthM: e.target.value }))}
+                            />
+                          </label>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Dubina (m)</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              value={plannedDraft.depthM}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, depthM: e.target.value }))}
+                            />
+                          </label>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Visina (m)</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              value={plannedDraft.heightM}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, heightM: e.target.value }))}
+                            />
+                          </label>
+                          <label className="field" style={{ gap: 2 }}>
+                            <span className="field-label">Rotacija (°)</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              inputMode="decimal"
+                              value={plannedDraft.rotDeg}
+                              onChange={(e) => setPlannedDraft((p) => ({ ...p, rotDeg: e.target.value }))}
+                            />
+                          </label>
+                        </div>
+                        {plannedError && <div className="alert-box alert-error">{plannedError}</div>}
+                        <button type="submit" className="btn btn-primary btn-sm btn-full">
+                          Dodaj
+                        </button>
+                        {plannedBuildings.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
+                            {plannedBuildings.map((pb) => (
+                              <div
+                                key={pb.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 6,
+                                  padding: '6px 8px',
+                                  borderRadius: 6,
+                                  background: '#ffffff',
+                                  border: '1px solid #e4ddd0',
+                                  fontSize: 11.5,
+                                }}
+                              >
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontWeight: 600, color: '#1b1a17' }}>{pb.name}</div>
+                                  <div style={{ color: '#7a746b', fontSize: 10.5 }}>
+                                    {pb.widthM}×{pb.depthM}×{pb.heightM} m · {pb.rotDeg}°
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePlannedBuilding(pb.id)}
+                                  title="Ukloni zgradu"
+                                  aria-label={`Ukloni ${pb.name}`}
+                                  style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: '#8a8378',
+                                    cursor: 'pointer',
+                                    padding: 4,
+                                    display: 'inline-flex',
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </form>
+                    )}
+                  </div>
+                )}
+
                 <div className="panel-section">
                   <div className="section-header">
                     <span className="section-title">

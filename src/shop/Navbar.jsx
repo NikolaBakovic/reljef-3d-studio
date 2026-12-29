@@ -65,6 +65,12 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
               Pitanja
             </button>
             <button
+              className={`shop-nav-link ${route === '/investitori' ? 'active' : ''}`}
+              onClick={() => navigateAndClose('/investitori')}
+            >
+              Za investitore
+            </button>
+            <button
               className={`shop-nav-link ${route === '/o-nama' ? 'active' : ''}`}
               onClick={() => navigateAndClose('/o-nama')}
             >
@@ -135,6 +141,12 @@ export default function Navbar({ route, onNavigate, cartCount, onOpenCart }) {
               </button>
               <button className="shop-mobile-link" onClick={() => scrollToSection('faq')}>
                 Pitanja
+              </button>
+              <button
+                className={`shop-mobile-link ${route === '/investitori' ? 'active' : ''}`}
+                onClick={() => navigateAndClose('/investitori')}
+              >
+                Za investitore
               </button>
               <button
                 className={`shop-mobile-link ${route === '/o-nama' ? 'active' : ''}`}

@@ -262,16 +262,21 @@ app.get('/api/config/shop-status', (_req, res) => {
 app.post('/api/b2b-inquiry', async (req, res) => {
   try {
     if (String(req.body?.website || '').trim()) {
-      return res.json({ ok: true, message: 'Hvala! Upit je primljen.' });
+      return res.json({ ok: true, id: 'B2B-SPAM', message: 'Hvala! Upit je primljen.' });
     }
     const inquiryType = req.body?.inquiryType === 'large-custom' ? 'large-custom' : 'b2b';
-    const desiredSize = String(req.body?.desiredSize || '').trim().slice(0, 100);
+    const packageType = String(req.body?.packageType || '').trim().slice(0, 120);
+    const desiredSize = String(req.body?.desiredSize || packageType || '').trim().slice(0, 120);
     const name = String(req.body?.name || '').trim();
     const company = String(req.body?.company || '').trim();
     const email = String(req.body?.email || '').trim();
     const phone = String(req.body?.phone || '').trim();
     const quantity = String(req.body?.quantity || '').trim();
-    const cityOrProject = String(req.body?.cityOrProject || '').trim();
+    const projectName = String(req.body?.projectName || '').trim();
+    const location = String(req.body?.location || '').trim();
+    const cityOrProject = String(
+      req.body?.cityOrProject || [projectName, location].filter(Boolean).join(' - ')
+    ).trim();
     const message = String(req.body?.message || '').trim().slice(0, 1200);
 
     if (name.length < 2) {
@@ -284,9 +289,27 @@ app.post('/api/b2b-inquiry', async (req, res) => {
       return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
     }
 
+    const inquiryId = `B2B-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
+      .toString(36)
+      .slice(2, 6)
+      .toUpperCase()}`;
+
     console.log(
       'MAKETA INQUIRY:',
-      JSON.stringify({ inquiryType, desiredSize, name, company, email, phone, quantity, cityOrProject })
+      JSON.stringify({
+        id: inquiryId,
+        inquiryType,
+        packageType,
+        desiredSize,
+        name,
+        company,
+        email,
+        phone,
+        quantity,
+        projectName,
+        location,
+        cityOrProject,
+      })
     );
 
     let emailSent = false;
@@ -309,6 +332,7 @@ app.post('/api/b2b-inquiry', async (req, res) => {
 
     return res.json({
       ok: true,
+      id: inquiryId,
       emailSent,
       message:
         inquiryType === 'large-custom'
@@ -557,22 +581,31 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-app.post('/api/map-data', async (req, res) => {
-  const lat = Number(req.body?.lat);
-  const lon = Number(req.body?.lon);
-  const sizeMeters = Number(req.body?.sizeMeters || 900);
-  const mode = req.body?.mode === 'mountain' ? 'mountain' : 'city';
-  const rawBearing = Number(req.body?.bearingDeg || 0);
+function parseBoolParam(raw) {
+  if (raw === true || raw === 1) return true;
+  const s = String(raw || '').trim().toLowerCase();
+  return s === '1' || s === 'true' || s === 'yes';
+}
+
+async function handleMapDataRequest(req, res, params) {
+  const lat = Number(params.lat);
+  const lon = Number(params.lon);
+  const sizeMeters = Number(params.sizeMeters || 900);
+  const mode = params.mode === 'mountain' ? 'mountain' : 'city';
+  const rawBearing = Number(params.bearingDeg || 0);
   const bearingDeg = Number.isFinite(rawBearing)
     ? Math.max(-180, Math.min(180, rawBearing))
     : 0;
+  const includeConstruction = parseBoolParam(
+    params.includeConstruction ?? req.query?.includeConstruction
+  );
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -85 || lat > 85 || lon < -180 || lon > 180) {
     return res.status(400).json({ error: 'Neispravne koordinate (lat/lon).' });
   }
 
   try {
-    const data = await fetchMapData({ lat, lon, sizeMeters, mode, bearingDeg });
+    const data = await fetchMapData({ lat, lon, sizeMeters, mode, bearingDeg, includeConstruction });
     res.json(data);
   } catch (err) {
     console.error('Map data fetch error:', err);
@@ -580,7 +613,10 @@ app.post('/api/map-data', async (req, res) => {
       error: err.message || 'Nije moguće preuzeti OpenStreetMap podatke za ovu lokaciju.',
     });
   }
-});
+}
+
+app.get('/api/map', (req, res) => handleMapDataRequest(req, res, req.query || {}));
+app.post('/api/map-data', (req, res) => handleMapDataRequest(req, res, req.body || {}));
 
 app.post(
   '/api/send-email',

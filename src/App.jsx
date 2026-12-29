@@ -8,6 +8,7 @@ import CartDrawer from './shop/CartDrawer.jsx';
 import {
   AboutPage,
   ContactPage,
+  InvestitoriPage,
   OrderSuccessPage,
   ShippingPage,
   TermsPage,
@@ -359,6 +360,8 @@ export default function App() {
         <TermsPage onNavigate={navigate} />
       ) : route === '/kontakt' ? (
         <ContactPage onNavigate={navigate} />
+      ) : route === '/investitori' ? (
+        <InvestitoriPage onNavigate={navigate} />
       ) : route === '/porudzbina-uspesna' ? (
         <OrderSuccessPage orderInfo={orderInfo} onNavigate={navigate} />
       ) : (
