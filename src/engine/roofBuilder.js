@@ -466,12 +466,12 @@ export function resolveEffectiveRoofAndEave({
         k === 'terrace' ||
         k === 'residential' ||
         k === 'yes') &&
-      info.area > 1.4 &&
-      info.area < 24 &&
-      totalH > 1.2 &&
-      totalH < 5.2 &&
+      info.area > 1.0 &&
+      info.area < 34 &&
+      totalH > 0.9 &&
+      totalH < 6.8 &&
       convex &&
-      info.rectangularity > 0.85 &&
+      info.rectangularity > 0.80 &&
       !hasHoles
     ) {
       const hash = Math.abs(Math.sin(info.cx * 12.9898 + info.cy * 78.233));
@@ -483,7 +483,7 @@ export function resolveEffectiveRoofAndEave({
   if (hasHoles && shape !== 'dome' && shape !== 'onion') {
     shape = 'flat';
   }
-  if ((shape === 'gabled' || shape === 'hipped') && (!convex || info.rectangularity < 0.85)) {
+  if ((shape === 'gabled' || shape === 'hipped') && (!convex || info.rectangularity < 0.80)) {
     shape = 'flat';
   }
   if ((shape === 'mansard' || shape === 'pyramidal' || shape === 'cone') && !convex) {

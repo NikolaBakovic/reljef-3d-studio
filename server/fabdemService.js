@@ -127,7 +127,7 @@ export async function fetchFabdemElevationGrid(bounds, gridSize = 64) {
               values[r * gridSize + c] = top * (1 - fy) + bot * fy;
             } else {
               const nearest = [s00, s10, s01, s11].find(isValidElev);
-              values[r * gridSize + c] = nearest ?? 0;
+              values[r * gridSize + c] = nearest ?? null;
             }
           }
         }
@@ -140,20 +140,50 @@ export async function fetchFabdemElevationGrid(bounds, gridSize = 64) {
   if (!loadedAny) return null;
 
   let validCount = 0;
+  let validSum = 0;
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (v !== null && Number.isFinite(v)) {
       validCount++;
+      validSum += v;
       if (v < min) min = v;
       if (v > max) max = v;
-    } else {
-      values[i] = 0;
     }
   }
 
   if (validCount < gridSize) return null;
+
+  const meanElev = validSum / validCount;
+  // Fill remaining null cells via iterative 4-neighbor average (never drop to sea-level 0!)
+  for (let pass = 0; pass < 6; pass++) {
+    let anyNull = false;
+    const updates = [];
+    for (let r = 0; r < gridSize; r++) {
+      for (let c = 0; c < gridSize; c++) {
+        const idx = r * gridSize + c;
+        if (values[idx] !== null && Number.isFinite(values[idx])) continue;
+        anyNull = true;
+        let sum = 0;
+        let cnt = 0;
+        if (r > 0 && values[(r - 1) * gridSize + c] !== null) { sum += values[(r - 1) * gridSize + c]; cnt++; }
+        if (r < gridSize - 1 && values[(r + 1) * gridSize + c] !== null) { sum += values[(r + 1) * gridSize + c]; cnt++; }
+        if (c > 0 && values[r * gridSize + (c - 1)] !== null) { sum += values[r * gridSize + (c - 1)]; cnt++; }
+        if (c < gridSize - 1 && values[r * gridSize + (c + 1)] !== null) { sum += values[r * gridSize + (c + 1)]; cnt++; }
+        if (cnt > 0) updates.push([idx, sum / cnt]);
+      }
+    }
+    for (const [idx, val] of updates) {
+      values[idx] = val;
+    }
+    if (!anyNull || updates.length === 0) break;
+  }
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] === null || !Number.isFinite(values[i])) {
+      values[i] = meanElev;
+    }
+  }
 
   return {
     source: 'fabdem-v1.2-30m',

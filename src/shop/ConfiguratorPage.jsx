@@ -13,6 +13,7 @@ import { findLandmarksInBounds } from '../engine/landmarks.js';
 import { loadLandmarkGeometries } from '../engine/stlLandmarkLoader.js';
 import { StudioViewport } from '../engine/studioRenderer.js';
 import { parseCoordinatesInput } from '../engine/coordParser.js';
+import { cyrillicToLatin } from '../engine/transliterate.js';
 
 export const UNLOCK_360_STORAGE_KEY = 'maketa_360_unlocked_v1';
 
@@ -22,7 +23,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [center, setCenter] = useState({ lat: startLoc.lat, lon: startLoc.lon });
   const [sizeMeters, setSizeMeters] = useState(startLoc.sizeMeters || 800);
   const [bearingDeg, setBearingDeg] = useState(0);
-  const [locationTitle, setLocationTitle] = useState(startLoc.title || 'BEOGRAD');
+  const [locationTitle, setLocationTitle] = useState(() => cyrillicToLatin(startLoc.title || 'BEOGRAD'));
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
 
@@ -304,7 +305,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     setCenter({ lat: initialLocation.lat, lon: initialLocation.lon });
     setSizeMeters(initialLocation.sizeMeters || 800);
     setBearingDeg(0);
-    setLocationTitle(initialLocation.title);
+    setLocationTitle(cyrillicToLatin(initialLocation.title));
     setPreviewShots(null);
   }, [initialLocation]);
 
@@ -340,7 +341,13 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
         const data = await res.json();
-        setSearchResults(data.results || []);
+        const normalized = (data.results || []).map((item) => ({
+          ...item,
+          name: cyrillicToLatin(item.name),
+          displayName: cyrillicToLatin(item.displayName),
+          country: cyrillicToLatin(item.country),
+        }));
+        setSearchResults(normalized);
       } catch {
         setSearchResults([]);
       }
@@ -378,6 +385,15 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       const mapData = await res.json();
       if (!res.ok) throw new Error(mapData.error || 'Lokacija nije mogla biti učitana.');
 
+      if (mapData.placeInfo) {
+        mapData.placeInfo = {
+          ...mapData.placeInfo,
+          title: cyrillicToLatin(mapData.placeInfo.title),
+          subtitle: cyrillicToLatin(mapData.placeInfo.subtitle),
+          displayName: cyrillicToLatin(mapData.placeInfo.displayName),
+        };
+      }
+
       const tuned = computeOptimalSettings(mapData, { sizeMeters, printSizeMm });
       lastMapDataRef.current = { mapData, tuned };
 
@@ -413,7 +429,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       await yieldUi(90);
       const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
       const shots = await studio.capturePreviewSet({
-        caption: locationTitle,
+        caption: cyrillicToLatin(locationTitle),
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled: false,
         useRayTracing: true,
@@ -451,7 +467,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     if (!previewShots?.shots?.length) return;
     onAddToCart({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      locationTitle,
+      locationTitle: cyrillicToLatin(locationTitle),
       lat: center.lat,
       lon: center.lon,
       sizeMeters,
@@ -480,7 +496,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     const thumb = previewShots?.shots?.[0]?.dataUrl || matched?.renderImage || '/renders/hero-pariz.jpg';
     onAddToCart({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      locationTitle,
+      locationTitle: cyrillicToLatin(locationTitle),
       lat: center.lat,
       lon: center.lon,
       sizeMeters,
@@ -522,6 +538,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 <Search size={15} color="#8a8378" style={{ flexShrink: 0 }} />
                 <input
                   className="conf-search-input"
+                  spellCheck={false}
                   placeholder="Grad, ulica ili adresa..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -550,8 +567,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                       onClick={() => {
                         setCenter({ lat: r.lat, lon: r.lon });
                         setBearingDeg(0);
-                        setLocationTitle(r.name.toUpperCase());
-                        setSearchQuery(r.name);
+                        const latinName = cyrillicToLatin(r.name);
+                        setLocationTitle(latinName.toUpperCase());
+                        setSearchQuery(latinName);
                         setSearchResults([]);
                       }}
                     >
@@ -580,7 +598,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                       setCenter({ lat: loc.lat, lon: loc.lon });
                       setSizeMeters(loc.sizeMeters);
                       setBearingDeg(0);
-                      setLocationTitle(loc.title);
+                      setLocationTitle(cyrillicToLatin(loc.title));
                     }}
                   >
                     {chipLabel}

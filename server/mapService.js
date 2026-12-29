@@ -7,6 +7,8 @@ import { fetchCanopyGrid } from './canopyService.js';
 import { fetchOvertureBuildings } from './overtureService.js';
 import { fetchWorldCoverGrid } from './worldcoverService.js';
 import { fetchFabdemElevationGrid } from './fabdemService.js';
+import { fetchGhslHeightGrid } from './ghslService.js';
+import { cyrillicToLatin } from '../src/engine/transliterate.js';
 
 // Fast Hybrid Map Engine: MapTiler Vector Tiles v3 + Terrain-RGB + OSM Simple 3D Buildings (S3DB)
 // Combines 100%-closed MapTiler rivers/roads/parks/elevation with individual OSM 3D building parts & roofs.
@@ -58,16 +60,18 @@ export async function searchLocations(query) {
         return data.features.map((f, idx) => {
           const p = f.properties || {};
           const [lon, lat] = f.geometry?.coordinates || [0, 0];
-          const parts = [p.name, p.city || p.county, p.state, p.country].filter(Boolean);
+          const parts = [p.name, p.city || p.county, p.state, p.country]
+            .filter(Boolean)
+            .map((part) => cyrillicToLatin(part));
           const uniqueParts = [...new Set(parts)];
           return {
             id: p.osm_id ? `${p.osm_type || 'x'}-${p.osm_id}-${idx}` : `photon-${idx}`,
-            name: p.name || p.city || uniqueParts[0] || query,
-            displayName: uniqueParts.join(', '),
+            name: cyrillicToLatin(p.name || p.city || uniqueParts[0] || query),
+            displayName: cyrillicToLatin(uniqueParts.join(', ')),
             lat: Number(lat),
             lon: Number(lon),
             type: p.osm_value || p.type || 'place',
-            country: p.country || '',
+            country: cyrillicToLatin(p.country || ''),
           };
         });
       }
@@ -85,7 +89,7 @@ export async function searchLocations(query) {
   const res = await fetch(url.toString(), {
     headers: {
       'User-Agent': USER_AGENT,
-      'Accept-Language': 'sr,en',
+      'Accept-Language': 'sr-Latn,en',
     },
     signal: AbortSignal.timeout(10000),
   });
@@ -96,12 +100,12 @@ export async function searchLocations(query) {
   const items = await res.json();
   return items.map((item) => ({
     id: item.place_id,
-    name: item.name || item.display_name.split(',')[0],
-    displayName: item.display_name,
+    name: cyrillicToLatin(item.name || item.display_name.split(',')[0]),
+    displayName: cyrillicToLatin(item.display_name),
     lat: parseFloat(item.lat),
     lon: parseFloat(item.lon),
     type: item.type,
-    country: item.address?.country || '',
+    country: cyrillicToLatin(item.address?.country || ''),
   }));
 }
 
@@ -116,12 +120,14 @@ export async function reverseGeocode(lat, lon) {
       const data = await res.json();
       const p = data.features?.[0]?.properties;
       if (p) {
-        const title = p.city || p.town || p.village || p.name || p.county || p.state || 'Izabrana lokacija';
-        const subtitle = p.country || p.state || '';
+        const title = cyrillicToLatin(
+          p.city || p.town || p.village || p.name || p.county || p.state || 'Izabrana lokacija'
+        );
+        const subtitle = cyrillicToLatin(p.country || p.state || '');
         return {
           title,
           subtitle,
-          displayName: [title, subtitle].filter(Boolean).join(', '),
+          displayName: cyrillicToLatin([title, subtitle].filter(Boolean).join(', ')),
         };
       }
     }
@@ -138,7 +144,7 @@ export async function reverseGeocode(lat, lon) {
   const res = await fetch(url.toString(), {
     headers: {
       'User-Agent': USER_AGENT,
-      'Accept-Language': 'sr,en',
+      'Accept-Language': 'sr-Latn,en',
     },
     signal: AbortSignal.timeout(7000),
   });
@@ -158,9 +164,9 @@ export async function reverseGeocode(lat, lon) {
     'Izabrana lokacija';
   const country = addr.country || '';
   return {
-    title: city,
-    subtitle: country,
-    displayName: data.display_name || city,
+    title: cyrillicToLatin(city),
+    subtitle: cyrillicToLatin(country),
+    displayName: cyrillicToLatin(data.display_name || city),
   };
 }
 
@@ -445,17 +451,20 @@ async function fetchOsmData(bounds) {
   way["building"](${bbox});
   way["building:part"](${bbox});
   relation["building"](${bbox});
-  way["man_made"~"^(tower|bridge|pier|quay|silo|storage_tank|chimney|water_tower|lighthouse)$"](${bbox});
+  relation["building:part"](${bbox});
+  way["man_made"~"^(tower|bridge|pier|quay|embankment|silo|storage_tank|chimney|water_tower|lighthouse)$"](${bbox});
   way["natural"="water"](${bbox});
   way["waterway"~"^(riverbank|river|canal|dock|dam|weir)$"](${bbox});
   way["leisure"~"^(park|garden|pitch|swimming_pool)$"](${bbox});
+  relation["leisure"~"^(park|garden)$"](${bbox});
   way["amenity"~"^(parking|fountain)$"](${bbox});
   way["place"="square"](${bbox});
   way["landuse"~"^(plaza|grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
+  relation["landuse"~"^(grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
   way["barrier"~"^(city_wall|retaining_wall)$"](${bbox});
-  way["historic"="castle_wall"](${bbox});
+  way["historic"~"^(castle_wall|citywalls)$"](${bbox});
   way["railway"~"^(rail|tram|light_rail|platform)$"](${bbox});
-  way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|residential|pedestrian|unclassified|living_street)$"](${bbox});
+  way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|residential|pedestrian|unclassified|living_street|steps)$"](${bbox});
   node["natural"="tree"](${bbox});
   node["amenity"="fountain"](${bbox});
   node["man_made"~"^(chimney|lighthouse|water_tower)$"](${bbox});
@@ -712,12 +721,17 @@ function parseOsmElements(data, lat, lon, bounds) {
   const seenRelationWays = new Set();
 
   // Process multipolygon relations
+  const parkLanduseSet = new Set(['grass', 'forest', 'meadow', 'recreation_ground', 'village_green']);
   for (const el of data.elements) {
     if (el.type !== 'relation' || !el.tags || !Array.isArray(el.members)) continue;
     const tags = el.tags;
     const isBuilding = Boolean(tags.building || (tags['building:part'] && tags['building:part'] !== 'no'));
     const isWater = tags.natural === 'water' || tags.waterway === 'riverbank';
-    if (!isBuilding && !isWater) continue;
+    const isPark =
+      tags.leisure === 'park' ||
+      tags.leisure === 'garden' ||
+      parkLanduseSet.has(tags.landuse);
+    if (!isBuilding && !isWater && !isPark) continue;
     if (isBuilding && isNonSurfaceBuilding(tags)) continue;
 
     const outerChains = [];
@@ -743,6 +757,8 @@ function parseOsmElements(data, lat, lon, bounds) {
           rawBuildings.push(extractBuildingMetadata(`rel-${el.id}`, outer, innerRings, tags));
         } else if (isWater) {
           waterPolygons.push({ outer, holes: innerRings });
+        } else if (isPark) {
+          parks.push({ outer, holes: innerRings });
         }
       }
     }
@@ -793,13 +809,23 @@ function parseOsmElements(data, lat, lon, bounds) {
       continue;
     }
 
-    if (tags.barrier === 'city_wall' || tags.barrier === 'retaining_wall' || tags.historic === 'castle_wall') {
-      const isFort = tags.barrier === 'city_wall' || tags.historic === 'castle_wall';
+    if (
+      tags.barrier === 'city_wall' ||
+      tags.barrier === 'retaining_wall' ||
+      tags.historic === 'castle_wall' ||
+      tags.historic === 'citywalls' ||
+      tags.man_made === 'embankment'
+    ) {
+      const isFort =
+        tags.barrier === 'city_wall' ||
+        tags.historic === 'castle_wall' ||
+        tags.historic === 'citywalls';
+      const isEmbankment = tags.man_made === 'embankment';
       walls.push({
         points: pts,
-        height: parseMetersTag(tags.height) || (isFort ? 8.0 : 3.6),
-        width: parseMetersTag(tags.width) || (isFort ? 2.6 : 1.4),
-        kind: isFort ? 'castle_wall' : 'retaining_wall',
+        height: parseMetersTag(tags.height) || (isFort ? 8.0 : isEmbankment ? 3.2 : 3.6),
+        width: parseMetersTag(tags.width) || (isFort ? 2.8 : isEmbankment ? 2.0 : 1.4),
+        kind: isFort ? 'castle_wall' : isEmbankment ? 'embankment' : 'retaining_wall',
       });
       continue;
     }
@@ -878,10 +904,12 @@ function parseOsmElements(data, lat, lon, bounds) {
         tags.highway === 'trunk_link';
       const isElevated = tags.bridge === 'yes' || tags.bridge === 'viaduct' || layerNum >= 1;
       if (tags.highway === 'footway' || tags.highway === 'path' || tags.highway === 'cycleway' || tags.highway === 'steps') {
+        const isSteps = tags.highway === 'steps';
         footways.push({
           points: pts,
-          width: 2.2,
+          width: isSteps ? 2.6 : 2.2,
           isBridge: isElevated,
+          isSteps,
           layer: layerNum,
         });
       } else {
@@ -1106,6 +1134,9 @@ function mergeBuildingsHybrid(
           ob.height = ov.height;
           ob.hasExplicitHeight = true;
           if (!ob.roofShape && ov.roofShape) ob.roofShape = ov.roofShape;
+          if (!ob.roofHeight && ov.roofHeight) ob.roofHeight = ov.roofHeight;
+          if (ob.roofDirection == null && ov.roofDirection != null) ob.roofDirection = ov.roofDirection;
+          if (!ob.minHeight && ov.minHeight) ob.minHeight = ov.minHeight;
           heightsEnriched++;
           break;
         }
@@ -1182,6 +1213,71 @@ function mergeBuildingsHybrid(
   appendCandidates(mvtBuildings, true);
 
   return { buildings: merged, overtureAddedCount, heightsEnriched };
+}
+
+const SPECIALIZED_BUILDING_KINDS = new Set([
+  'cathedral',
+  'church',
+  'chapel',
+  'tower',
+  'stadium',
+  'chimney',
+  'silo',
+  'storage_tank',
+  'water_tower',
+  'lighthouse',
+]);
+
+const SMALL_OUTBUILDING_KINDS = new Set(['garage', 'shed', 'kiosk', 'roof', 'outbuilding']);
+const HOUSE_BUILDING_KINDS = new Set(['house', 'detached', 'semidetached_house', 'terrace']);
+
+function clampNum(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function refineUntaggedBuildingHeights(buildings, ghslGrid, centerLat, centerLon, bounds) {
+  let ghslHeightsApplied = 0;
+  for (const b of buildings) {
+    if (b.hasExplicitHeight || b.isPart || !b.outer || b.outer.length < 3) continue;
+    const kind = String(b.kind || b.buildingType || '').toLowerCase();
+    if (SPECIALIZED_BUILDING_KINDS.has(kind)) continue;
+
+    const areaM2 = ringAreaAbs(b.outer);
+    const [cx, cy] = ringCentroid(b.outer);
+    const hash = Math.abs(Math.sin(cx * 0.137 + cy * 0.293) * 43758.5453) % 1;
+    const variance = 0.85 + 0.30 * hash;
+
+    let h;
+    if (areaM2 < 45 || SMALL_OUTBUILDING_KINDS.has(kind)) {
+      h = clampNum(3.2 * variance, 2.8, 4.6);
+    } else {
+      const bLat = centerLat + cy / bounds.metersPerDegLat;
+      const bLon = centerLon + cx / bounds.metersPerDegLon;
+      const gh = ghslGrid ? ghslGrid.sampleAtLatLon(bLat, bLon) : null;
+
+      if (gh !== null && gh >= 1.5 && gh <= 80) {
+        if (HOUSE_BUILDING_KINDS.has(kind) || areaM2 < 140) {
+          h = clampNum(gh * 1.45, 5.0, 10.5) * variance;
+        } else if (areaM2 < 450) {
+          h = clampNum(gh * 1.65, 7.2, 18.5) * variance;
+        } else {
+          h = clampNum(gh * 1.85, 10.0, 26.0) * variance;
+        }
+        ghslHeightsApplied++;
+      } else {
+        if (areaM2 < 120) {
+          h = clampNum(7.0 * variance, 5.5, 9.0);
+        } else if (areaM2 < 320) {
+          h = clampNum(10.8 * variance, 8.5, 14.0);
+        } else {
+          h = clampNum(15.2 * variance, 12.0, 20.5);
+        }
+      }
+    }
+
+    b.height = Number(h.toFixed(2));
+  }
+  return ghslHeightsApplied;
 }
 
 export function normalizeBearingDeg(raw) {
@@ -1435,11 +1531,12 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     return { ...result, fromCache: false };
   }
 
-  const [mtVector, fabdemElev, osmRaw, overtureBuildings, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
+  const [mtVector, fabdemElev, osmRaw, overtureBuildings, ghslGrid, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
     useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, fetchSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
     fetchFabdemElevationGrid(bounds, 64).catch((e) => { console.warn('FABDEM failed:', e.message); return null; }),
     fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
     fetchOvertureBuildings(lat, lon, bounds, fetchSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
+    fetchGhslHeightGrid(bounds).catch((e) => { console.warn('GHSL failed:', e.message); return null; }),
     fetchCanopyGrid(bounds, 80).catch((e) => { console.warn('Canopy fetch failed:', e.message); return null; }),
     fetchWorldCoverGrid(bounds, 80).catch((e) => { console.warn('WorldCover failed:', e.message); return null; }),
     reverseGeocode(lat, lon).catch(() => null),
@@ -1472,6 +1569,9 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     osmParsed?.parks || [],
     mtVector?.waterPolygons || osmParsed?.waterPolygons || []
   );
+
+  // Give untagged Serbian/global buildings realistic varied heights using JRC GHSL R2023A + footprint area
+  const ghslHeightsApplied = refineUntaggedBuildingHeights(buildingsRaw, ghslGrid, lat, lon, bounds);
 
   const waterPolygonsRaw =
     mtVector && mtVector.waterPolygons.length > 0
@@ -1522,6 +1622,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     mtVector ? 'MapTiler v3' : null,
     'OSM 3D',
     overtureBuildings?.length ? 'Overture' : null,
+    ghslGrid ? 'GHSL' : null,
     fabdemElev ? 'FABDEM' : null,
     canopy ? 'Meta 1m' : null,
     landcover ? 'WorldCover' : null,
@@ -1549,6 +1650,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
       buildings: buildings.length,
       overtureBuildingsAdded: overtureAddedCount,
       overtureHeightsEnriched: heightsEnriched,
+      ghslHeightsApplied,
       buildingParts: buildings.filter((b) => b.isPart).length,
       roads: roads.length,
       footways: footways.length,

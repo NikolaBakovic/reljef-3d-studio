@@ -3,7 +3,7 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 
-const OVERTURE_BUILDINGS_PMTILES = 'https://tiles.overturemaps.org/2026-11-18.0/buildings.pmtiles';
+const OVERTURE_BUILDINGS_PMTILES = 'https://tiles.overturemaps.org/2026-12-16.0/buildings.pmtiles';
 
 let archiveInstance = null;
 function getArchive() {
@@ -85,7 +85,7 @@ function estimateOvertureHeight(props = {}) {
   }
   const floors = numProp(props.num_floors);
   if (floors !== null && floors > 0) {
-    return { height: Math.min(floors * 3.35, 480), hasExplicitHeight: true };
+    return { height: Math.max(3.5, Math.min(floors * 3.35 + 1.0, 480)), hasExplicitHeight: true };
   }
   const kind = String(props.class || props.subtype || '').toLowerCase();
   if (kind === 'apartments' || kind === 'residential' || kind === 'hotel') {

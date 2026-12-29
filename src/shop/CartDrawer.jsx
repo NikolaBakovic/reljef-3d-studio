@@ -8,6 +8,7 @@ import {
   calculateCartTotals,
   formatRsd,
 } from '../engine/shopConfig.js';
+import { cyrillicToLatin } from '../engine/transliterate.js';
 
 const CHECKOUT_DRAFT_KEY = 'maketa_checkout_draft_v1';
 
@@ -89,7 +90,7 @@ export default function CartDrawer({
       const payload = {
         items: items.map((it) => ({
           id: it.id,
-          locationTitle: it.locationTitle,
+          locationTitle: cyrillicToLatin(it.locationTitle),
           lat: it.lat,
           lon: it.lon,
           sizeMeters: it.sizeMeters,
@@ -188,12 +189,12 @@ export default function CartDrawer({
                   <div key={item.id} className="cart-item-card">
                     <img
                       src={item.thumbnailUrl}
-                      alt={item.locationTitle}
+                      alt={cyrillicToLatin(item.locationTitle)}
                       className="cart-item-thumb"
                     />
                     <div className="cart-item-info">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
-                        <strong style={{ fontSize: 14, minWidth: 0 }}>{item.locationTitle}</strong>
+                        <strong style={{ fontSize: 14, minWidth: 0 }}>{cyrillicToLatin(item.locationTitle)}</strong>
                         <button
                           type="button"
                           className="cart-item-remove"
