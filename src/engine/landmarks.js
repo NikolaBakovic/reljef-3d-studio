@@ -366,8 +366,8 @@ function buildCrkvaSvetogMarkaMeters() {
 
 /**
  * KULA BEOGRAD (Belgrade Waterfront, 168m SOM St. Regis twisting tower)
- * Rebuilt directly from Google Earth 3D reference angles (SW, NW, ENE, Nadir).
- * Local frame at rotationDeg=63.6°:
+ * Rebuilt from full 8-angle 360-degree Google Earth 3D orbit study (0h to 315h + Nadir).
+ * Local frame at rotationDeg=65.0°:
  *   +X = NNE (along Sava riverfront toward Kalemegdan / oval podium nose)
  *   -X = SSW (toward Galerija Mall / skybridge)
  *   -Z = WNW (Sava River)
@@ -376,50 +376,53 @@ function buildCrkvaSvetogMarkaMeters() {
 function buildKulaBeogradMeters() {
   const parts = [];
 
-  // 1. Streamlined oval/stadium St. Regis podium (matching Shots 2, 4, 5)
-  // Recessed dark lower wall + printable chamfered lip + crisp overhanging white roof fascia
-  parts.push(makeStadiumExtrude(88, 38, 9.6, 0, 0, 0, 24));
-  parts.push(makeStadiumExtrude(90.5, 40.5, 1.0, 9.2, 0, 0, 24));
-  parts.push(makeStadiumExtrude(93, 43, 2.5, 10.0, 0, 0, 24));
-  // Rectangular raised skylight/penthouse centered on NNE podium terrace
-  parts.push(makeBox(22, 2.8, 17, 19, 13.8, 0));
-  // Subtle roof parapet rim around skylight block
-  parts.push(makeBox(23.2, 0.8, 18.2, 19, 15.1, 0));
+  // 1. Flared boat-hull oval/stadium St. Regis podium shifted +3m inland (matching Nadir Shot 5)
+  parts.push(makeStadiumExtrude(86, 39, 5.2, 0, 0, 3.0, 28));
+  parts.push(makeStadiumExtrude(89, 41.5, 4.6, 5.0, 0, 3.0, 28));
+  parts.push(makeStadiumExtrude(93, 44.5, 2.7, 9.6, 0, 3.0, 28));
+  // Centered NNE rooftop skylight volume + rim
+  parts.push(makeBox(22, 2.6, 16.5, 20, 13.5, 3.0));
+  parts.push(makeBox(23.2, 0.7, 17.7, 20, 14.9, 3.0));
   // Enclosed pedestrian skybridge stub heading SSW toward Galerija Mall (grounded pier)
-  parts.push(makeBox(12, 4.4, 6.2, -45.5, 9.6, 0));
-  parts.push(makeBox(3.4, 7.6, 5.2, -49.2, 3.8, 0));
+  parts.push(makeBox(12, 4.4, 6.4, -46, 9.5, 0));
+  parts.push(makeBox(3.4, 7.6, 5.2, -49.5, 3.8, 0));
 
-  // 2. Iconic 168m SOM twisting rounded-rectangle tower (NO fins, NO stacked cylinder crown)
-  // Lower straight hotel slab (y=0..42m) parallel to Sava riverfront ->
-  // concentrated smoothstep 90° CCW S-twist (y=42..94m) ->
-  // upper straight wider residential slab (y=94..168m) perpendicular to Sava riverfront.
+  // 2. Concentric 168m SOM twisting superellipse tower (rings=144, segs=64)
+  // Authentic vertical zones verified across all 8 360-degree Google Earth 3D views:
+  //   - Lower straight hotel base: y = 0..38m (44 x 29m)
+  //   - 10-floor transition twist: y = 38..86m (+90° CCW, grows smoothly to 50 x 33m)
+  //   - Straight stately upper residential monolith: y = 86..158m (nearly parallel, -2.5% taper)
+  //   - Softly rounded crown bezel: y = 158..168m (level top rim, recessed well)
   const smoothstep = (e0, e1, x) => {
     const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
     return u * u * (3 - 2 * u);
   };
 
-  const rings = 96;
-  const segs = 56;
+  const cx = -21.0;
+  const cz = 0.0;
+  const rings = 144;
+  const segs = 64;
   const towerHeight = 168;
-  const wellBottomY = 162.5;
-  const parapetInset = 3.2;
+  const wellBottomY = 163.5;
+  const parapetInset = 2.4;
 
   const towerProfile = (y) => {
-    const w = smoothstep(42, 94, y);
-    // CCW rotation viewed from above: +X (NNE) rotates toward -Z (WNW / Sava River)
+    const w = smoothstep(38, 86, y);
+    // +90° CCW viewed from above: +X (NNE) rotates toward -Z (WNW / Sava River)
     const theta = w * (Math.PI / 2);
-    // Asymmetric shift: SSW edge stays nearly flush while NNE edge sweeps sharply inward
-    const cx = -20.0 - 6.0 * w;
-    // Slight WNW riverfront shift matching Shot 5 nadir footprint
-    const cz = -2.5 * w;
-    const waist = 1 - 0.055 * Math.sin(w * Math.PI);
-    const topTaper = 1 - 0.045 * smoothstep(138, 168, y);
-    const topChamfer = 1 - 0.015 * smoothstep(164, 168, y);
-    // Subtle sculpted horizontal accent band at upper observation gallery (no harsh zebra stripes)
-    const crownReveal = y >= 153 && y <= 159 ? 0.992 : 1;
-    const spandrel = y >= 16 && y <= 152 ? 1 + 0.0045 * Math.cos(((y - 16) / 6.0) * Math.PI * 2) : 1;
-    const rx = (22.0 + 2.0 * w) * waist * topTaper * topChamfer * crownReveal * spandrel;
-    const rz = (12.0 + 2.0 * w) * waist * topTaper * topChamfer * crownReveal * spandrel;
+    const baseRx = 22.0 + 3.0 * w;
+    const baseRz = 14.5 + 2.0 * w;
+    const twistFullness = 1 + 0.015 * Math.sin(w * Math.PI);
+    const upperTaper = 1 - 0.025 * smoothstep(115, 158, y);
+    const bezel = 1 - 0.05 * Math.pow(Math.max(0, (y - 158) / 10), 2);
+    // Subtle crown observation gallery band (y=152..157m)
+    const crownReveal =
+      y >= 152 && y <= 157 ? 1 - 0.008 * Math.sin(((y - 152) / 5) * Math.PI) : 1;
+    // Ultra-subtle sleek architectural floor bands (period 4.4m)
+    const floorBand =
+      y >= 14 && y <= 152 ? 1 + 0.002 * Math.cos(((y - 14) / 4.4) * Math.PI * 2) : 1;
+    const rx = baseRx * twistFullness * upperTaper * bezel * crownReveal * floorBand;
+    const rz = baseRz * twistFullness * upperTaper * bezel * crownReveal * floorBand;
     return { y, cx, cz, theta, rx, rz };
   };
 
@@ -433,15 +436,13 @@ function buildKulaBeogradMeters() {
       const phi = (is / segs) * Math.PI * 2;
       const c = Math.cos(phi);
       const s = Math.sin(phi);
-      // Rounded-rectangle superellipse (exp=0.44) matching SOM smooth curved corners
-      const lx = Math.sign(c) * Math.pow(Math.abs(c), 0.44) * rx;
-      const lz = -Math.sign(s) * Math.pow(Math.abs(s), 0.44) * rz;
-      // Pure CCW rotation in XZ viewed from +Y (det = +1)
-      ring.push([
-        info.cx + lx * cosT + lz * sinT,
-        info.y,
-        info.cz - lx * sinT + lz * cosT,
-      ]);
+      // Clean rounded-rectangle superellipse (exp=0.48) matching real SOM floor plates
+      const lx = Math.sign(c) * Math.pow(Math.abs(c), 0.48) * rx;
+      const lz = -Math.sign(s) * Math.pow(Math.abs(s), 0.48) * rz;
+      // Pure CCW rotation in XZ viewed from +Y (det = +1), level crown rim
+      const px = info.cx + lx * cosT + lz * sinT;
+      const pz = info.cz - lx * sinT + lz * cosT;
+      ring.push([px, info.y, pz]);
     }
     return ring;
   };
@@ -477,7 +478,7 @@ function buildKulaBeogradMeters() {
     pushTri(botCenter, botRing[next], botRing[is]);
   }
 
-  // Recessed crown parapet rim + mechanical roof well (matching Shots 3 & 5)
+  // Recessed crown parapet rim + mechanical roof well
   const topOuterInfo = towerProfile(towerHeight);
   const topOuter = ringVerts[rings];
   const topInner = makeRing(topOuterInfo, parapetInset);
@@ -501,9 +502,9 @@ function buildKulaBeogradMeters() {
   loft.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   parts.push(loft);
 
-  // 3. Compact rooftop HVAC/mechanical enclosures inside recessed crown well (stay below 168m rim)
-  parts.push(makeBox(11.0, 3.6, 15.0, topOuterInfo.cx, wellBottomY + 1.8, topOuterInfo.cz - 7.5));
-  parts.push(makeBox(10.0, 3.2, 12.0, topOuterInfo.cx, wellBottomY + 1.6, topOuterInfo.cz + 8.5));
+  // 3. Compact rooftop HVAC/mechanical enclosures inside recessed crown well (stay below parapet rim)
+  parts.push(makeBox(11.0, 3.2, 15.0, topOuterInfo.cx, wellBottomY + 1.6, topOuterInfo.cz - 7.5));
+  parts.push(makeBox(10.0, 3.0, 12.0, topOuterInfo.cx, wellBottomY + 1.5, topOuterInfo.cz + 8.5));
 
   return mergeBufferGeometries(parts);
 }
@@ -1062,10 +1063,10 @@ export const LANDMARK_REGISTRY = [
     name: 'Kula Beograd',
     lat: 44.805446,
     lon: 20.446733,
-    rotationDeg: 63.6,
+    rotationDeg: 65.0,
     clearRadiusMeters: 52,
     clearHalfX: 48,
-    clearHalfZ: 26,
+    clearHalfZ: 28,
     buildMeters: buildKulaBeogradMeters,
   },
   {
