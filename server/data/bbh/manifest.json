@@ -1,0 +1,128 @@
+[
+  {
+    "id": "beograd",
+    "city": "Beograd",
+    "file": "beograd.tif",
+    "west": 20.1,
+    "south": 44.54,
+    "east": 20.98,
+    "north": 45.11
+  },
+  {
+    "id": "novi_sad",
+    "city": "Novi Sad",
+    "file": "novi_sad.tif",
+    "west": 19.68,
+    "south": 45.21,
+    "east": 19.89,
+    "north": 45.32
+  },
+  {
+    "id": "nis",
+    "city": "Nis",
+    "file": "nis.tif",
+    "west": 21.86,
+    "south": 43.29,
+    "east": 21.95,
+    "north": 43.35
+  },
+  {
+    "id": "kragujevac",
+    "city": "Kragujevac",
+    "file": "kragujevac.tif",
+    "west": 20.85,
+    "south": 43.98,
+    "east": 20.95,
+    "north": 44.05
+  },
+  {
+    "id": "subotica",
+    "city": "Subotica",
+    "file": "subotica.tif",
+    "west": 19.61,
+    "south": 46.06,
+    "east": 19.7,
+    "north": 46.13
+  },
+  {
+    "id": "novi_pazar",
+    "city": "Novi Pazar",
+    "file": "novi_pazar.tif",
+    "west": 20.45,
+    "south": 43.11,
+    "east": 20.54,
+    "north": 43.17
+  },
+  {
+    "id": "zrenjanin",
+    "city": "Zrenjanin",
+    "file": "zrenjanin.tif",
+    "west": 20.35,
+    "south": 45.34,
+    "east": 20.43,
+    "north": 45.4
+  },
+  {
+    "id": "kraljevo",
+    "city": "Kraljevo",
+    "file": "kraljevo.tif",
+    "west": 20.63,
+    "south": 43.69,
+    "east": 20.72,
+    "north": 43.75
+  },
+  {
+    "id": "cacak",
+    "city": "Cacak",
+    "file": "cacak.tif",
+    "west": 20.31,
+    "south": 43.86,
+    "east": 20.4,
+    "north": 43.92
+  },
+  {
+    "id": "krusevac",
+    "city": "Krusevac",
+    "file": "krusevac.tif",
+    "west": 21.29,
+    "south": 43.54,
+    "east": 21.35,
+    "north": 43.59
+  },
+  {
+    "id": "leskovac",
+    "city": "Leskovac",
+    "file": "leskovac.tif",
+    "west": 21.92,
+    "south": 42.98,
+    "east": 21.97,
+    "north": 43.01
+  },
+  {
+    "id": "valjevo",
+    "city": "Valjevo",
+    "file": "valjevo.tif",
+    "west": 19.87,
+    "south": 44.25,
+    "east": 19.95,
+    "north": 44.3
+  },
+  {
+    "id": "vranje",
+    "city": "Vranje",
+    "file": "vranje.tif",
+    "west": 21.87,
+    "south": 42.52,
+    "east": 21.92,
+    "north": 42.57
+  },
+  {
+    "id": "smederevo",
+    "city": "Smederevo",
+    "file": "smederevo.tif",
+    "west": 20.9,
+    "south": 44.63,
+    "east": 20.96,
+    "north": 44.67
+  }
+]

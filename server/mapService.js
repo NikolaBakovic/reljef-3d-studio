@@ -8,6 +8,7 @@ import { fetchOvertureBuildings } from './overtureService.js';
 import { fetchWorldCoverGrid } from './worldcoverService.js';
 import { fetchFabdemElevationGrid } from './fabdemService.js';
 import { fetchGhslHeightGrid } from './ghslService.js';
+import { fetchUrbanAtlasHeightGrid } from './urbanAtlasService.js';
 import { cyrillicToLatin } from '../src/engine/transliterate.js';
 
 // Fast Hybrid Map Engine: MapTiler Vector Tiles v3 + Terrain-RGB + OSM Simple 3D Buildings (S3DB)
@@ -1235,7 +1236,8 @@ function clampNum(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function refineUntaggedBuildingHeights(buildings, ghslGrid, centerLat, centerLon, bounds) {
+function refineUntaggedBuildingHeights(buildings, urbanAtlasGrid, ghslGrid, centerLat, centerLon, bounds) {
+  let urbanAtlasHeightsApplied = 0;
   let ghslHeightsApplied = 0;
   for (const b of buildings) {
     if (b.hasExplicitHeight || b.isPart || !b.outer || b.outer.length < 3) continue;
@@ -1248,36 +1250,51 @@ function refineUntaggedBuildingHeights(buildings, ghslGrid, centerLat, centerLon
     const variance = 0.85 + 0.30 * hash;
 
     let h;
-    if (areaM2 < 45 || SMALL_OUTBUILDING_KINDS.has(kind)) {
+    if (areaM2 < 40 || SMALL_OUTBUILDING_KINDS.has(kind)) {
       h = clampNum(3.2 * variance, 2.8, 4.6);
     } else {
-      const bLat = centerLat + cy / bounds.metersPerDegLat;
-      const bLon = centerLon + cx / bounds.metersPerDegLon;
-      const gh = ghslGrid ? ghslGrid.sampleAtLatLon(bLat, bLon) : null;
+      const uaH = urbanAtlasGrid
+        ? urbanAtlasGrid.sampleBuildingMeters(b.outer, centerLat, centerLon, bounds)
+        : null;
 
-      if (gh !== null && gh >= 1.5 && gh <= 80) {
-        if (HOUSE_BUILDING_KINDS.has(kind) || areaM2 < 140) {
-          h = clampNum(gh * 1.45, 5.0, 10.5) * variance;
-        } else if (areaM2 < 450) {
-          h = clampNum(gh * 1.65, 7.2, 18.5) * variance;
+      if (uaH !== null && uaH >= 2.0 && uaH <= 350) {
+        if (areaM2 < 100) {
+          h = Math.min(uaH, 14.0) * (0.96 + 0.08 * hash);
+        } else if (areaM2 < 120) {
+          h = uaH * (0.96 + 0.08 * hash);
         } else {
-          h = clampNum(gh * 1.85, 10.0, 26.0) * variance;
+          h = uaH;
         }
-        ghslHeightsApplied++;
+        urbanAtlasHeightsApplied++;
       } else {
-        if (areaM2 < 120) {
-          h = clampNum(7.0 * variance, 5.5, 9.0);
-        } else if (areaM2 < 320) {
-          h = clampNum(10.8 * variance, 8.5, 14.0);
+        const bLat = centerLat + cy / bounds.metersPerDegLat;
+        const bLon = centerLon + cx / bounds.metersPerDegLon;
+        const gh = ghslGrid ? ghslGrid.sampleAtLatLon(bLat, bLon) : null;
+
+        if (gh !== null && gh >= 1.5 && gh <= 80) {
+          if (HOUSE_BUILDING_KINDS.has(kind) || areaM2 < 140) {
+            h = clampNum(gh * 1.45, 5.0, 10.5) * variance;
+          } else if (areaM2 < 450) {
+            h = clampNum(gh * 1.65, 7.2, 18.5) * variance;
+          } else {
+            h = clampNum(gh * 1.85, 10.0, 26.0) * variance;
+          }
+          ghslHeightsApplied++;
         } else {
-          h = clampNum(15.2 * variance, 12.0, 20.5);
+          if (areaM2 < 120) {
+            h = clampNum(7.0 * variance, 5.5, 9.0);
+          } else if (areaM2 < 320) {
+            h = clampNum(10.8 * variance, 8.5, 14.0);
+          } else {
+            h = clampNum(15.2 * variance, 12.0, 20.5);
+          }
         }
       }
     }
 
     b.height = Number(h.toFixed(2));
   }
-  return ghslHeightsApplied;
+  return { urbanAtlasHeightsApplied, ghslHeightsApplied };
 }
 
 export function normalizeBearingDeg(raw) {
@@ -1531,11 +1548,12 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     return { ...result, fromCache: false };
   }
 
-  const [mtVector, fabdemElev, osmRaw, overtureBuildings, ghslGrid, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
+  const [mtVector, fabdemElev, osmRaw, overtureBuildings, urbanAtlasGrid, ghslGrid, canopyRaw, landcoverRaw, placeInfo] = await Promise.all([
     useMapTiler ? fetchMapTilerVectorData(lat, lon, bounds, fetchSize, 'city').catch((e) => { console.warn('MapTiler vector failed:', e.message); return null; }) : Promise.resolve(null),
     fetchFabdemElevationGrid(bounds, 64).catch((e) => { console.warn('FABDEM failed:', e.message); return null; }),
     fetchOsmData(bounds).catch((e) => { console.warn('OSM fetch failed (using Overture/MapTiler fallback):', e.message); return null; }),
     fetchOvertureBuildings(lat, lon, bounds, fetchSize).catch((e) => { console.warn('Overture failed:', e.message); return []; }),
+    fetchUrbanAtlasHeightGrid(bounds).catch((e) => { console.warn('Urban Atlas BBH failed:', e.message); return null; }),
     fetchGhslHeightGrid(bounds).catch((e) => { console.warn('GHSL failed:', e.message); return null; }),
     fetchCanopyGrid(bounds, 80).catch((e) => { console.warn('Canopy fetch failed:', e.message); return null; }),
     fetchWorldCoverGrid(bounds, 80).catch((e) => { console.warn('WorldCover failed:', e.message); return null; }),
@@ -1570,8 +1588,15 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     mtVector?.waterPolygons || osmParsed?.waterPolygons || []
   );
 
-  // Give untagged Serbian/global buildings realistic varied heights using JRC GHSL R2023A + footprint area
-  const ghslHeightsApplied = refineUntaggedBuildingHeights(buildingsRaw, ghslGrid, lat, lon, bounds);
+  // Give untagged buildings real measured heights: Copernicus Urban Atlas 10m (14 Serbian cities) -> GHSL 90m -> area heuristic
+  const { urbanAtlasHeightsApplied, ghslHeightsApplied } = refineUntaggedBuildingHeights(
+    buildingsRaw,
+    urbanAtlasGrid,
+    ghslGrid,
+    lat,
+    lon,
+    bounds
+  );
 
   const waterPolygonsRaw =
     mtVector && mtVector.waterPolygons.length > 0
@@ -1622,6 +1647,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
     mtVector ? 'MapTiler v3' : null,
     'OSM 3D',
     overtureBuildings?.length ? 'Overture' : null,
+    urbanAtlasGrid ? 'Copernicus 10m' : null,
     ghslGrid ? 'GHSL' : null,
     fabdemElev ? 'FABDEM' : null,
     canopy ? 'Meta 1m' : null,
@@ -1650,6 +1676,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
       buildings: buildings.length,
       overtureBuildingsAdded: overtureAddedCount,
       overtureHeightsEnriched: heightsEnriched,
+      urbanAtlasHeightsApplied,
       ghslHeightsApplied,
       buildingParts: buildings.filter((b) => b.isPart).length,
       roads: roads.length,

@@ -3,5 +3,8 @@ dist/
 .env
 .vercel
 exports/
-data/
+/data/
+!server/data/
+!server/data/bbh/
+!server/data/bbh/**
 *.log
