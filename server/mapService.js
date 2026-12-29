@@ -1178,6 +1178,7 @@ function parseOsmElements(data, lat, lon, bounds, { includeConstruction = false 
 
     if (tags.highway) {
       if (tags.tunnel === 'yes') continue;
+      if (!includeConstruction && (tags.highway === 'proposed' || tags.highway === 'construction')) continue;
       const layerNum = parseInt(tags.layer, 10) || 0;
       const isHighway =
         tags.highway === 'motorway' ||
@@ -1414,27 +1415,40 @@ function mergeBuildingsHybrid(
   const ovBoxes = makeBboxList(overtureBuildings || [], 4.0);
 
   // Step A: Enrich OSM buildings lacking explicit height tags using Overture / AI heights
+  // (checks both building footprints AND explicit-height Overture building_part children!)
   let heightsEnriched = 0;
   for (let i = 0; i < merged.length; i++) {
     const ob = merged[i];
     if (ob.hasExplicitHeight || !osmBoxes[i]) continue;
-    const { cx, cy } = osmBoxes[i];
+    const { cx, cy, minX, maxX, minY, maxY, ring } = osmBoxes[i];
+    let bestH = null;
+    let bestOv = null;
     for (let j = 0; j < (overtureBuildings?.length || 0); j++) {
       const ov = overtureBuildings[j];
       const ovb = ovBoxes[j];
       if (!ov?.hasExplicitHeight || ov.height <= 3.5 || !ovb) continue;
-      if (cx >= ovb.minX && cx <= ovb.maxX && cy >= ovb.minY && cy <= ovb.maxY) {
-        if (pointInPolygon([cx, cy], ovb.ring) || Math.hypot(cx - ovb.cx, cy - ovb.cy) < 5) {
-          ob.height = ov.height;
-          ob.hasExplicitHeight = true;
-          if (!ob.roofShape && ov.roofShape) ob.roofShape = ov.roofShape;
-          if (!ob.roofHeight && ov.roofHeight) ob.roofHeight = ov.roofHeight;
-          if (ob.roofDirection == null && ov.roofDirection != null) ob.roofDirection = ov.roofDirection;
-          if (!ob.minHeight && ov.minHeight) ob.minHeight = ov.minHeight;
-          heightsEnriched++;
-          break;
+      const matchesCentroid =
+        cx >= ovb.minX && cx <= ovb.maxX && cy >= ovb.minY && cy <= ovb.maxY &&
+        (pointInPolygon([cx, cy], ovb.ring) || Math.hypot(cx - ovb.cx, cy - ovb.cy) < 5);
+      const isPartInsideOb =
+        ov.isPart &&
+        ovb.cx >= minX && ovb.cx <= maxX && ovb.cy >= minY && ovb.cy <= maxY &&
+        pointInPolygon([ovb.cx, ovb.cy], ring);
+      if (matchesCentroid || isPartInsideOb) {
+        if (bestH === null || ov.height > bestH) {
+          bestH = ov.height;
+          bestOv = ov;
         }
       }
+    }
+    if (bestOv && bestH !== null) {
+      ob.height = bestH;
+      ob.hasExplicitHeight = true;
+      if (!ob.roofShape && bestOv.roofShape) ob.roofShape = bestOv.roofShape;
+      if (!ob.roofHeight && bestOv.roofHeight) ob.roofHeight = bestOv.roofHeight;
+      if (ob.roofDirection == null && bestOv.roofDirection != null) ob.roofDirection = bestOv.roofDirection;
+      if (!ob.minHeight && bestOv.minHeight) ob.minHeight = bestOv.minHeight;
+      heightsEnriched++;
     }
   }
 
@@ -1480,8 +1494,20 @@ function mergeBuildingsHybrid(
         }
         if (cx >= ob.minX && cx <= ob.maxX && cy >= ob.minY && cy <= ob.maxY) {
           if (pointInPolygon([cx, cy], ob.ring) || Math.hypot(dx, dy) < overlapDist) {
-            coveredByOsm = true;
-            break;
+            // Preserve tall explicit-height Overture towers rising above low flat OSM podiums (e.g. <= 6.5m)
+            const parentObj = merged[osmBoxes.indexOf(ob)];
+            const risesAboveLowPodium =
+              !useDenseNeighborhoodCutoff &&
+              cand.hasExplicitHeight &&
+              cand.height >= 12 &&
+              parentObj &&
+              !parentObj.isPart &&
+              parentObj.height <= 6.5 &&
+              cand.height >= parentObj.height + 6.0;
+            if (!risesAboveLowPodium) {
+              coveredByOsm = true;
+              break;
+            }
           }
         }
       }
@@ -1506,8 +1532,8 @@ function mergeBuildingsHybrid(
   const overtureAddedCount = appendCandidates(overtureBuildings, false);
   appendCandidates(mvtBuildings, true);
 
-  // Step C: Preserve Overture building_part features with explicit heights inside flat OSM outlines
-  // when OSM itself has NO building:part children for that outline.
+  // Step C: Preserve Overture building_part features with explicit heights inside flat OSM OR
+  // Overture parent outlines when OSM lacks building:part children for that outline.
   const osmPartMeta = osmBuildings
     .filter((b) => b.isPart && b.outer && b.outer.length >= 3)
     .map((p) => ({ centroid: ringCentroid(p.outer) }));
@@ -1517,7 +1543,9 @@ function mergeBuildingsHybrid(
   );
 
   let overturePartsAdded = 0;
-  if (ovParts.length > 0 && osmBuildings.length > 0) {
+  if (ovParts.length > 0 && merged.length > 0) {
+    const parentCount = merged.length;
+    const parentBoxes = makeBboxList(merged, 4.0);
     const ovPartMeta = ovParts.map((p) => {
       const [cx, cy] = ringCentroid(p.outer);
       return { part: p, cx, cy, area: ringAreaAbs(p.outer) };
@@ -1526,12 +1554,12 @@ function mergeBuildingsHybrid(
     const addedPartKeys = [];
     const outlinesToReplace = new Set();
 
-    for (let i = 0; i < osmBuildings.length; i++) {
-      const ob = osmBuildings[i];
+    for (let i = 0; i < parentCount; i++) {
+      const ob = merged[i];
       if (!ob || ob.isPart || !ob.outer || ob.outer.length < 3) continue;
       const obArea = ringAreaAbs(ob.outer);
       if (obArea < 60) continue;
-      const obBox = osmBoxes[i];
+      const obBox = parentBoxes[i];
       if (!obBox) continue;
 
       // Skip outlines that already have OSM building:part children
@@ -1545,7 +1573,7 @@ function mergeBuildingsHybrid(
       }
       if (hasOsmPart) continue;
 
-      // Gather explicit-height Overture building_part features whose centroids sit inside this OSM outline
+      // Gather explicit-height Overture building_part features whose centroids sit inside this outline
       const matched = [];
       let minH = Infinity;
       let maxH = 0;
@@ -1589,9 +1617,9 @@ function mergeBuildingsHybrid(
         overturePartsAdded++;
       }
 
-      // Only suppress the flat OSM shell if >= 2 ground-touching Overture parts cover >= 70% of it
+      // Only suppress the flat shell if >= 2 ground-touching Overture parts cover >= 70% of it
       if (groundCount >= 2 && groundArea >= obArea * 0.7) {
-        outlinesToReplace.add(merged[i].id);
+        outlinesToReplace.add(ob.id);
       }
     }
 

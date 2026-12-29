@@ -995,6 +995,132 @@ function createSteppedPathGeometry(p0Mm, p1Mm, widthMm, sampleLandY) {
   return g;
 }
 
+function createSupplementBridgePiersGeometry(
+  pointsMm,
+  widthMm,
+  sampleSurfaceY,
+  sampleLandY,
+  isPointOnLand,
+  layerLevel = 1,
+  targetSpacingMm = 14.5
+) {
+  if (!pointsMm || pointsMm.length < 2) return null;
+  const cumLen = [0];
+  for (let i = 1; i < pointsMm.length; i++) {
+    cumLen.push(cumLen[i - 1] + Math.hypot(pointsMm[i][0] - pointsMm[i - 1][0], pointsMm[i][1] - pointsMm[i - 1][1]));
+  }
+  const totalLen = cumLen[cumLen.length - 1];
+  if (totalLen < 22) return null;
+
+  const sampleAtDist = (dist) => {
+    const clamped = Math.max(0, Math.min(totalLen, dist));
+    let segIdx = 0;
+    while (segIdx < cumLen.length - 2 && cumLen[segIdx + 1] < clamped) segIdx++;
+    const segLen = Math.max(1e-5, cumLen[segIdx + 1] - cumLen[segIdx]);
+    const localT = (clamped - cumLen[segIdx]) / segLen;
+    const a = pointsMm[segIdx];
+    const b = pointsMm[segIdx + 1];
+    return {
+      x: a[0] + (b[0] - a[0]) * localT,
+      y: a[1] + (b[1] - a[1]) * localT,
+      angle: Math.atan2(b[1] - a[1], b[0] - a[0]),
+    };
+  };
+
+  const sampleBankAnchorY = (fromStart) => {
+    const p0 = fromStart ? pointsMm[0] : pointsMm[pointsMm.length - 1];
+    const p1 = fromStart ? pointsMm[1] : pointsMm[pointsMm.length - 2];
+    const dx = p0[0] - p1[0];
+    const dy = p0[1] - p1[1];
+    const len = Math.max(1e-5, Math.hypot(dx, dy));
+    const ux = dx / len;
+    const uy = dy / len;
+    let bestY = sampleLandY(p0[0], p0[1]);
+    for (const dOut of [0.8, 1.8, 2.5]) {
+      const px = p0[0] + ux * dOut;
+      const py = p0[1] + uy * dOut;
+      if (isPointOnLand(px, py)) bestY = Math.max(bestY, sampleLandY(px, py));
+    }
+    const maxScan = Math.min(totalLen * 0.16, 4.5);
+    for (const frac of [0.33, 0.66, 1.0]) {
+      const s = sampleAtDist(fromStart ? maxScan * frac : totalLen - maxScan * frac);
+      if (isPointOnLand(s.x, s.y)) bestY = Math.max(bestY, sampleLandY(s.x, s.y));
+    }
+    return bestY;
+  };
+
+  const bankStartY = sampleBankAnchorY(true);
+  const bankEndY = sampleBankAnchorY(false);
+  let extraClearance = 0;
+  for (let k = 1; k <= 7; k++) {
+    const t = k / 8;
+    const s = sampleAtDist(t * totalLen);
+    const lin = bankStartY * (1 - t) + bankEndY * t;
+    const surf = sampleSurfaceY(s.x, s.y);
+    if (surf + 0.75 > lin + 0.5) {
+      extraClearance = Math.max(extraClearance, (surf + 0.75 - (lin + 0.5)) / Math.max(0.35, Math.sin(t * Math.PI)));
+    }
+  }
+  const extraLayerLift = Math.max(0, Math.min(2, (Number(layerLevel) || 1) - 1)) * 1.15;
+  const deckAtFraction = (t) => {
+    const lin = bankStartY * (1 - t) + bankEndY * t;
+    const camber =
+      Math.sin(t * Math.PI) *
+      (Math.min(0.35, totalLen * 0.014) + Math.min(1.6, extraLayerLift > 0 ? Math.max(0.4, extraClearance) : extraClearance));
+    return lin + 0.34 + extraLayerLift + camber;
+  };
+
+  const deckThick = Math.max(0.55, Math.min(0.95, widthMm * 0.22));
+  const bridgeW = Math.max(widthMm * 1.06, 2.2);
+  const spanCount = Math.min(14, Math.max(6, Math.round(totalLen / targetSpacingMm)));
+
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const pushBox = (cx, cy, botY, topY, wAlong, wAcross, angleRad) => {
+    if (topY - botY < 0.45) return;
+    const cos = Math.cos(angleRad);
+    const sin = Math.sin(angleRad);
+    const hx = wAlong * 0.5;
+    const hz = wAcross * 0.5;
+    const v = (lx, y, lz) => [cx + lx * cos - lz * sin, y, -(cy + lx * sin + lz * cos)];
+    const b0 = v(-hx, botY, -hz), b1 = v(hx, botY, -hz), b2 = v(hx, botY, hz), b3 = v(-hx, botY, hz);
+    const t0 = v(-hx, topY, -hz), t1 = v(hx, topY, -hz), t2 = v(hx, topY, hz), t3 = v(-hx, topY, hz);
+    pushTri(b0, b1, t1); pushTri(b0, t1, t0);
+    pushTri(b1, b2, t2); pushTri(b1, t2, t1);
+    pushTri(b2, b3, t3); pushTri(b2, t3, t2);
+    pushTri(b3, b0, t0); pushTri(b3, t0, t3);
+    pushTri(t0, t1, t2); pushTri(t0, t2, t3);
+    pushTri(b0, b2, b1); pushTri(b0, b3, b2);
+  };
+
+  for (let p = 1; p < spanCount; p++) {
+    const t = p / spanCount;
+    const s = sampleAtDist(t * totalLen);
+    const deckY = deckAtFraction(t);
+    const groundY = sampleSurfaceY(s.x, s.y);
+    const clearance = deckY - groundY;
+    if (clearance < 0.55) continue;
+
+    const topY = deckY - deckThick * 0.62;
+    const botY = Math.max(0.0, groundY - 0.8);
+    const pierThickAlong = Math.max(0.85, Math.min(1.45, bridgeW * 0.24));
+    const pierWidthAcross = bridgeW * 0.78;
+    // Crisp architectural concrete pier + slight footing collar on long river spans (watertight & support-free)
+    pushBox(s.x, s.y, botY, topY, pierThickAlong, pierWidthAcross, s.angle);
+    if (groundY < 0.5 && clearance >= 1.8) {
+      pushBox(s.x, s.y, botY, Math.min(topY - 0.6, botY + 1.35), pierThickAlong * 1.25, pierWidthAcross * 1.08, s.angle);
+    }
+  }
+
+  if (positions.length === 0) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * Consolidate noisy OSM bridge ways into clean, predictable crossings:
  * 1) Discard tiny dry-land culvert/stub bridges (< 3.2mm without water or valley clearance)
@@ -1680,6 +1806,15 @@ export function buildCityModel(mapData, options) {
       br.layer || 1
     );
     if (bg) bridgeGeoms.push(bg);
+    const pg = createSupplementBridgePiersGeometry(
+      br.chain,
+      br.widthMm,
+      sampleSurfaceY,
+      sampleLandY,
+      isPointOnLand,
+      br.layer || 1
+    );
+    if (pg) bridgeGeoms.push(pg);
   }
 
   // 3d. Architectural Additions: Piers/Quays/Dams, Railway Platforms, Fortress Walls & Pool Coping Rims
@@ -1978,18 +2113,34 @@ export function buildCityModel(mapData, options) {
     const topY = maxGround + totalHeightMm;
     if (topY > maxTopY) maxTopY = topY;
 
-    const roofHeightMm =
+    const roofShapeNorm = String(b.roofShape || '').trim().toLowerCase();
+    const isDomePart = Boolean(b.isPart) && (roofShapeNorm === 'dome' || roofShapeNorm === 'onion');
+    let roofHeightMm =
       b.roofHeight && b.roofHeight > 0
         ? Math.min(b.roofHeight * mmPerMeter * heightScale, (topY - bottomY) * 0.85)
         : 0;
-    const eaveY = roofHeightMm > 0 ? Math.max(bottomY + 0.15, topY - roofHeightMm) : topY;
+    let effectiveTopY = topY;
+    let eaveY = roofHeightMm > 0 ? Math.max(bottomY + 0.15, topY - roofHeightMm) : topY;
+
+    // Preserve domed building:part crowns (e.g. Galerija Mall 47m dome) so they rise visibly above flat parent roofs
+    if (isDomePart && (!b.roofHeight || b.roofHeight <= 0) && b.height <= 22) {
+      const approxRadiusM = Math.min(bMaxX - bMinX, bMaxY - bMinY) * 0.5 / Math.max(mmPerMeter, 1e-6);
+      if (approxRadiusM >= 5) {
+        const crownRiseM = Math.max(3.5, Math.min(approxRadiusM * 0.42, 12.0));
+        const crownRiseMm = crownRiseM * mmPerMeter * heightScale;
+        eaveY = topY;
+        effectiveTopY = Math.min(maxGround + maxBuildingMm, topY + crownRiseMm);
+        roofHeightMm = Math.max(0.6, effectiveTopY - eaveY);
+        maxTopY = Math.max(maxTopY, effectiveTopY);
+      }
+    }
 
     const roofPlan = resolveEffectiveRoofAndEave({
       outerMm: clippedOuter,
       holesMm: clippedHoles,
       bottomY,
       eaveY,
-      topY,
+      topY: effectiveTopY,
       roofShape: b.roofShape,
       kind: b.kind || 'yes',
       denomination: b.denomination || '',
@@ -2002,7 +2153,7 @@ export function buildCityModel(mapData, options) {
       holesMm: clippedHoles,
       bottomY,
       eaveY,
-      topY,
+      topY: effectiveTopY,
       roofShape: b.roofShape,
       roofDirection: b.roofDirection,
       kind: b.kind || 'yes',
@@ -2084,7 +2235,8 @@ export function buildCityModel(mapData, options) {
       bKind === 'bridge';
 
     const skipDottySkyscraper = b.height >= 85 && mmPerMeter < 0.22;
-    const qualifiesForWindows = includeWindows && !skipDottySkyscraper && b.height >= windowMinHeightM;
+    const isDomedRoof = roofShapeNorm === 'dome' || roofShapeNorm === 'onion';
+    const qualifiesForWindows = includeWindows && !skipDottySkyscraper && !isDomedRoof && b.height >= windowMinHeightM;
     const qualifiesForRoofDetails = includeRoofDetails && roofPlan.hasFlatRoof && b.height >= 10;
     if ((qualifiesForWindows || qualifiesForRoofDetails) && minHeightMm < 0.25 && !skipFacadeKinds) {
       appendBuildingFacadeDetails({

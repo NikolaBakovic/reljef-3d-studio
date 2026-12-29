@@ -387,15 +387,18 @@ function buildKulaBeogradMeters() {
   parts.push(makeBox(12, 4.4, 6.4, -46, 9.5, 0));
   parts.push(makeBox(3.4, 7.6, 5.2, -49.5, 3.8, 0));
 
-  // 2. Concentric 168m SOM twisting superellipse tower (rings=144, segs=64)
-  // Authentic vertical zones verified across all 8 360-degree Google Earth 3D views:
-  //   - Lower straight hotel base: y = 0..38m (44 x 29m)
-  //   - 10-floor transition twist: y = 38..86m (+90° CCW, grows smoothly to 50 x 33m)
-  //   - Straight stately upper residential monolith: y = 86..158m (nearly parallel, -2.5% taper)
-  //   - Softly rounded crown bezel: y = 158..168m (level top rim, recessed well)
-  const smoothstep = (e0, e1, x) => {
+  // 2. Concentric 168m Kula Beograd TRUE SYMMETRIC DOUBLE-SIDED MORPH (rings=144, segs=64)
+  // theta = 0 ALWAYS (zero corkscrew rotation!):
+  //   - Lower straight hotel slab: y = 0..38m -> rx = 24.0 (48m along X), rz = 13.0 (26m across Z)
+  //   - Smooth symmetric transition: y = 38..80m (smootherstep):
+  //       rx: 24.0 -> 14.5 (48m -> 29m symmetrically inward on BOTH +X and -X)
+  //       rz: 13.0 -> 25.5 (26m -> 51m symmetrically outward on BOTH +Z and -Z)
+  //   - Straight stately upper residential slab: y = 80..150m -> 29 x 51m, superellipse exp = 0.44
+  //   - Horizontal wrap-around balcony bands ONLY below y = 148m (clean glass crown above)
+  //   - Rounded glass crown dome-bezel: y = 150..168m, recessed parapet (inset 2.2m, well y = 164.5m, 2 HVAC units)
+  const smootherstep = (e0, e1, x) => {
     const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-    return u * u * (3 - 2 * u);
+    return u * u * u * (u * (u * 6 - 15) + 10);
   };
 
   const cx = -21.0;
@@ -403,32 +406,44 @@ function buildKulaBeogradMeters() {
   const rings = 144;
   const segs = 64;
   const towerHeight = 168;
-  const wellBottomY = 163.5;
-  const parapetInset = 2.4;
+  const wellBottomY = 164.5;
+  const parapetInset = 2.2;
+  const exp = 0.44;
 
   const towerProfile = (y) => {
-    const w = smoothstep(38, 86, y);
-    // +90° CCW viewed from above: +X (NNE) rotates toward -Z (WNW / Sava River)
-    const theta = w * (Math.PI / 2);
-    const baseRx = 22.0 + 3.0 * w;
-    const baseRz = 14.5 + 2.0 * w;
-    const twistFullness = 1 + 0.015 * Math.sin(w * Math.PI);
-    const upperTaper = 1 - 0.025 * smoothstep(115, 158, y);
-    const bezel = 1 - 0.05 * Math.pow(Math.max(0, (y - 158) / 10), 2);
-    // Subtle crown observation gallery band (y=152..157m)
-    const crownReveal =
-      y >= 152 && y <= 157 ? 1 - 0.008 * Math.sin(((y - 152) / 5) * Math.PI) : 1;
-    // Ultra-subtle sleek architectural floor bands (period 4.4m)
-    const floorBand =
-      y >= 14 && y <= 152 ? 1 + 0.002 * Math.cos(((y - 14) / 4.4) * Math.PI * 2) : 1;
-    const rx = baseRx * twistFullness * upperTaper * bezel * crownReveal * floorBand;
-    const rz = baseRz * twistFullness * upperTaper * bezel * crownReveal * floorBand;
-    return { y, cx, cz, theta, rx, rz };
+    let rx;
+    let rz;
+    if (y <= 38) {
+      rx = 24.0;
+      rz = 13.0;
+    } else if (y < 80) {
+      const w = smootherstep(38, 80, y);
+      rx = 24.0 * (1 - w) + 14.5 * w;
+      rz = 13.0 * (1 - w) + 25.5 * w;
+    } else if (y <= 150) {
+      rx = 14.5;
+      rz = 25.5;
+    } else {
+      // Smooth rounded-shoulder glass crown dome-bezel (C1 vertical tangent at y=150m -> gentle curve to y=168m)
+      const u = Math.min(1, (y - 150) / (towerHeight - 150));
+      const shoulder = 1 - 0.16 * (1 - Math.sqrt(Math.max(0, 1 - u * u)));
+      rx = 14.5 * shoulder;
+      rz = 25.5 * shoulder;
+    }
+    // Subtle wrap-around horizontal balcony bands ONLY below y = 148m (clean glass crown above)
+    if (y >= 78 && y <= 148) {
+      const band = 1 + 0.0085 * Math.pow(Math.max(0, Math.cos(((y - 78) / 3.6) * Math.PI * 2)), 4);
+      rx *= band;
+      rz *= band;
+    } else if (y >= 16 && y < 78) {
+      const band = 1 + 0.0025 * Math.cos(((y - 16) / 4.2) * Math.PI * 2);
+      rx *= band;
+      rz *= band;
+    }
+    return { y, cx, cz, theta: 0, rx, rz };
   };
 
   const makeRing = (info, inset = 0) => {
-    const cosT = Math.cos(info.theta);
-    const sinT = Math.sin(info.theta);
     const rx = Math.max(2, info.rx - inset);
     const rz = Math.max(2, info.rz - inset);
     const ring = [];
@@ -436,12 +451,9 @@ function buildKulaBeogradMeters() {
       const phi = (is / segs) * Math.PI * 2;
       const c = Math.cos(phi);
       const s = Math.sin(phi);
-      // Clean rounded-rectangle superellipse (exp=0.48) matching real SOM floor plates
-      const lx = Math.sign(c) * Math.pow(Math.abs(c), 0.48) * rx;
-      const lz = -Math.sign(s) * Math.pow(Math.abs(s), 0.48) * rz;
-      // Pure CCW rotation in XZ viewed from +Y (det = +1), level crown rim
-      const px = info.cx + lx * cosT + lz * sinT;
-      const pz = info.cz - lx * sinT + lz * cosT;
+      // Pure orthogonal superellipse (theta = 0): exact mirror symmetry in both X (around cx) and Z (around 0)
+      const px = info.cx + Math.sign(c) * Math.pow(Math.abs(c), exp) * rx;
+      const pz = info.cz - Math.sign(s) * Math.pow(Math.abs(s), exp) * rz;
       ring.push([px, info.y, pz]);
     }
     return ring;
@@ -502,9 +514,9 @@ function buildKulaBeogradMeters() {
   loft.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   parts.push(loft);
 
-  // 3. Compact rooftop HVAC/mechanical enclosures inside recessed crown well (stay below parapet rim)
-  parts.push(makeBox(11.0, 3.2, 15.0, topOuterInfo.cx, wellBottomY + 1.6, topOuterInfo.cz - 7.5));
-  parts.push(makeBox(10.0, 3.0, 12.0, topOuterInfo.cx, wellBottomY + 1.5, topOuterInfo.cz + 8.5));
+  // 3. Two compact symmetric rooftop HVAC units inside recessed parapet well (stay below parapet rim)
+  parts.push(makeBox(8.5, 2.4, 11.0, topOuterInfo.cx, wellBottomY + 1.2, topOuterInfo.cz - 7.5));
+  parts.push(makeBox(8.5, 2.4, 11.0, topOuterInfo.cx, wellBottomY + 1.2, topOuterInfo.cz + 7.5));
 
   return mergeBufferGeometries(parts);
 }

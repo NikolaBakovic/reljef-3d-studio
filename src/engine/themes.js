@@ -21,9 +21,9 @@ export const PRESET_LOCATIONS = [
     name: 'Beograd — Kula Beograd & Sava',
     title: 'BEOGRAD',
     subtitle: 'BEOGRAD NA VODI · SAVA',
-    lat: 44.8053,
-    lon: 20.4466,
-    sizeMeters: 750,
+    lat: 44.8045,
+    lon: 20.4478,
+    sizeMeters: 1100,
   },
   {
     category: 'serbia',
