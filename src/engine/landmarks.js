@@ -370,23 +370,6 @@ function buildKulaBeogradMeters() {
 }
 
 /**
- * POBEDNIK (Kalemegdan, Beograd)
- */
-function buildPobednikMeters() {
-  const parts = [];
-  // Circular terrace & stepped plinth
-  parts.push(makeCyl(11, 12.5, 2.5, 20, 0, 1.25, 0));
-  parts.push(makeCyl(6.2, 7.2, 3.0, 16, 0, 3.8, 0));
-  // Fluted Doric column (14m)
-  parts.push(makeCyl(1.4, 1.85, 13.5, 14, 0, 11.8, 0));
-  parts.push(makeCyl(2.2, 1.5, 1.4, 14, 0, 18.8, 0));
-  // Sculptural bronze statue silhouette
-  parts.push(makeCyl(0.95, 1.1, 4.2, 10, 0, 21.5, 0));
-  parts.push(makeBox(3.4, 0.85, 0.9, 0, 22.8, 0));
-  return mergeBufferGeometries(parts);
-}
-
-/**
  * GENEKS KULA / ZAPADNA KAPIJA BEOGRADA (Novi Beograd)
  * Sculptural brutalist twin-tower portal (verified layout from OSM + architecture):
  * - South-West shorter business tower (26-28 floors, ~94m) carries the iconic cantilevered
@@ -645,182 +628,6 @@ function buildNarodnaSkupstinaMeters() {
 }
 
 /**
- * MOST NA ADI — Main 200m Pylon (Sava River, Beograd)
- * Small clearRadiusMeters keeps the OSM bridge deck intact while adding the iconic
- * 200m tapered needle pylon with print-safe angled cable-stay structural fins.
- */
-function buildMostNaAdiPylonMeters() {
-  const parts = [];
-
-  // 1. Massive reinforced concrete pier footing rising to deck level (~22m)
-  parts.push(makeCyl(14.0, 16.5, 8.0, 20, 0, 4.0, 0));
-  parts.push(makeBox(34, 16.0, 22, 0, 11.5, 0));
-
-  // 2. Sculptural twin A-frame pylon legs converging smoothly to upper needle (200m)
-  for (const sx of [-12.5, 12.5]) {
-    const p0 = new THREE.Vector3(sx, 14, 0);
-    const p1 = new THREE.Vector3(sx * 0.16, 124, 0);
-    const dir = p1.clone().sub(p0);
-    const leg = new THREE.BoxGeometry(7.2, dir.length() + 4, 8.8);
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    leg.applyQuaternion(q);
-    const mid = p0.clone().add(p1).multiplyScalar(0.5);
-    leg.translate(mid.x, mid.y, mid.z);
-    parts.push(leg);
-  }
-  // Upper transverse crossbeam under deck/portal saddle
-  parts.push(makeBox(26, 5.5, 10.0, 0, 22, 0));
-  parts.push(makeBox(15, 6.0, 9.0, 0, 74, 0));
-
-  // 3. Sleek tapered upper cone spire reaching 200m (thick enough for 0.4mm print!)
-  parts.push(makeCyl(2.2, 6.4, 82, 16, 0, 159, 0));
-  parts.push(makeCyl(1.4, 2.4, 12, 12, 0, 200, 0)); // stainless pinnacle cap
-
-  // 4. Angled print-safe structural cable-stay web fins (along bridge axis Z)
-  for (const sideZ of [-1, 1]) {
-    const fin = new THREE.Shape();
-    fin.moveTo(0, 22);
-    fin.lineTo(0, 170);
-    fin.lineTo(sideZ * 105, 22);
-    fin.closePath();
-    const finG = new THREE.ExtrudeGeometry(fin, { depth: 3.4, bevelEnabled: false });
-    finG.translate(0, 0, -1.7);
-    finG.rotateY(Math.PI / 2);
-    parts.push(finG);
-  }
-
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * KULA NEBOJŠA (Donji grad, Kalemegdan, Beograd — 22m octagonal fortress tower)
- */
-function buildKulaNebojsaMeters() {
-  const parts = [];
-  // Stepped stone foundation plinth
-  parts.push(makeCyl(9.6, 10.4, 2.8, 8, 0, 1.4, 0));
-  // 5-story octagonal stone shaft (22m total including pitched roof)
-  parts.push(makeCyl(8.2, 8.6, 15.2, 8, 0, 10.0, 0));
-  // Subtle defensive floor cornice collars
-  parts.push(makeCyl(8.9, 8.9, 1.1, 8, 0, 9.2, 0));
-  parts.push(makeCyl(8.9, 8.9, 1.1, 8, 0, 13.5, 0));
-  parts.push(makeCyl(9.2, 8.6, 1.5, 8, 0, 17.6, 0)); // projecting battlement cornice
-  // Pitched octagonal fortress roof
-  const roof = new THREE.ConeGeometry(9.2, 6.2, 8);
-  roof.translate(0, 21.2, 0);
-  parts.push(roof);
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * SAHAT KULA (Gornji grad, Kalemegdan, Beograd — 27.5m baroque clock tower)
- */
-function buildSahatKulaKalemegdanMeters() {
-  const parts = [];
-  // Fortress gate square base
-  parts.push(makeBox(11.0, 8.5, 11.0, 0, 4.25, 0));
-  parts.push(makeBox(11.8, 1.2, 11.8, 0, 8.6, 0));
-  // Tall octagonal baroque shaft
-  parts.push(makeCyl(4.4, 4.8, 12.6, 8, 0, 14.8, 0));
-  // Projecting clock gallery cornice
-  parts.push(makeCyl(5.3, 4.6, 1.6, 8, 0, 21.2, 0));
-  // Baroque double-curved cupola + finial (27.5m)
-  parts.push(makeDome(4.6, 3.8, 4.6, 0, 22.0, 0, 12));
-  parts.push(makeCyl(1.4, 2.2, 2.4, 8, 0, 25.8, 0));
-  parts.push(makeCyl(0.7, 1.0, 2.2, 8, 0, 27.8, 0));
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * ZINDAN KAPIJA (Kalemegdan, Beograd — twin cylindrical defensive towers + arched gatehouse)
- */
-function buildZindanKapijaMeters() {
-  const parts = [];
-  // Lower vaulted rampart base spanning between the twin towers
-  parts.push(makeBox(26, 9.5, 12.5, 0, 4.75, 0));
-  parts.push(makeBox(27, 1.4, 13.4, 0, 9.8, 0));
-  // Central arched bridge gatehouse parapet
-  parts.push(makeBox(12, 3.2, 11.0, 0, 11.6, 0));
-  // Twin bold cylindrical stone defensive towers flanking the gate
-  for (const sx of [-11.5, 11.5]) {
-    parts.push(makeCyl(6.4, 6.8, 14.0, 20, sx, 7.0, 0));
-    parts.push(makeCyl(6.9, 6.5, 1.5, 20, sx, 14.2, 0));
-    const cap = new THREE.ConeGeometry(6.7, 4.0, 20);
-    cap.translate(sx, 16.8, 0);
-    parts.push(cap);
-  }
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * PALATA ALBANIJA (Terazije, Beograd — 53m modernist Art Deco tower)
- */
-function buildPalataAlbanijaMeters() {
-  const parts = [];
-  // Broad stepped street podium
-  parts.push(makeBox(36, 12.0, 26, 0, 6.0, 0));
-  parts.push(makeBox(37, 1.6, 27, 0, 12.2, 0));
-  // Mid-rise recessed body
-  parts.push(makeBox(29, 26.0, 21, 0, 25.0, 0));
-  for (let y = 18; y <= 36; y += 6) {
-    parts.push(makeBox(30.4, 1.1, 22.4, 0, y, 0));
-  }
-  // Upper stepped Art Deco crown tower (53m)
-  parts.push(makeBox(22, 12.0, 16, 0, 43.5, 0));
-  parts.push(makeBox(23.2, 1.4, 17.2, 0, 49.6, 0));
-  parts.push(makeBox(14, 3.2, 11, 0, 51.6, 0));
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * BEOGRAĐANKA / PALATA BEOGRAD (Masarikova, Beograd — 101m roof, 124m with mast)
- */
-function buildBeogradjankaMeters() {
-  const parts = [];
-  // Broad 5-story commercial podium base
-  parts.push(makeBox(62, 18.0, 40, 0, 9.0, 0));
-  parts.push(makeBox(63.4, 1.6, 41.4, 0, 18.4, 0));
-  // Sleek rectangular 24-story vertical slab rising to 101m
-  parts.push(makeBox(26, 83.0, 32, -4, 59.5, 0));
-  // Vertical modernist structural ribs on long facades
-  for (let fz = -12; fz <= 12; fz += 6) {
-    parts.push(makeBox(27.8, 79.0, 1.8, -4, 58.0, fz));
-  }
-  // Rooftop mechanical crown & sturdy antenna mast (~124m)
-  parts.push(makeBox(27.4, 2.6, 33.4, -4, 100.8, 0));
-  parts.push(makeBox(16.0, 4.5, 18.0, -4, 104.0, 0));
-  parts.push(makeCyl(1.1, 1.9, 19.0, 10, -4, 115.0, 0));
-  return mergeBufferGeometries(parts);
-}
-
-/**
- * SAT KULA / PIJANI SAT (Petrovaradinska tvrđava, Novi Sad)
- * Iconic baroque white clock tower on Ludwig Bastion overlooking the Danube.
- */
-function buildPetrovaradinSatKulaMeters() {
-  const parts = [];
-  // Stepped bastion stone plinth
-  parts.push(makeBox(12.5, 4.5, 12.5, 0, 2.25, 0));
-  // Square baroque tower shaft
-  parts.push(makeBox(8.6, 13.5, 8.6, 0, 10.6, 0));
-  // Prominent clock-face medallions on all 4 facades (visible even on 0.4mm prints)
-  for (const [cx, cz, rot] of [[4.6, 0, 0], [-4.6, 0, 0], [0, 4.6, Math.PI / 2], [0, -4.6, Math.PI / 2]]) {
-    const dial = new THREE.CylinderGeometry(2.0, 2.0, 1.2, 16);
-    dial.rotateZ(Math.PI / 2);
-    if (rot) dial.rotateY(rot);
-    dial.translate(cx, 14.6, cz);
-    parts.push(dial);
-  }
-  // Wide overhanging baroque cornice
-  parts.push(makeBox(10.6, 1.6, 10.6, 0, 17.8, 0));
-  // Ogee baroque cupola + lantern + weathervane finial
-  parts.push(makeDome(5.2, 5.8, 5.2, 0, 18.6, 0, 16));
-  parts.push(makeCyl(1.6, 2.4, 3.0, 8, 0, 24.4, 0));
-  parts.push(makeCyl(0.7, 1.1, 3.2, 8, 0, 27.2, 0));
-  return mergeBufferGeometries(parts);
-}
-
-/**
  * Registry of high-detail architectural landmarks (Serbia + World).
  * `clearRadiusMeters` suppresses crude flat OSM rectangles right under the landmark so our crisp model sits cleanly.
  */
@@ -853,21 +660,12 @@ export const LANDMARK_REGISTRY = [
     buildMeters: buildKulaBeogradMeters,
   },
   {
-    id: 'pobednik',
-    name: 'Pobednik',
-    lat: 44.82301,
-    lon: 20.44781,
-    rotationDeg: 0,
-    clearRadiusMeters: 14,
-    buildMeters: buildPobednikMeters,
-  },
-  {
     id: 'geneks-kula',
     name: 'Geneks Kula',
     lat: 44.820226,
     lon: 20.404898,
-    rotationDeg: 58,
-    clearRadiusMeters: 42,
+    rotationDeg: -122,
+    clearRadiusMeters: 54,
     buildMeters: buildGeneksKulaMeters,
   },
   {
@@ -884,7 +682,7 @@ export const LANDMARK_REGISTRY = [
     name: 'Katedrala Imena Marijinog',
     lat: 45.255633,
     lon: 19.845695,
-    rotationDeg: -32,
+    rotationDeg: -29,
     clearRadiusMeters: 34,
     buildMeters: buildNoviSadCathedralMeters,
   },
@@ -893,72 +691,9 @@ export const LANDMARK_REGISTRY = [
     name: 'Dom Narodne skupštine',
     lat: 44.81174,
     lon: 20.46591,
-    rotationDeg: 47,
+    rotationDeg: -43,
     clearRadiusMeters: 62,
     buildMeters: buildNarodnaSkupstinaMeters,
-  },
-  {
-    id: 'most-na-adi',
-    name: 'Most na Adi (pilon)',
-    lat: 44.794980,
-    lon: 20.426296,
-    rotationDeg: -81.7,
-    clearRadiusMeters: 22,
-    buildMeters: buildMostNaAdiPylonMeters,
-  },
-  {
-    id: 'kula-nebojsa',
-    name: 'Kula Nebojša',
-    lat: 44.827331,
-    lon: 20.447874,
-    rotationDeg: -43.2,
-    clearRadiusMeters: 16,
-    buildMeters: buildKulaNebojsaMeters,
-  },
-  {
-    id: 'sahat-kula-kalemegdan',
-    name: 'Sahat kula (Kalemegdan)',
-    lat: 44.823103,
-    lon: 20.450722,
-    rotationDeg: 37.2,
-    clearRadiusMeters: 14,
-    buildMeters: buildSahatKulaKalemegdanMeters,
-  },
-  {
-    id: 'zindan-kapija',
-    name: 'Zindan kapija',
-    lat: 44.825141,
-    lon: 20.451406,
-    rotationDeg: 79.9,
-    clearRadiusMeters: 20,
-    buildMeters: buildZindanKapijaMeters,
-  },
-  {
-    id: 'palata-albanija',
-    name: 'Palata Albanija',
-    lat: 44.815146,
-    lon: 20.460052,
-    rotationDeg: 120.1,
-    clearRadiusMeters: 28,
-    buildMeters: buildPalataAlbanijaMeters,
-  },
-  {
-    id: 'beogradjanka',
-    name: 'Beograđanka',
-    lat: 44.807215,
-    lon: 20.463554,
-    rotationDeg: -69,
-    clearRadiusMeters: 30,
-    buildMeters: buildBeogradjankaMeters,
-  },
-  {
-    id: 'petrovaradin-sat-kula',
-    name: 'Sat kula (Petrovaradin)',
-    lat: 45.253512,
-    lon: 19.861268,
-    rotationDeg: 3.3,
-    clearRadiusMeters: 15,
-    buildMeters: buildPetrovaradinSatKulaMeters,
   },
   {
     id: 'eiffel-tower',
@@ -985,25 +720,11 @@ export const LANDMARK_REGISTRY = [
     buildMeters: buildArcDeTriompheMeters,
   },
   {
-    id: 'louvre',
-    name: 'Musée du Louvre',
-    lat: 48.861182,
-    lon: 2.335216,
-    rotationDeg: 0,
-    clearRadiusMeters: 120,
-    clearHalfX: 340,
-    clearHalfZ: 170,
-    clearRotDeg: -20,
-    targetSpanMeters: 640,
-    preserveProportions: true,
-    stlUrl: '/landmarks/louvre.stl',
-  },
-  {
     id: 'notre-dame-paris',
     name: 'Notre-Dame de Paris',
     lat: 48.852878,
     lon: 2.349929,
-    rotationDeg: -34,
+    rotationDeg: -27,
     clearRadiusMeters: 72,
     clearHalfX: 72,
     clearHalfZ: 44,
@@ -1073,21 +794,6 @@ export const LANDMARK_REGISTRY = [
     targetHeightMeters: 172.5,
     preserveProportions: true,
     stlUrl: '/landmarks/sagrada-familia.stl',
-  },
-  {
-    id: 'tower-bridge',
-    name: 'Tower Bridge',
-    lat: 51.505584,
-    lon: -0.075286,
-    rotationDeg: -23,
-    clearRadiusMeters: 44,
-    isBridge: true,
-    bridgeAxis: 'z',
-    bridgeHalfLenM: 165,
-    bridgeHalfWidM: 28,
-    targetSpanMeters: 300,
-    preserveProportions: true,
-    stlUrl: '/landmarks/tower-bridge.stl',
   },
   {
     id: 'big-ben',
@@ -1179,7 +885,7 @@ export const LANDMARK_REGISTRY = [
     name: 'Kip slobode (NYC)',
     lat: 40.689327,
     lon: -74.044587,
-    rotationDeg: -63,
+    rotationDeg: 45,
     clearRadiusMeters: 48,
     targetHeightMeters: 93,
     preserveProportions: true,

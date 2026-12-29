@@ -2410,8 +2410,28 @@ export function buildCityModel(mapData, options) {
       }
     }
 
+    // Chaotic deterministic integer-cell 2D hash (avoids periodic sine-wave stripes/rows)
+    const hash2 = (ix, iy, salt = 0) => {
+      const s = Math.sin(ix * 127.1 + iy * 311.7 + salt * 74.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+    const shuffleDeterministic = (arr, initialSeed = 133791) => {
+      let seed = initialSeed >>> 0;
+      const nextRand = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(nextRand() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+      }
+      return arr;
+    };
+
     if (hasCanopy && effectiveParkTrees) {
-      // Auto-fit hexagonal canopy spacing to true forested area + interleaved row order so S & N halves both get full coverage
+      // Shuffled blue-noise canopy placement (eliminates striped rows and empty pass trenches)
       let canopyCells = 0;
       for (const v of mapData.canopy.values) {
         if (v >= 3.2) canopyCells++;
@@ -2428,33 +2448,41 @@ export function buildCityModel(mapData, options) {
       const stepMm = Math.max(baseStep, requiredStep);
       const rBoost = stepMm > baseStep ? Math.min(1.42, Math.pow(stepMm / baseStep, 0.85)) : 1.0;
 
-      const rowStepMm = stepMm * 0.866;
-      const rowYs = [];
-      for (let gyNorth = -lim; gyNorth <= lim; gyNorth += rowStepMm) {
-        rowYs.push(gyNorth);
+      const rowStepMm = stepMm * 0.88;
+      const candidates = [];
+      let iy = 0;
+      for (let gyNorth = -lim; gyNorth <= lim; gyNorth += rowStepMm, iy++) {
+        const stagger = (iy & 1) * (stepMm * 0.5);
+        let ix = 0;
+        for (let gx = -lim + stagger; gx <= lim; gx += stepMm, ix++) {
+          const tx = gx + (hash2(ix, iy, 1) - 0.5) * 0.92 * stepMm;
+          const ty = gyNorth + (hash2(ix, iy, 2) - 0.5) * 0.92 * rowStepMm;
+          const hMeters = sampleCanopyMeters(tx, ty);
+          if (hMeters < 3.2) continue;
+          if (isInsidePlaza(tx, ty) && hMeters < 5.5) continue;
+
+          // Subtle natural glade/clump breakup so dense hills never look like wallpaper
+          const clump = Math.sin(tx * 0.21 + ty * 0.17) * Math.cos(tx * 0.13 - ty * 0.24);
+          if (hMeters < 7 && hash2(ix, iy, 5) < 0.14 + clump * 0.08) continue;
+
+          candidates.push({ tx, ty, hMeters, ix, iy });
+        }
       }
 
-      for (let pass = 0; pass < 4 && treePositionsMm.length < maxTrees; pass++) {
-        for (let rowIdx = pass; rowIdx < rowYs.length && treePositionsMm.length < maxTrees; rowIdx += 4) {
-          const gyNorth = rowYs[rowIdx];
-          const stagger = (rowIdx % 2) * (stepMm * 0.5);
-          for (let gx = -lim + stagger; gx <= lim && treePositionsMm.length < maxTrees; gx += stepMm) {
-            const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.34 * stepMm;
-            const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.34 * stepMm;
-            const hMeters = sampleCanopyMeters(tx, ty);
-            if (hMeters < 3.2) continue;
-            if (isInsidePlaza(tx, ty) && hMeters < 5.5) continue;
+      shuffleDeterministic(candidates, 133791);
 
-            const spacingMult = hMeters >= 8 ? 0.8 : 1.05;
-            if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
+      for (const cand of candidates) {
+        if (treePositionsMm.length >= maxTrees) break;
+        const { tx, ty, hMeters, ix, iy } = cand;
+        const spacingMult = hMeters >= 8 ? 0.88 : 1.05;
+        if (!canPlaceTree(tx, ty, stepMm * spacingMult)) continue;
 
-            const normH = Math.min(1, Math.max(0, (hMeters - 3) / 18));
-            const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
-            const hMm = 1.15 + normH * 1.95 + variant * 0.28;
-            const rMm = Math.max(simpleTreeDomes ? 0.85 : 0.68, 0.62 + normH * 0.72) * rBoost;
-            pushTree(tx, ty, sampleLandY(tx, ty), rMm, hMm, variant);
-          }
-        }
+        const normH = Math.min(1, Math.max(0, (hMeters - 3) / 18));
+        const variant = hash2(ix, iy, 3);
+        const sizeVar = 0.76 + hash2(ix, iy, 4) * 0.48;
+        const hMm = (1.15 + normH * 1.95) * (0.82 + hash2(ix, iy, 6) * 0.36);
+        const rMm = Math.max(simpleTreeDomes ? 0.82 : 0.65, 0.58 + normH * 0.68) * sizeVar * rBoost;
+        pushTree(tx, ty, sampleLandY(tx, ty), rMm, hMm, variant);
       }
     } else {
       // OSM fallback when raster canopy is unavailable
@@ -2464,7 +2492,7 @@ export function buildCityModel(mapData, options) {
           if (treePositionsMm.length >= maxBoul) break;
           if (!canPlaceTree(bx, by, minSpacingMm * 1.05)) continue;
           const gy = sampleLandY(bx, by);
-          const variant = Math.abs(Math.sin(bx * 9.3 + by * 5.7));
+          const variant = hash2(Math.round(bx * 10), Math.round(by * 10), 7);
           const hMm = 1.65 + variant * 1.0;
           pushTree(bx, by, gy, hMm * 0.48, hMm, variant);
         }
@@ -2472,8 +2500,10 @@ export function buildCityModel(mapData, options) {
 
       if (effectiveParkTrees && treePositionsMm.length < maxTrees && mapData.parks?.length) {
         const stepMm = Math.max(1.55, (innerSizeMm * 0.0115) / Math.sqrt(Math.max(0.25, effectiveDensity)));
+        const parkCandidates = [];
+        let pIdx = 0;
         for (const park of mapData.parks) {
-          if (!park.isWooded || treePositionsMm.length >= maxTrees) continue;
+          if (!park.isWooded) continue;
           const ringMm = clipPolygonToSquare(
             park.outer.map(([x, y]) => [x * mmPerMeter, y * mmPerMeter]),
             innerHalfMm - 2.2
@@ -2486,19 +2516,27 @@ export function buildCityModel(mapData, options) {
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
           }
-          for (let gx = minX + stepMm * 0.4; gx < maxX; gx += stepMm) {
-            for (let gyNorth = minY + stepMm * 0.4; gyNorth < maxY; gyNorth += stepMm) {
-              if (treePositionsMm.length >= maxTrees) break;
-              const tx = gx + Math.sin(gx * 17.3 + gyNorth * 31.7) * 0.36 * stepMm;
-              const ty = gyNorth + Math.cos(gx * 23.1 - gyNorth * 13.9) * 0.36 * stepMm;
+          let ix = 0;
+          for (let gx = minX + stepMm * 0.4; gx < maxX; gx += stepMm, ix++) {
+            let iy = 0;
+            for (let gyNorth = minY + stepMm * 0.4; gyNorth < maxY; gyNorth += stepMm, iy++) {
+              const tx = gx + (hash2(ix + pIdx * 101, iy, 11) - 0.5) * 0.9 * stepMm;
+              const ty = gyNorth + (hash2(ix + pIdx * 101, iy, 12) - 0.5) * 0.9 * stepMm;
               if (!pointInRing(tx, ty, ringMm)) continue;
-              if (!canPlaceTree(tx, ty)) continue;
-              const groundY = sampleLandY(tx, ty);
-              const variant = Math.abs(Math.sin(tx * 5.7 + ty * 9.1));
-              const hMm = 1.5 + variant * 1.4;
-              pushTree(tx, ty, groundY, hMm * 0.5, hMm, variant);
+              parkCandidates.push({ tx, ty, ix: ix + pIdx * 101, iy });
             }
           }
+          pIdx++;
+        }
+        shuffleDeterministic(parkCandidates, 246813);
+        for (const { tx, ty, ix, iy } of parkCandidates) {
+          if (treePositionsMm.length >= maxTrees) break;
+          if (!canPlaceTree(tx, ty)) continue;
+          const groundY = sampleLandY(tx, ty);
+          const variant = hash2(ix, iy, 13);
+          const hMm = 1.4 + variant * 1.45;
+          const sizeVar = 0.78 + hash2(ix, iy, 14) * 0.44;
+          pushTree(tx, ty, groundY, hMm * 0.48 * sizeVar, hMm, variant);
         }
       }
     }
