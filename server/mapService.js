@@ -44,11 +44,185 @@ function getCache(key) {
   return entry.value;
 }
 
+const NON_LATIN_NON_CYRILLIC_RE =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Tibetan}\p{Script=Myanmar}\p{Script=Khmer}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+function normSearchText(s) {
+  return cyrillicToLatin(String(s || ''))
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasDisallowedScript(texts, queryHasNonStandardScript) {
+  if (queryHasNonStandardScript) return false;
+  for (const t of texts) {
+    if (t && NON_LATIN_NON_CYRILLIC_RE.test(String(t))) return true;
+  }
+  return false;
+}
+
+const MAJOR_PLACE_VALUES = new Set(['city', 'capital', 'town', 'municipality', 'borough']);
+const MINOR_PLACE_VALUES = new Set(['village', 'suburb', 'hamlet', 'neighbourhood', 'island', 'locality', 'district', 'quarter']);
+const REGION_PLACE_VALUES = new Set(['state', 'province', 'region', 'county', 'country']);
+const TOP_LANDMARK_VALUES = new Set(['tower', 'attraction', 'monument', 'castle', 'palace', 'obelisk', 'arch', 'lighthouse', 'cathedral']);
+const SECONDARY_LANDMARK_VALUES = new Set(['museum', 'gallery', 'viewpoint', 'artwork', 'memorial', 'ruins', 'archaeological_site', 'fort', 'city_gate', 'bridge', 'stadium', 'theatre', 'university', 'place_of_worship']);
+const STREET_HIGHWAY_VALUES = new Set(['primary', 'secondary', 'tertiary', 'residential', 'pedestrian', 'living_street', 'unclassified', 'trunk']);
+const BUSINESS_KEYS = new Set(['shop', 'office', 'craft']);
+const NOTABLE_AMENITIES = new Set(['theatre', 'university', 'place_of_worship', 'townhall', 'courthouse', 'fountain', 'library', 'arts_centre']);
+
+function scoreSearchCandidate(item, queryNorm, queryWords) {
+  const key = String(item.osmKey || '').toLowerCase();
+  const val = String(item.osmValue || item.type || '').toLowerCase();
+  const nameNorm = normSearchText(item.name);
+  let score = 0;
+
+  // Category / OSM importance tier
+  let isPrimaryEntity = false;
+  if (key === 'place') {
+    if (val === 'city' || val === 'capital') { score += 135; isPrimaryEntity = true; }
+    else if (val === 'town' || val === 'municipality') { score += 115; isPrimaryEntity = true; }
+    else if (MAJOR_PLACE_VALUES.has(val)) { score += 95; isPrimaryEntity = true; }
+    else if (val === 'square') { score += 50; isPrimaryEntity = true; }
+    else if (MINOR_PLACE_VALUES.has(val)) { score += 72; isPrimaryEntity = true; }
+    else if (REGION_PLACE_VALUES.has(val)) { score += 60; isPrimaryEntity = true; }
+    else score += 40;
+  } else if (key === 'boundary' && val === 'administrative') {
+    score += 82;
+    isPrimaryEntity = true;
+  } else if (key === 'man_made' && TOP_LANDMARK_VALUES.has(val)) {
+    score += 105;
+    isPrimaryEntity = true;
+  } else if (key === 'tourism' && (val === 'attraction' || TOP_LANDMARK_VALUES.has(val))) {
+    score += 100;
+    isPrimaryEntity = true;
+  } else if (key === 'historic' && TOP_LANDMARK_VALUES.has(val)) {
+    score += 85;
+    isPrimaryEntity = true;
+  } else if ((key === 'tourism' || key === 'historic' || key === 'man_made' || key === 'leisure') && SECONDARY_LANDMARK_VALUES.has(val)) {
+    score += 70;
+    isPrimaryEntity = true;
+  } else if (key === 'leisure' && (val === 'park' || val === 'garden')) {
+    score += 36;
+  } else if (key === 'highway' && STREET_HIGHWAY_VALUES.has(val)) {
+    score += 24;
+  } else if (key === 'highway' && (val === 'path' || val === 'footway' || val === 'cycleway' || val === 'track' || val === 'motorway_junction')) {
+    score -= 55;
+  } else if (key === 'railway' && val === 'station') {
+    score += 10;
+  } else if (key === 'railway' && (val === 'stop' || val === 'platform' || val === 'halt')) {
+    score -= 30;
+  } else if (BUSINESS_KEYS.has(key)) {
+    score -= 70;
+  } else if (key === 'amenity') {
+    score += NOTABLE_AMENITIES.has(val) ? 35 : -55;
+  } else if (key === 'tourism' && (val === 'hotel' || val === 'guest_house' || val === 'hostel' || val === 'motel' || val === 'apartment')) {
+    score -= 40;
+  } else if (key === 'building') {
+    score += val === 'cathedral' || val === 'church' || val === 'castle' || val === 'stadium' ? 60 : -20;
+  }
+
+  // Name match precision (full bonus for places/landmarks; modest bonus for streets/hotels)
+  if (nameNorm === queryNorm) {
+    score += isPrimaryEntity ? 60 : 20;
+  } else if (nameNorm.startsWith(queryNorm)) {
+    score += isPrimaryEntity ? 26 : 12;
+  } else if (queryWords.length > 0 && queryWords.every((w) => nameNorm.includes(w))) {
+    score += isPrimaryEntity ? 14 : 6;
+  }
+
+  // Slight preference for named urban landmarks that include a city
+  if (item.hasCity && (key === 'man_made' || key === 'tourism' || key === 'historic')) {
+    score += 14;
+  }
+
+  // Penalize noisy non-Latin-ish "park replica" names when exact match exists elsewhere
+  if (item.importance && Number.isFinite(item.importance)) {
+    score += Math.min(25, item.importance * 30);
+  }
+
+  return score;
+}
+
+function rankAndDedupeSearchResults(candidates, query) {
+  const queryNorm = normSearchText(query);
+  const queryWords = queryNorm.split(' ').filter((w) => w.length >= 2);
+
+  const scored = candidates
+    .map((c) => ({ ...c, _score: scoreSearchCandidate(c, queryNorm, queryWords) }))
+    .sort((a, b) => b._score - a._score);
+
+  const kept = [];
+  for (const item of scored) {
+    const keyName = normSearchText(item.name);
+    const keyCountry = normSearchText(item.country);
+    const isPlaceLike = item.osmKey === 'place' || item.osmKey === 'boundary';
+
+    let isDup = false;
+    for (const prev of kept) {
+      const prevName = normSearchText(prev.name);
+      const prevCountry = normSearchText(prev.country);
+      const sameNameCountry = keyName && keyName === prevName && keyCountry === prevCountry;
+      const dLat = Math.abs(item.lat - prev.lat);
+      const dLon = Math.abs(item.lon - prev.lon);
+      const veryClose = dLat < 0.03 && dLon < 0.04;
+
+      if (sameNameCountry) {
+        const prevIsPlace = prev.osmKey === 'place' || prev.osmKey === 'boundary';
+        // Keep distinct distant cities with the same name in different states (e.g. Paris TX vs Paris TN)
+        const bothDistinctPlaces =
+          isPlaceLike &&
+          prevIsPlace &&
+          item.state &&
+          prev.state &&
+          normSearchText(item.state) !== normSearchText(prev.state) &&
+          (dLat > 0.25 || dLon > 0.25);
+        if (!bothDistinctPlaces) {
+          isDup = true;
+          break;
+        }
+      } else if (veryClose && item.osmKey === 'railway' && prev.osmKey === 'place') {
+        isDup = true;
+        break;
+      } else if (
+        veryClose &&
+        keyName &&
+        prevName &&
+        (keyName === prevName || (item.osmKey === prev.osmKey && keyName.includes(prevName))) &&
+        item._score < prev._score - 15
+      ) {
+        isDup = true;
+        break;
+      }
+    }
+    if (isDup) continue;
+
+    kept.push(item);
+    if (kept.length >= 7) break;
+  }
+
+  return kept.map(({ id, name, displayName, lat, lon, type, country }) => ({
+    id,
+    name,
+    displayName,
+    lat,
+    lon,
+    type,
+    country,
+  }));
+}
+
 export async function searchLocations(query) {
+  const cleanQuery = String(query || '').trim();
+  const queryHasNonStandardScript = NON_LATIN_NON_CYRILLIC_RE.test(cleanQuery);
+
   try {
     const photonUrl = new URL('https://photon.komoot.io/api/');
-    photonUrl.searchParams.set('q', query);
-    photonUrl.searchParams.set('limit', '7');
+    photonUrl.searchParams.set('q', cleanQuery);
+    photonUrl.searchParams.set('limit', '20');
+    photonUrl.searchParams.set('lang', 'en');
 
     const res = await fetch(photonUrl.toString(), {
       headers: { 'User-Agent': USER_AGENT },
@@ -58,23 +232,34 @@ export async function searchLocations(query) {
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.features) && data.features.length > 0) {
-        return data.features.map((f, idx) => {
+        const candidates = [];
+        for (let idx = 0; idx < data.features.length; idx++) {
+          const f = data.features[idx];
           const p = f.properties || {};
+          if (hasDisallowedScript([p.name, p.city, p.county, p.state, p.country], queryHasNonStandardScript)) {
+            continue;
+          }
           const [lon, lat] = f.geometry?.coordinates || [0, 0];
           const parts = [p.name, p.city || p.county, p.state, p.country]
             .filter(Boolean)
             .map((part) => cyrillicToLatin(part));
           const uniqueParts = [...new Set(parts)];
-          return {
+          candidates.push({
             id: p.osm_id ? `${p.osm_type || 'x'}-${p.osm_id}-${idx}` : `photon-${idx}`,
-            name: cyrillicToLatin(p.name || p.city || uniqueParts[0] || query),
+            name: cyrillicToLatin(p.name || p.city || uniqueParts[0] || cleanQuery),
             displayName: cyrillicToLatin(uniqueParts.join(', ')),
             lat: Number(lat),
             lon: Number(lon),
             type: p.osm_value || p.type || 'place',
             country: cyrillicToLatin(p.country || ''),
-          };
-        });
+            state: cyrillicToLatin(p.state || ''),
+            hasCity: Boolean(p.city),
+            osmKey: p.osm_key || '',
+            osmValue: p.osm_value || p.type || '',
+          });
+        }
+        const ranked = rankAndDedupeSearchResults(candidates, cleanQuery);
+        if (ranked.length > 0) return ranked;
       }
     }
   } catch (err) {
@@ -82,10 +267,10 @@ export async function searchLocations(query) {
   }
 
   const url = new URL('https://nominatim.openstreetmap.org/search');
-  url.searchParams.set('q', query);
+  url.searchParams.set('q', cleanQuery);
   url.searchParams.set('format', 'jsonv2');
   url.searchParams.set('addressdetails', '1');
-  url.searchParams.set('limit', '7');
+  url.searchParams.set('limit', '15');
 
   const res = await fetch(url.toString(), {
     headers: {
@@ -99,15 +284,33 @@ export async function searchLocations(query) {
     throw new Error(`Nominatim HTTP ${res.status}`);
   }
   const items = await res.json();
-  return items.map((item) => ({
-    id: item.place_id,
-    name: cyrillicToLatin(item.name || item.display_name.split(',')[0]),
-    displayName: cyrillicToLatin(item.display_name),
-    lat: parseFloat(item.lat),
-    lon: parseFloat(item.lon),
-    type: item.type,
-    country: cyrillicToLatin(item.address?.country || ''),
-  }));
+  const candidates = [];
+  for (const item of items) {
+    const addr = item.address || {};
+    if (
+      hasDisallowedScript(
+        [item.name, item.display_name, addr.city, addr.town, addr.state, addr.country],
+        queryHasNonStandardScript
+      )
+    ) {
+      continue;
+    }
+    candidates.push({
+      id: item.place_id,
+      name: cyrillicToLatin(item.name || item.display_name.split(',')[0]),
+      displayName: cyrillicToLatin(item.display_name),
+      lat: parseFloat(item.lat),
+      lon: parseFloat(item.lon),
+      type: item.type,
+      country: cyrillicToLatin(addr.country || ''),
+      state: cyrillicToLatin(addr.state || ''),
+      hasCity: Boolean(addr.city || addr.town),
+      osmKey: item.category || item.class || '',
+      osmValue: item.type || '',
+      importance: Number(item.importance) || 0,
+    });
+  }
+  return rankAndDedupeSearchResults(candidates, cleanQuery);
 }
 
 export async function reverseGeocode(lat, lon) {
@@ -454,10 +657,11 @@ async function fetchOsmData(bounds) {
   relation["building"](${bbox});
   relation["building:part"](${bbox});
   way["man_made"~"^(tower|bridge|pier|quay|embankment|silo|storage_tank|chimney|water_tower|lighthouse)$"](${bbox});
+  relation["man_made"="bridge"](${bbox});
   way["natural"="water"](${bbox});
   way["waterway"~"^(riverbank|river|canal|dock|dam|weir)$"](${bbox});
-  way["leisure"~"^(park|garden|pitch|swimming_pool)$"](${bbox});
-  relation["leisure"~"^(park|garden)$"](${bbox});
+  way["leisure"~"^(park|garden|pitch|swimming_pool|stadium)$"](${bbox});
+  relation["leisure"~"^(park|garden|stadium)$"](${bbox});
   way["amenity"~"^(parking|fountain)$"](${bbox});
   way["place"="square"](${bbox});
   way["landuse"~"^(plaza|grass|forest|meadow|recreation_ground|village_green)$"](${bbox});
@@ -727,12 +931,14 @@ function parseOsmElements(data, lat, lon, bounds) {
     if (el.type !== 'relation' || !el.tags || !Array.isArray(el.members)) continue;
     const tags = el.tags;
     const isBuilding = Boolean(tags.building || (tags['building:part'] && tags['building:part'] !== 'no'));
+    const isBridge = !isBuilding && tags.man_made === 'bridge';
+    const isStadium = !isBuilding && tags.leisure === 'stadium';
     const isWater = tags.natural === 'water' || tags.waterway === 'riverbank';
     const isPark =
       tags.leisure === 'park' ||
       tags.leisure === 'garden' ||
       parkLanduseSet.has(tags.landuse);
-    if (!isBuilding && !isWater && !isPark) continue;
+    if (!isBuilding && !isBridge && !isStadium && !isWater && !isPark) continue;
     if (isBuilding && isNonSurfaceBuilding(tags)) continue;
 
     const outerChains = [];
@@ -756,6 +962,10 @@ function parseOsmElements(data, lat, lon, bounds) {
       if (outer.length >= 3) {
         if (isBuilding) {
           rawBuildings.push(extractBuildingMetadata(`rel-${el.id}`, outer, innerRings, tags));
+        } else if (isBridge) {
+          bridges.push({ outer, holes: innerRings });
+        } else if (isStadium) {
+          pitches.push({ outer, holes: innerRings, sport: tags.sport || 'stadium' });
         } else if (isWater) {
           waterPolygons.push({ outer, holes: innerRings });
         } else if (isPark) {
@@ -952,8 +1162,8 @@ function parseOsmElements(data, lat, lon, bounds) {
       continue;
     }
 
-    if (tags.leisure === 'pitch' && pts.length >= 3) {
-      pitches.push({ outer: pts, sport: tags.sport || 'generic' });
+    if ((tags.leisure === 'pitch' || tags.leisure === 'stadium') && pts.length >= 3 && !seenRelationWays.has(el.id)) {
+      pitches.push({ outer: pts, sport: tags.sport || (tags.leisure === 'stadium' ? 'stadium' : 'generic') });
       continue;
     }
 
@@ -1213,7 +1423,105 @@ function mergeBuildingsHybrid(
   const overtureAddedCount = appendCandidates(overtureBuildings, false);
   appendCandidates(mvtBuildings, true);
 
-  return { buildings: merged, overtureAddedCount, heightsEnriched };
+  // Step C: Preserve Overture building_part features with explicit heights inside flat OSM outlines
+  // when OSM itself has NO building:part children for that outline.
+  const osmPartMeta = osmBuildings
+    .filter((b) => b.isPart && b.outer && b.outer.length >= 3)
+    .map((p) => ({ centroid: ringCentroid(p.outer) }));
+
+  const ovParts = (overtureBuildings || []).filter(
+    (ov) => ov?.isPart && ov.hasExplicitHeight && ov.height >= 3.5 && ov.outer && ov.outer.length >= 3
+  );
+
+  let overturePartsAdded = 0;
+  if (ovParts.length > 0 && osmBuildings.length > 0) {
+    const ovPartMeta = ovParts.map((p) => {
+      const [cx, cy] = ringCentroid(p.outer);
+      return { part: p, cx, cy, area: ringAreaAbs(p.outer) };
+    });
+
+    const addedPartKeys = [];
+    const outlinesToReplace = new Set();
+
+    for (let i = 0; i < osmBuildings.length; i++) {
+      const ob = osmBuildings[i];
+      if (!ob || ob.isPart || !ob.outer || ob.outer.length < 3) continue;
+      const obArea = ringAreaAbs(ob.outer);
+      if (obArea < 60) continue;
+      const obBox = osmBoxes[i];
+      if (!obBox) continue;
+
+      // Skip outlines that already have OSM building:part children
+      let hasOsmPart = false;
+      for (const pm of osmPartMeta) {
+        const [px, py] = pm.centroid;
+        if (px >= obBox.minX && px <= obBox.maxX && py >= obBox.minY && py <= obBox.maxY && pointInPolygon(pm.centroid, ob.outer)) {
+          hasOsmPart = true;
+          break;
+        }
+      }
+      if (hasOsmPart) continue;
+
+      // Gather explicit-height Overture building_part features whose centroids sit inside this OSM outline
+      const matched = [];
+      let minH = Infinity;
+      let maxH = 0;
+      let groundArea = 0;
+      let groundCount = 0;
+      for (const pm of ovPartMeta) {
+        if (Math.abs(pm.cx) > limit || Math.abs(pm.cy) > limit) continue;
+        if (pm.cx < obBox.minX || pm.cx > obBox.maxX || pm.cy < obBox.minY || pm.cy > obBox.maxY) continue;
+        if (!pointInPolygon([pm.cx, pm.cy], ob.outer)) continue;
+        matched.push(pm);
+        if (pm.part.height < minH) minH = pm.part.height;
+        if (pm.part.height > maxH) maxH = pm.part.height;
+        if ((pm.part.minHeight || 0) <= 1.5) {
+          groundCount++;
+          groundArea += pm.area;
+        }
+      }
+      if (matched.length === 0) continue;
+
+      const addsRealVolumeDetail =
+        maxH > ob.height + 1.5 ||
+        (matched.length >= 2 && maxH - minH >= 2.0 && groundArea >= obArea * 0.25) ||
+        (!ob.hasExplicitHeight && matched.length >= 2);
+      if (!addsRealVolumeDetail) continue;
+
+      for (const pm of matched) {
+        const dup = addedPartKeys.some(
+          (k) =>
+            (k.cx - pm.cx) ** 2 + (k.cy - pm.cy) ** 2 < 6.25 &&
+            Math.abs(k.h - pm.part.height) < 0.8 &&
+            Math.abs(k.minH - (pm.part.minHeight || 0)) < 0.8
+        );
+        if (dup) continue;
+        addedPartKeys.push({
+          cx: pm.cx,
+          cy: pm.cy,
+          h: pm.part.height,
+          minH: pm.part.minHeight || 0,
+        });
+        merged.push(pm.part);
+        overturePartsAdded++;
+      }
+
+      // Only suppress the flat OSM shell if >= 2 ground-touching Overture parts cover >= 70% of it
+      if (groundCount >= 2 && groundArea >= obArea * 0.7) {
+        outlinesToReplace.add(merged[i].id);
+      }
+    }
+
+    if (outlinesToReplace.size > 0) {
+      for (let i = merged.length - 1; i >= 0; i--) {
+        if (!merged[i].isPart && outlinesToReplace.has(merged[i].id)) {
+          merged.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  return { buildings: merged, overtureAddedCount, overturePartsAdded, heightsEnriched };
 }
 
 const SPECIALIZED_BUILDING_KINDS = new Set([
@@ -1579,7 +1887,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
 
   // Hybrid spatial merge:
   // Enrich OSM heights from Overture 2026 + fill missing footprints from Overture & MapTiler MVT!
-  const { buildings: buildingsRaw, overtureAddedCount, heightsEnriched } = mergeBuildingsHybrid(
+  const { buildings: buildingsRaw, overtureAddedCount, overturePartsAdded, heightsEnriched } = mergeBuildingsHybrid(
     osmParsed?.buildings || [],
     overtureBuildings || [],
     mtVector?.mvtBuildings || [],
@@ -1675,6 +1983,7 @@ export async function fetchMapData({ lat, lon, sizeMeters = 900, mode = 'city', 
       elevationSource: elevation.source || (useMapTiler ? 'maptiler-terrain-rgb' : 'open-meteo'),
       buildings: buildings.length,
       overtureBuildingsAdded: overtureAddedCount,
+      overturePartsAdded,
       overtureHeightsEnriched: heightsEnriched,
       urbanAtlasHeightsApplied,
       ghslHeightsApplied,

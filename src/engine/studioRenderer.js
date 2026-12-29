@@ -642,6 +642,9 @@ export class StudioViewport {
     subtitle = '',
     ledEnabled = false,
     ledColor = '#ffb65c',
+    width = 1440,
+    height = 1080,
+    supersample = 1.5,
     useRayTracing = true,
     rtSamples = 18,
     onProgress = null,
@@ -676,7 +679,7 @@ export class StudioViewport {
       {
         id: 'horizon',
         label: 'Niski ugao reljefa',
-        pos: [216 * scale, 64 * scale, 96 * scale],
+        pos: [216 * scale, 96 * scale, 102 * scale],
         target: [0, 10 * scale, 0],
       },
       {
@@ -705,9 +708,9 @@ export class StudioViewport {
       this.controls.target.set(a.target[0], a.target[1], a.target[2]);
       this.controls.update();
       const shot = await this.captureStudioRender({
-        width: 1440,
-        height: 1080,
-        supersample: 1.5,
+        width,
+        height,
+        supersample,
         useRayTracing,
         rtSamples,
         onRtProgress: (s, t) => onProgress?.(step, total, `${a.label} (${s}/${t})`),

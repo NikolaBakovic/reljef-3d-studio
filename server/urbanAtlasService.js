@@ -114,13 +114,22 @@ export async function fetchUrbanAtlasHeightGrid(bounds) {
   if (!manifest.length) return null;
 
   const padDeg = 0.005;
-  const matching = manifest.filter(
-    (entry) =>
-      west <= entry.east + padDeg &&
-      east >= entry.west - padDeg &&
-      south <= entry.north + padDeg &&
-      north >= entry.south - padDeg
-  );
+  const matching = manifest
+    .filter(
+      (entry) =>
+        west <= entry.east + padDeg &&
+        east >= entry.west - padDeg &&
+        south <= entry.north + padDeg &&
+        north >= entry.south - padDeg
+    )
+    .map((entry) => {
+      const overlapW = Math.max(0, Math.min(east, entry.east) - Math.max(west, entry.west));
+      const overlapH = Math.max(0, Math.min(north, entry.north) - Math.max(south, entry.south));
+      const tileArea = Math.max(0, entry.east - entry.west) * Math.max(0, entry.north - entry.south);
+      return { entry, overlapArea: overlapW * overlapH, tileArea };
+    })
+    .sort((a, b) => b.overlapArea - a.overlapArea || a.tileArea - b.tileArea)
+    .map((x) => x.entry);
   if (matching.length === 0) return null;
 
   const windows = [];

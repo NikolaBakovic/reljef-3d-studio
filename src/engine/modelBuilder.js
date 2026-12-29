@@ -570,6 +570,24 @@ function createColorTerrainTexture({
     ctx.lineJoin = 'round';
     for (const fw of footways || []) {
       if (!fw.points || fw.points.length < 2 || fw.isBridge) continue;
+      if (fw.isSteps) {
+        ctx.save();
+        ctx.lineWidth = Math.max(2.6, (0.95 / innerSizeMm) * size);
+        ctx.beginPath();
+        fw.points.forEach(([x, y], idx) => {
+          const px = toCx(x * mmPerMeter);
+          const py = toCy(y * mmPerMeter);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(70, 62, 52, 0.38)';
+        ctx.lineWidth = Math.max(1.8, (0.72 / innerSizeMm) * size);
+        ctx.setLineDash([2.0, 2.4]);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       ctx.lineWidth = Math.max(1.8, (0.68 / innerSizeMm) * size);
       ctx.beginPath();
       fw.points.forEach(([x, y], idx) => {
@@ -917,6 +935,66 @@ function createDrapedRibbonWallGeometry(pointsMm, widthMm, heightAboveY, sampleY
   return g;
 }
 
+function createSteppedPathGeometry(p0Mm, p1Mm, widthMm, sampleLandY) {
+  const dx = p1Mm[0] - p0Mm[0];
+  const dy = p1Mm[1] - p0Mm[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 0.14) return null;
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy * (widthMm * 0.5);
+  const ny = ux * (widthMm * 0.5);
+  const nSteps = Math.max(2, Math.min(18, Math.round(len / 0.72)));
+  const overlap = Math.min(0.12, (len / nSteps) * 0.16);
+
+  const positions = [];
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+
+  for (let k = 0; k < nSteps; k++) {
+    const t0 = k / nSteps;
+    const t1 = (k + 1) / nSteps;
+    const ax = p0Mm[0] + dx * t0 - ux * overlap;
+    const ay = p0Mm[1] + dy * t0 - uy * overlap;
+    const bx = p0Mm[0] + dx * t1 + ux * overlap;
+    const by = p0Mm[1] + dy * t1 + uy * overlap;
+    const mx = (ax + bx) * 0.5;
+    const my = (ay + by) * 0.5;
+
+    const yA = sampleLandY(ax, ay);
+    const yB = sampleLandY(bx, by);
+    const yM = sampleLandY(mx, my);
+    // Flat horizontal tread cap slightly raised (+0.44 mm) so steps read clearly on hillside paths
+    const riserPulse = (k % 2 === 0 ? 0.08 : 0.0);
+    const topY = Math.max(yA, yB, yM) + 0.42 + riserPulse;
+    const botY = Math.max(0.0, Math.min(topY - 0.35, Math.min(yA, yB, yM) - 0.55));
+
+    const p0Lb = [ax + nx, botY, -(ay + ny)];
+    const p0Rb = [ax - nx, botY, -(ay - ny)];
+    const p0Lt = [ax + nx, topY, -(ay + ny)];
+    const p0Rt = [ax - nx, topY, -(ay - ny)];
+
+    const p1Lb = [bx + nx, botY, -(by + ny)];
+    const p1Rb = [bx - nx, botY, -(by - ny)];
+    const p1Lt = [bx + nx, topY, -(by + ny)];
+    const p1Rt = [bx - nx, topY, -(by - ny)];
+
+    pushTri(p0Rt, p1Rt, p1Lt); pushTri(p0Rt, p1Lt, p0Lt); // Top (+Y)
+    pushTri(p0Rb, p1Rb, p1Rt); pushTri(p0Rb, p1Rt, p0Rt); // Right
+    pushTri(p1Lb, p0Lb, p0Lt); pushTri(p1Lb, p0Lt, p1Lt); // Left
+    pushTri(p0Lb, p0Rb, p0Rt); pushTri(p0Lb, p0Rt, p0Lt); // Start riser
+    pushTri(p1Rb, p1Lb, p1Lt); pushTri(p1Rb, p1Lt, p1Rt); // End riser
+    pushTri(p0Rb, p0Lb, p1Lb); pushTri(p0Rb, p1Lb, p1Rb); // Bottom (-Y)
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * Consolidate noisy OSM bridge ways into clean, predictable crossings:
  * 1) Discard tiny dry-land culvert/stub bridges (< 3.2mm without water or valley clearance)
@@ -1100,7 +1178,7 @@ export function buildCityModel(mapData, options) {
     riverPaperId = 'skyBlue',
     frameId = 'black',
     heightScale = 1.2,
-    terrainExaggeration = 0.6,
+    terrainExaggeration: rawTerrainExaggeration,
     // Independent granular layer toggles
     includeBuildings = true,
     includeParks = true,
@@ -1154,6 +1232,14 @@ export function buildCityModel(mapData, options) {
     mountainStepped = false,
     showMountainRoads = false,
   } = options;
+
+  const reliefMeters = Number(mapData?.elevation?.reliefMeters) || 0;
+  const terrainExaggeration =
+    rawTerrainExaggeration === undefined || rawTerrainExaggeration === null
+      ? reliefMeters > 35
+        ? Number(Math.min(0.78, 0.6 + ((reliefMeters - 35) / 25) * 0.18).toFixed(3))
+        : 0.6
+      : Number(rawTerrainExaggeration);
 
   const isMountain = mapData.mode === 'mountain' || mapMode === 'mountain';
   const effectiveBuildings = isMountain ? false : includeBuildings;
@@ -1522,9 +1608,11 @@ export function buildCityModel(mapData, options) {
     }
   }
 
-  // 3b. Footpaths & Footbridges
+  // 3b. Footpaths, Steps (highway=steps) & Footbridges
   for (const fw of mapData.footways || []) {
-    const widthMm = Math.max(0.45, Math.min(fw.width * mmPerMeter, 1.05));
+    const widthMm = fw.isSteps
+      ? Math.max(0.68, Math.min((fw.width || 2.6) * mmPerMeter * 1.18, 1.35))
+      : Math.max(0.45, Math.min(fw.width * mmPerMeter, 1.05));
     if (fw.isBridge) {
       if (!effectiveBridges) continue;
       for (const chain of clipPolyline(fw.points)) {
@@ -1542,7 +1630,9 @@ export function buildCityModel(mapData, options) {
       const mx = (clipped[0][0] + clipped[1][0]) / 2;
       const my = (clipped[0][1] + clipped[1][1]) / 2;
       if (!isPointOnLand(mx, my)) continue;
-      const g = createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
+      const g = fw.isSteps
+        ? createSteppedPathGeometry(clipped[0], clipped[1], widthMm, sampleLandY)
+        : createDrapedRoadSegmentGeometry(clipped[0], clipped[1], widthMm, sampleSurfaceY, sampleLandY, false);
       if (g) roadGeoms.push(g);
     }
   }

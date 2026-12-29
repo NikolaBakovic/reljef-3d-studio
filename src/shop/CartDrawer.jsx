@@ -6,7 +6,9 @@ import {
   PAIR_DISCOUNT_RSD,
   PRIORITY_48H_EXTRA_RSD,
   calculateCartTotals,
+  calculateOrderPrice,
   formatRsd,
+  getFrameById,
 } from '../engine/shopConfig.js';
 import { cyrillicToLatin } from '../engine/transliterate.js';
 
@@ -99,10 +101,10 @@ export default function CartDrawer({
           renderStyle: it.renderStyle,
           filamentId: it.filamentId,
           detailTier: it.detailTier,
-          frameId: it.frameId,
+          frameId: it.frameId || 'black',
           dedication: it.dedication || '',
           note: it.note,
-          priceRsd: it.priceRsd,
+          priceRsd: calculateOrderPrice({ printSizeMm: it.printSizeMm, frameId: it.frameId }).subtotalRsd,
         })),
         customer,
         shipping,
@@ -185,7 +187,13 @@ export default function CartDrawer({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 22 }}>
-                {items.map((item) => (
+                {items.map((item) => {
+                  const itemFrame = getFrameById(item.frameId);
+                  const itemPriceRsd = calculateOrderPrice({
+                    printSizeMm: item.printSizeMm,
+                    frameId: item.frameId,
+                  }).subtotalRsd;
+                  return (
                   <div key={item.id} className="cart-item-card">
                     <img
                       src={item.thumbnailUrl}
@@ -206,7 +214,7 @@ export default function CartDrawer({
                         </button>
                       </div>
                       <div className="mono" style={{ fontSize: 11, color: 'var(--shop-ink-soft)', marginTop: 4 }}>
-                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat bela maketa · Crni ram
+                        {item.printSizeMm / 10} × {item.printSizeMm / 10} cm · Mat bela maketa · {itemFrame.name}
                         {Number(item.bearingDeg)
                           ? ` · ${Number(item.bearingDeg) > 0 ? `+${item.bearingDeg}` : item.bearingDeg}°`
                           : ''}
@@ -222,11 +230,12 @@ export default function CartDrawer({
                         </div>
                       )}
                       <div className="mono" style={{ fontWeight: 600, fontSize: 13, marginTop: 6 }}>
-                        {formatRsd(item.priceRsd)}
+                        {formatRsd(itemPriceRsd)}
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Upsell #1: Priča u paru (-2.000 RSD) */}
@@ -273,11 +282,11 @@ export default function CartDrawer({
                   <div className="cart-bump-body">
                     <div className="cart-bump-title">
                       <Gift size={14} style={{ flexShrink: 0 }} />
-                      <span>Luksuzna poklon kutija + kartica</span>
+                      <span>Tvrda crna magnetna poklon kutija + ukrasna traka</span>
                       <span className="mono cart-bump-price">+{formatRsd(GIFT_BOX_EXTRA_RSD)}</span>
                     </div>
                     <div className="cart-bump-desc">
-                      Stiže spremno za poklanjanje bez dodatnog uvijanja u ukrasni papir, sa tvrđom karticom za posvetu.
+                      Gratis kartica sa posvetom ide unutar kutije. Stiže spremno za poklanjanje bez dodatnog uvijanja.
                     </div>
                   </div>
                 </label>
@@ -329,8 +338,7 @@ export default function CartDrawer({
                   type="email"
                   autoComplete="email"
                   autoCapitalize="none"
-                  required
-                  placeholder="Email adresa *"
+                  placeholder="Email adresa (opciono, za potvrdu)"
                   value={customer.email}
                   onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
                 />
@@ -355,11 +363,10 @@ export default function CartDrawer({
                   />
                   <input
                     className="shop-input"
-                    required
                     inputMode="numeric"
                     pattern="[0-9]*"
                     autoComplete="postal-code"
-                    placeholder="Pošt. br. *"
+                    placeholder="Pošt. br. (opc.)"
                     value={shipping.postalCode}
                     onChange={(e) => setShipping({ ...shipping, postalCode: e.target.value })}
                   />
@@ -402,7 +409,7 @@ export default function CartDrawer({
             )}
             {giftBoxRsd > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--shop-ink-soft)', marginBottom: 3 }}>
-                <span>Poklon kutija + kartica</span>
+                <span>Poklon kutija + traka</span>
                 <span className="mono">+{formatRsd(giftBoxRsd)}</span>
               </div>
             )}
@@ -431,7 +438,7 @@ export default function CartDrawer({
               <span className="mono">{formatRsd(totalRsd)}</span>
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--shop-ink-soft)', marginBottom: 10 }}>
-              0 RSD unapred · Garancija 1:1 · Plaćaš gotovinom kuriru kad paket stigne.
+              0 RSD unapred · Garancija tačnosti mape i bezbedne dostave · Plaćaš gotovinom kuriru kad paket stigne.
             </div>
             <button
               type="submit"

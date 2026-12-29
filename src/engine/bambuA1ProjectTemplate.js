@@ -113,7 +113,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     ""
   ],
   "default_filament_profile": [
-    "Bambu PLA Basic @BBL A1"
+    "Bambu PLA Matte @BBL A1"
   ],
   "default_jerk": "0",
   "default_nozzle_volume_type": [
@@ -263,7 +263,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     "15.99"
   ],
   "filament_density": [
-    "1.26"
+    "1.32"
   ],
   "filament_deretraction_speed": [
     "nil"
@@ -349,7 +349,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     "1"
   ],
   "filament_ids": [
-    "GFA00"
+    "GFA01"
   ],
   "filament_is_mixed": [
     "0"
@@ -365,7 +365,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   ],
   "filament_map_mode": "Auto For Flush",
   "filament_max_volumetric_speed": [
-    "21"
+    "22"
   ],
   "filament_metal_stickiness": [
     "None"
@@ -394,7 +394,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   "filament_multi_colour": [
     "#FFFFFF"
   ],
-  "filament_notes": "",
+  "filament_notes": "Bambu PLA Matte (Ivory White)",
   "filament_nozzle_map": [
     "0"
   ],
@@ -495,7 +495,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     "1"
   ],
   "filament_settings_id": [
-    "Bambu PLA Basic @BBL A1"
+    "Bambu PLA Matte @BBL A1"
   ],
   "filament_shrink": [
     "100%"
@@ -824,10 +824,10 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   ],
   "nozzle_height": "4.76",
   "nozzle_temperature": [
-    "220"
+    "208"
   ],
   "nozzle_temperature_initial_layer": [
-    "220"
+    "215"
   ],
   "nozzle_temperature_range_high": [
     "240"
@@ -859,7 +859,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   "outer_wall_jerk": "9",
   "outer_wall_line_width": "0.42",
   "outer_wall_speed": [
-    "200"
+    "100"
   ],
   "overhang_1_4_speed": [
     "0"
@@ -1018,7 +1018,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     "0"
   ],
   "retraction_length": [
-    "0.8"
+    "1.0"
   ],
   "retraction_minimum_travel": [
     "1"
@@ -1058,7 +1058,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
     "1"
   ],
   "slow_down_layer_time": [
-    "6"
+    "12"
   ],
   "slow_down_min_speed": [
     "20"
@@ -1239,7 +1239,7 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   "wall_distribution_count": "1",
   "wall_filament": "0",
   "wall_generator": "arachne",
-  "wall_loops": "2",
+  "wall_loops": "3",
   "wall_sequence": "inner wall/outer wall",
   "wall_transition_angle": "10",
   "wall_transition_filter_deviation": "25%",
@@ -1266,9 +1266,9 @@ export const BAMBU_A1_PROJECT_TEMPLATE = {
   "xy_hole_compensation": "0",
   "z_direction_outwall_speed_continuous": "0",
   "z_hop": [
-    "0.4"
+    "0.2"
   ],
   "z_hop_types": [
-    "Auto Lift"
+    "Normal Lift"
   ]
 };

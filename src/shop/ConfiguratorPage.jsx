@@ -3,10 +3,13 @@ import { Box, Camera, Check, Lock, Play, RotateCcw, Search, ShoppingBag, X } fro
 import MapSelector from '../components/MapSelector.jsx';
 import {
   CURATED_LOCATIONS,
+  FREE_SHIPPING_THRESHOLD_RSD,
+  SHOP_FRAMES,
   SHOP_SIZES,
   calculateOrderPrice,
   computeOptimalSettings,
   formatRsd,
+  getFrameById,
 } from '../engine/shopConfig.js';
 import { buildCityModel } from '../engine/modelBuilder.js';
 import { findLandmarksInBounds } from '../engine/landmarks.js';
@@ -27,12 +30,12 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
 
-  // Fixed standardized production setup: 0.4 mm Matte White PLA, Black Frame, Blue River Paper
+  // Standardized production setup: 0.4 mm Matte White PLA, Blue River Paper, selectable wooden frame
   const [printSizeMm, setPrintSizeMm] = useState(240);
   const renderStyle = 'monochrome';
   const filamentId = 'matteWhite';
   const detailTier = 'standard';
-  const frameId = 'black';
+  const [frameId, setFrameId] = useState('black');
   const ledEnabled = false;
   const includePlaque = false;
 
@@ -151,7 +154,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         ledEnabled: false,
         visualOnly: true,
       }),
-    []
+    [frameId]
   );
 
   const startAnimOnStudio = useCallback((studio) => {
@@ -316,6 +319,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     sizeMeters,
     bearingDeg,
     printSizeMm,
+    frameId,
   });
 
   useEffect(() => {
@@ -355,7 +359,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const price = useMemo(() => calculateOrderPrice({ printSizeMm }), [printSizeMm]);
+  const price = useMemo(() => calculateOrderPrice({ printSizeMm, frameId }), [printSizeMm, frameId]);
+  const selectedFrame = useMemo(() => getFrameById(frameId), [frameId]);
 
   async function handleGenerateThreePreviews() {
     setError('');
@@ -432,6 +437,9 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         caption: cyrillicToLatin(locationTitle),
         subtitle: `${center.lat.toFixed(4)}° N · ${center.lon.toFixed(4)}° E · ${tuned.scaleText}`,
         ledEnabled: false,
+        width: isNarrowMobile ? 960 : 1440,
+        height: isNarrowMobile ? 720 : 1080,
+        supersample: isNarrowMobile ? 1.0 : 1.5,
         useRayTracing: true,
         rtSamples: isNarrowMobile ? 10 : 18,
         onProgress: (step, total, label) => {
@@ -477,6 +485,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       filamentId,
       detailTier,
       frameId,
+      frameName: selectedFrame.name,
       ledEnabled,
       includePlaque,
       highlightBuilding: null,
@@ -506,6 +515,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
       filamentId,
       detailTier,
       frameId,
+      frameName: selectedFrame.name,
       ledEnabled,
       includePlaque,
       highlightBuilding: null,
@@ -523,7 +533,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   return (
     <div className="shop-container">
       <div className="conf-header">
-        <div className="shop-kicker">BESPLATAN 3D PREGLED · 0 RSD UNAPRED · GARANCIJA 1:1</div>
+        <div className="shop-kicker">BESPLATAN 3D PREGLED · 0 RSD UNAPRED · GARANCIJA TAČNOSTI MAPE I BEZBEDNE DOSTAVE</div>
         <h1 className="serif conf-h1">
           Napravi 3D pregled svoje ulice za 30 sekundi
         </h1>
@@ -934,8 +944,43 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
           <div className="conf-group">
             <div className="conf-label">
-              <span>02 · Standardna izrada</span>
-              <span>Uključeno u cenu</span>
+              <span>02 · Izaberi drveni ram</span>
+              <span>Ručna izrada</span>
+            </div>
+            <div className="frame-grid-3">
+              {SHOP_FRAMES.map((fr) => (
+                <button
+                  key={fr.id}
+                  type="button"
+                  className={`frame-tile ${frameId === fr.id ? 'active' : ''}`}
+                  aria-pressed={frameId === fr.id}
+                  onClick={() => setFrameId(fr.id)}
+                >
+                  <div className="frame-tile-top">
+                    <span className="frame-swatch" style={{ background: fr.swatch }} />
+                    <span className="mono frame-tile-price">{fr.note}</span>
+                  </div>
+                  <div className="frame-tile-name">{fr.name}</div>
+                </button>
+              ))}
+            </div>
+            {printSizeMm === 240 && frameId === 'black' && (
+              <div className="frame-nudge">
+                Dodaj <strong>Prirodni hrast (+1.600 RSD)</strong> ili <strong>Tamni orah (+1.900 RSD)</strong> da
+                pređeš {formatRsd(FREE_SHIPPING_THRESHOLD_RSD)} i dobiješ <strong>besplatnu dostavu</strong>.
+              </div>
+            )}
+            {price.subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD && (
+              <div className="frame-nudge unlocked">
+                ✓ Prelaziš {formatRsd(FREE_SHIPPING_THRESHOLD_RSD)} · <strong>Besplatna dostava širom Srbije</strong> je uključena.
+              </div>
+            )}
+          </div>
+
+          <div className="conf-group">
+            <div className="conf-label">
+              <span>03 · Uključeno u svaku maketu</span>
+              <span>Standard</span>
             </div>
             <ul
               style={{
@@ -949,10 +994,10 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 color: 'var(--shop-ink-soft)',
               }}
             >
-              <li>• Mat bela maketa + crni ram + plava papirna reka</li>
+              <li>• Mat bela 0.4 mm PLA maketa + {selectedFrame.name} + plava papirna reka</li>
               <li>• <strong>GRATIS</strong> kartica sa koordinatama i posvetom</li>
               <li>• <strong>GRATIS</strong> 360° video gradnje na Viber/WhatsApp</li>
-              <li>• <strong>0 RSD unapred</strong> · Garancija zamene 1:1</li>
+              <li>• <strong>0 RSD unapred</strong> · Garancija tačnosti mape i bezbedne dostave</li>
             </ul>
 
             <div style={{ marginTop: 14 }}>

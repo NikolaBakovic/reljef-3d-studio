@@ -760,7 +760,7 @@ export function createArchitecturalBridgeGeometry(
   const deckThick = Math.max(0.55, Math.min(0.95, widthMm * 0.22));
   const railH = 0.16;
   const railW = Math.min(0.24, Math.max(0.18, widthMm * 0.06));
-  const bridgeW = Math.max(widthMm * 1.06, 1.3);
+  const bridgeW = Math.max(widthMm * 1.06, 2.2);
 
   const positions = [];
   const pushTri = (a, b, c) => {

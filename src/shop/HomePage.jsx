@@ -54,8 +54,8 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   <div className="shop-spec-label">Plaćanje pouzećem kuriru</div>
                 </div>
                 <div>
-                  <div className="shop-spec-val">Garancija 1:1</div>
-                  <div className="shop-spec-label">Uživo kao na 3D pregledu</div>
+                  <div className="shop-spec-val">Garancija</div>
+                  <div className="shop-spec-label">Tačnost mape i bezbedna dostava</div>
                 </div>
                 <div>
                   <div className="shop-spec-val">3 gratis bonusa</div>
@@ -71,7 +71,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               />
               <div className="shop-frame-caption">
                 <span>PARIZ · AJFELOV TORANJ I SENA</span>
-                <span>24 × 24 CM · GARANCIJA 1:1</span>
+                <span>24 × 24 CM · DRVENI RAM</span>
               </div>
             </div>
           </div>
@@ -89,9 +89,9 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               </div>
             </div>
             <div className="shop-strip-item">
-              <div className="shop-strip-title">Garancija 1:1</div>
+              <div className="shop-strip-title">Garancija tačnosti mape i bezbedne dostave</div>
               <div className="shop-strip-desc">
-                Ako uživo ne izgleda kao na tvom 3D pregledu, pravimo novu o našem trošku ili vraćamo 100% novca.
+                Ako maketa ne odgovara izabranoj mapi ili stigne oštećena, pravimo novu o našem trošku ili vraćamo 100% novca.
               </div>
             </div>
             <div className="shop-strip-item">
@@ -136,7 +136,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               <div className="value-bonus-row">
                 <div>
                   <strong>Uramljena 3D maketa bilo koje lokacije na svetu</strong>
-                  <div className="value-bonus-sub">Mat bela arhitektonska završnica · crni ram · plava papirna reka</div>
+                  <div className="value-bonus-sub">Mat bela 0.4 mm PLA maketa · ručno izrađen drveni ram · plava papirna reka</div>
                 </div>
                 <div className="mono value-bonus-val">od {formatRsd(SHOP_SIZES[0].baseRsd)}</div>
               </div>
@@ -186,11 +186,11 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                   100% GARANCIJA BEZ RIZIKA
                 </div>
                 <h3 className="serif" style={{ fontSize: 27, margin: '0 0 10px' }}>
-                  Garancija 1:1: ili si oduševljen ili vraćamo novac
+                  Garancija tačnosti mape i bezbedne dostave
                 </h3>
                 <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '0 0 14px' }}>
-                  Ako maketa uživo ne izgleda kao na 3D pregledu, stigne oštećena ili prosto nisi oduševljen kad
-                  otvoriš kutiju, javi nam se u roku od 48 sati. Pravimo novu o našem trošku ili vraćamo 100% iznosa.
+                  Ako maketa uživo ne odgovara izabranoj mapi i 3D pregledu ili stigne oštećena u transportu,
+                  javi nam se u roku od 48 sati. Pravimo novu o našem trošku ili vraćamo 100% iznosa.
                 </p>
                 <div className="mono" style={{ fontSize: 11.5, color: '#246642', fontWeight: 600 }}>
                   ✓ 0 RSD unapred · Plaćanje tek pri preuzimanju
@@ -351,7 +351,7 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
                 Gotov ram na tvojoj adresi
               </h3>
               <p className="shop-sub" style={{ fontSize: 13.5 }}>
-                Mat bela maketa iz jednog komada, svetloplavi papir za reke i crni ram spreman za zid ili sto.
+                Mat bela maketa iz jednog komada, svetloplavi papir za reke i ručno izrađen drveni ram spreman za zid ili sto.
               </p>
             </div>
           </div>
@@ -392,11 +392,14 @@ export default function HomePage({ onNavigate, onSelectLocation }) {
               <div>
                 <img
                   src="/renders/compare-04mm.jpg"
-                  alt="Mat bela maketa u crnom ramu"
+                  alt="Mat bela 0.4 mm PLA maketa u drvenom ramu"
                   style={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', border: '1px solid var(--shop-line)', marginBottom: 14 }}
                 />
-                <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 16px' }}>
-                  Mat bela maketa, crni ram i svetloplava papirna podloga za reke. Sve je već uključeno u cenu.
+                <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--shop-ink-soft)', margin: '0 0 10px' }}>
+                  Mat bela maketa, svetloplava papirna podloga za reke i ručno izrađen drveni ram (mat crni uključen; prirodni hrast ili tamni orah uz doplatu).
+                </p>
+                <p style={{ fontSize: 12.5, lineHeight: 1.55, color: 'var(--shop-muted)', margin: '0 0 16px' }}>
+                  Iskrena napomena o izradi: reljef se štampa diznom od 0.4 mm u mat belom PLA filamentu sa suptilnom teksturom slojeva, a svaki drveni ram se ručno sklapa i brusi u Srbiji. Zbog toga je svaki komad autentičan i nikada nije sjajna livena plastika.
                 </p>
               </div>
               <div>

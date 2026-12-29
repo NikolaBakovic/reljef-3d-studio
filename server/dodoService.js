@@ -5,12 +5,29 @@ const SIZE_PRICES_RSD = {
   180: 5900,
   240: 8900,
 };
+const FRAME_EXTRA_RSD = {
+  black: 0,
+  white: 0,
+  oak: 1600,
+  walnut: 1900,
+};
+const FRAME_LABELS = {
+  black: 'Mat crni drveni ram',
+  white: 'Mat beli drveni ram',
+  oak: 'Prirodni hrast (pravo drvo)',
+  walnut: 'Tamni orah (pravo drvo)',
+};
 const PAIR_DISCOUNT_RSD = 2000;
 const GIFT_BOX_EXTRA_RSD = 900;
 const PRIORITY_48H_EXTRA_RSD = 1500;
-const FREE_SHIPPING_THRESHOLD_RSD = 10000;
+const FREE_SHIPPING_THRESHOLD_RSD = 9500;
 const STANDARD_SHIPPING_RSD = 550;
 const RSD_PER_EUR = 117;
+
+export function getFrameLabel(frameId) {
+  const key = String(frameId || 'black').toLowerCase();
+  return FRAME_LABELS[key] || FRAME_LABELS.black;
+}
 
 export function isDodoConfigured() {
   const hasKey = Boolean(process.env.DODO_PAYMENTS_API_KEY);
@@ -26,7 +43,11 @@ export function computeServerTotals(items = [], addons = {}) {
 
   for (const it of safeItems) {
     const mm = Number(it?.printSizeMm) === 180 ? 180 : 240;
-    baseSubtotalRsd += SIZE_PRICES_RSD[mm];
+    const frameKey = String(it?.frameId || 'black').toLowerCase();
+    const frameExtra = Object.prototype.hasOwnProperty.call(FRAME_EXTRA_RSD, frameKey)
+      ? FRAME_EXTRA_RSD[frameKey]
+      : 0;
+    baseSubtotalRsd += SIZE_PRICES_RSD[mm] + frameExtra;
     countsBySize[mm] = (countsBySize[mm] || 0) + 1;
   }
 
@@ -70,6 +91,7 @@ function appendQueryParam(urlStr, key, val) {
 
 export async function createDodoCheckoutSession({
   items = [],
+  addons = {},
   customer = {},
   shipping = {},
   returnUrl = '',
@@ -79,14 +101,14 @@ export async function createDodoCheckoutSession({
     .slice(2, 6)
     .toUpperCase()}`;
 
-  const { subtotalRsd, shippingRsd, totalRsd, totalEur, countsBySize } = computeServerTotals(items);
+  const { subtotalRsd, shippingRsd, totalRsd, totalEur, countsBySize } = computeServerTotals(items, addons);
 
   const itemsSummary = items
     .map(
       (it, idx) =>
         `${idx + 1}. ${String(it.locationTitle || 'Lokacija').slice(0, 40)} (${
           Number(it.printSizeMm) === 180 ? 18 : 24
-        }cm)${it.note ? ` [${String(it.note).slice(0, 80)}]` : ''}`
+        }cm, ${getFrameLabel(it.frameId)})${it.note ? ` [${String(it.note).slice(0, 80)}]` : ''}`
     )
     .join(' | ')
     .slice(0, 490);
@@ -102,7 +124,7 @@ export async function createDodoCheckoutSession({
       totalRsd,
       totalEur,
       message:
-        'DodoPayments API ključ još nije podešen na serveru — porudžbina je zabeležena kao rezervacija sa svim parametrima.',
+        'DodoPayments API ključ još nije podešen na serveru - porudžbina je zabeležena kao rezervacija sa svim parametrima.',
     };
   }
 

@@ -66,7 +66,7 @@ export function ShippingPage({ onNavigate }) {
           <div>
             <strong>Troškovi dostave i zaštitno pakovanje</strong>
             <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--shop-ink-soft)', margin: '4px 0 0' }}>
-              Dostava u Srbiji je besplatna za 2 ili više maketa (kao i za porudžbine iznad 10.000 RSD). Za jednu
+              Dostava u Srbiji je besplatna za 2 ili više maketa (kao i za porudžbine iznad 9.500 RSD). Za jednu
               maketu poštarina iznosi 550 RSD. Svaki ram pakujemo u višeslojnu penastu zaštitu i dvoslojnu kartonsku
               kutiju.
             </p>
@@ -85,7 +85,7 @@ export function TermsPage({ onNavigate }) {
       </button>
       <div className="shop-kicker">PRAVILA I GARANCIJA</div>
       <h1 className="shop-hero-h1 info-page-h1">
-        Uslovi korišćenja i Garancija 1:1
+        Uslovi korišćenja i Garancija tačnosti mape i bezbedne dostave
       </h1>
       <div className="spec-box" style={{ fontSize: 14.5, lineHeight: 1.75, color: 'var(--shop-ink-soft)' }}>
         <p style={{ marginTop: 0 }}>
@@ -93,10 +93,9 @@ export function TermsPage({ onNavigate }) {
           napomeni iz konfiguratora. Pre nego što pustimo štampu, javljamo ti se da potvrdimo detalje i adresu.
         </p>
         <p>
-          <strong>2. Garancija 1:1 i oštećenje u transportu:</strong> Ako maketa uživo ne odgovara tvom 3D pregledu,
-          stigne oštećena ili prosto nisi oduševljen kad otvoriš kutiju, pošalji nam fotografiju na
-          nikolabakovic30@gmail.com u roku od 48 sati. O našem trošku pravimo i šaljemo zamenski komad ili vraćamo 100%
-          iznosa.
+          <strong>2. Garancija tačnosti mape i bezbedne dostave:</strong> Ako maketa uživo ne odgovara izabranoj mapi i
+          3D pregledu ili stigne oštećena u transportu, pošalji nam fotografiju na nikolabakovic30@gmail.com u roku od
+          48 sati. O našem trošku pravimo i šaljemo zamenski komad ili vraćamo 100% iznosa.
         </p>
         <p style={{ marginBottom: 0 }}>
           <strong>3. Način plaćanja:</strong> Ne plaćaš ništa unapred. Porudžbine se plaćaju pouzećem, gotovinom kuriru
@@ -114,7 +113,7 @@ export function ContactPage({ onNavigate }) {
     company: '',
     email: '',
     phone: '',
-    quantity: '5–15 komada',
+    quantity: '5-15 komada',
     desiredSize: '36 × 36 cm (2×2 ploče)',
     cityOrProject: '',
     message: '',
@@ -156,7 +155,7 @@ export function ContactPage({ onNavigate }) {
         company: '',
         email: '',
         phone: '',
-        quantity: '5–15 komada',
+        quantity: '5-15 komada',
         desiredSize: '36 × 36 cm (2×2 ploče)',
         cityOrProject: '',
         message: '',
@@ -188,7 +187,7 @@ export function ContactPage({ onNavigate }) {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <MapPin size={18} />
-          <span>Srbija · Radno vreme radionice: Pon–Pet 09:00–17:00</span>
+          <span>Srbija · Radno vreme radionice: Pon-Pet 09:00-17:00</span>
         </div>
       </div>
 
@@ -327,9 +326,9 @@ export function ContactPage({ onNavigate }) {
                 value={form.quantity}
                 onChange={(e) => setForm({ ...form, quantity: e.target.value })}
               >
-                <option value="1–4 probna komada">1–4 probna komada</option>
-                <option value="5–15 komada">5–15 komada (popust)</option>
-                <option value="16–50 komada">16–50 komada (serija)</option>
+                <option value="1-4 probna komada">1-4 probna komada</option>
+                <option value="5-15 komada">5-15 komada (popust)</option>
+                <option value="16-50 komada">16-50 komada (serija)</option>
                 <option value="50+ komada">50+ komada (korporativno)</option>
               </select>
             )}
@@ -418,12 +417,12 @@ export function OrderSuccessPage({ orderInfo, onNavigate }) {
             <div className="order-timeline-sub">Javljamo se na Viber/WhatsApp pre nego što pustimo štampu.</div>
           </div>
           <div>
-            <strong>2. Ručna izrada u Srbiji ({isPriority ? '48 h prioritet' : '3–5 radnih dana'})</strong>
+            <strong>2. Ručna izrada u Srbiji ({isPriority ? '48 h prioritet' : '3 do 5 radnih dana'})</strong>
             <div className="order-timeline-sub">Štampa, plava papirna reka, uramljivanje i gratis kartica sa posvetom.</div>
           </div>
           <div>
             <strong>3. Dostava i plaćanje pouzećem</strong>
-            <div className="order-timeline-sub">Plaćaš gotovinom kuriru tek kad paket stigne. Uz Garanciju 1:1.</div>
+            <div className="order-timeline-sub">Plaćaš gotovinom kuriru tek kad paket stigne. Uz Garanciju tačnosti mape i bezbedne dostave.</div>
           </div>
         </div>
 

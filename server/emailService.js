@@ -261,6 +261,18 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+const FRAME_LABELS = {
+  black: 'Mat crni drveni ram',
+  white: 'Mat beli drveni ram',
+  oak: 'Prirodni hrast (pravo drvo)',
+  walnut: 'Tamni orah (pravo drvo)',
+};
+
+function getFrameLabel(frameId) {
+  const key = String(frameId || 'black').toLowerCase();
+  return FRAME_LABELS[key] || FRAME_LABELS.black;
+}
+
 export function buildSerbianWhatsAppUrl(phone, text = '') {
   let digits = String(phone || '').replace(/\D/g, '');
   if (!digits || digits.length < 7) return null;
@@ -314,16 +326,21 @@ export async function sendOrderNotificationEmail({
   const isGiftBox = Boolean(addons?.giftBox);
   const orderDedication = String(addons?.dedicationText || '').trim();
   const locationsSummary = items
-    .map((it) => `${it.locationTitle || 'Maketa'} (${Number(it.printSizeMm) === 180 ? 18 : 24} cm)`)
+    .map(
+      (it) =>
+        `${it.locationTitle || 'Maketa'} (${Number(it.printSizeMm) === 180 ? 18 : 24} cm, ${getFrameLabel(it.frameId)})`
+    )
     .join(', ');
 
-  const waText = `Pozdrav ${customer.name || ''}! Primili smo tvoju MAKETA porudžbinu ${orderRef} (${locationsSummary}, ukupno ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD pouzećem). Možeš li samo kratko da potvrdiš adresu: ${shipping.address}, ${shipping.postalCode} ${shipping.city}? Krećemo sa ručnom proverom modela pre štampe!`;
+  const cityLine = [shipping.postalCode, shipping.city].filter(Boolean).join(' ');
+  const waText = `Pozdrav ${customer.name || ''}! Primili smo tvoju MAKETA porudžbinu ${orderRef} (${locationsSummary}, ukupno ${Math.round(totalRsd).toLocaleString('sr-RS')} RSD pouzećem). Možeš li samo kratko da potvrdiš adresu: ${shipping.address}, ${cityLine}? Krećemo sa ručnom proverom modela pre štampe!`;
   const waUrl = buildSerbianWhatsAppUrl(customer.phone, waText);
   const telHref = customer.phone ? `tel:${String(customer.phone).replace(/[^\d+]/g, '')}` : null;
 
   const itemsRows = items
     .map((it, idx) => {
       const sizeCm = Number(it.printSizeMm) === 180 ? 18 : 24;
+      const frameLabel = getFrameLabel(it.frameId);
       const coords =
         Number.isFinite(Number(it.lat)) && Number.isFinite(Number(it.lon))
           ? `${Number(it.lat).toFixed(5)}, ${Number(it.lon).toFixed(5)}`
@@ -332,7 +349,7 @@ export async function sendOrderNotificationEmail({
         ? `<div style="margin-top:4px;color:#9c2c23;font-size:12px;">Napomena: ${escapeHtml(it.note)}</div>`
         : '';
       const dedHtml = it.dedication
-        ? `<div style="margin-top:3px;color:#5a4630;font-size:12px;"><strong>Posveta (kartica):</strong> ${escapeHtml(it.dedication)}</div>`
+        ? `<div style="margin-top:3px;color:#5a4630;font-size:12px;"><strong>Posveta (gratis kartica):</strong> ${escapeHtml(it.dedication)}</div>`
         : '';
       const bearingNote =
         Number(it.bearingDeg) && Math.abs(Number(it.bearingDeg)) >= 0.5
@@ -343,7 +360,7 @@ export async function sendOrderNotificationEmail({
         <tr>
           <td style="padding:12px;border-bottom:1px solid #ece8e0;">
             <strong>${idx + 1}. ${escapeHtml(it.locationTitle || 'Lokacija')}</strong>
-            <div style="font-size:12px;color:#6d665c;margin-top:2px;">${sizeCm} × ${sizeCm} cm · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
+            <div style="font-size:12px;color:#6d665c;margin-top:2px;">${sizeCm} × ${sizeCm} cm · <strong>Ram: ${escapeHtml(frameLabel)}</strong> · Obuhvat: ${Number(it.sizeMeters || 800)} m${bearingNote} · Koordinate: ${coords}</div>
             ${dedHtml}
             ${noteHtml}
             <div style="margin-top:9px;">
@@ -361,8 +378,8 @@ export async function sendOrderNotificationEmail({
   const giftBoxHtml =
     isGiftBox || orderDedication
       ? `<div style="background:#fbf5e8;border:1px solid #e1cfa7;padding:11px 14px;margin:12px 0;font-size:13px;color:#4a3b20;">
-          ${isGiftBox ? '<div><strong>🎁 Poklon pakovanje + premium kartica (+900 RSD)</strong></div>' : ''}
-          ${orderDedication ? `<div style="margin-top:3px;"><strong>Posveta za karticu:</strong> „${escapeHtml(orderDedication)}”</div>` : ''}
+          ${isGiftBox ? '<div><strong>🎁 Tvrda crna magnetna poklon kutija + ukrasna traka (+900 RSD)</strong></div>' : ''}
+          ${orderDedication ? `<div style="margin-top:3px;"><strong>Posveta za gratis karticu:</strong> „${escapeHtml(orderDedication)}”</div>` : ''}
         </div>`
       : '';
 
@@ -385,8 +402,9 @@ export async function sendOrderNotificationEmail({
   const courierCopyText = [
     `IME: ${customer.name || ''}`,
     `ADRESA: ${shipping.address || ''}`,
-    `MESTO: ${shipping.postalCode || ''} ${shipping.city || ''}`.trim(),
+    `MESTO: ${cityLine}`.trim(),
     `TEL: ${customer.phone || ''}`,
+    `RAM: ${items.map((it) => getFrameLabel(it.frameId)).join(', ')}`,
     `OTKUP: ${Math.round(totalRsd)} RSD`,
     `REF: ${orderRef}${isPriority ? ' [HITNO 48h]' : ''}${isGiftBox ? ' [POKLON]' : ''}`,
   ].join('\n');
@@ -420,8 +438,8 @@ export async function sendOrderNotificationEmail({
     <div style="padding:22px 26px;font-size:14px;line-height:1.6;">
       <p style="margin:0 0 8px;"><strong>Kupac:</strong> ${escapeHtml(customer.name)}<br/>
       <strong>Telefon:</strong> ${escapeHtml(customer.phone)}<br/>
-      <strong>Email:</strong> ${escapeHtml(customer.email)}<br/>
-      <strong>Adresa:</strong> ${escapeHtml(shipping.address)}, ${escapeHtml(shipping.postalCode)} ${escapeHtml(shipping.city)}<br/>
+      <strong>Email:</strong> ${escapeHtml(customer.email || 'nije unet')}<br/>
+      <strong>Adresa:</strong> ${escapeHtml(shipping.address)}, ${escapeHtml(cityLine)}<br/>
       <strong>Plaćanje:</strong> ${escapeHtml(paymentMethod)}</p>
       ${quickActionsHtml}
       ${giftBoxHtml}
@@ -467,7 +485,7 @@ export async function sendOrderNotificationEmail({
       <p style="margin:0 0 12px;">Broj porudžbine: <strong>${escapeHtml(orderRef)}</strong><br/>
       Iznos za plaćanje pouzećem: <strong>${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</strong></p>
       <p style="margin:0 0 12px;">Naš tim pregleda vašu lokaciju i javlja vam se na Viber/WhatsApp u roku od 2 sata pre početka izrade. Plaćate tek gotovinom kuriru kad paket stigne u vaše ruke.</p>
-      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Garancija 1:1 · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
+      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Garancija tačnosti mape i bezbedne dostave · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
     </div>
   </div>
 </body>

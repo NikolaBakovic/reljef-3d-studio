@@ -113,25 +113,25 @@ export const SHOP_SIZES = [
     mm: 180,
     code: 'S',
     label: '18 × 18 cm',
-    tileNote: 'Izrađeno iz jednog komada · crni ram uključen',
+    tileNote: 'Izrađeno iz jednog komada · drveni ram uključen',
     baseRsd: 5900,
     colorExtraRsd: 0,
     hdExtraRsd: 0,
     ledExtraRsd: 0,
-    leadDays: '3–4 radna dana',
+    leadDays: '3 do 4 radna dana',
     description: 'Kompaktna galerijska veličina za radni sto ili policu.',
   },
   {
     mm: 240,
     code: 'M',
     label: '24 × 24 cm',
-    tileNote: 'Izrađeno iz jednog komada · crni ram uključen',
+    tileNote: 'Izrađeno iz jednog komada · drveni ram uključen',
     badge: 'Najčešći izbor',
     baseRsd: 8900,
     colorExtraRsd: 0,
     hdExtraRsd: 0,
     ledExtraRsd: 0,
-    leadDays: '4–5 radnih dana',
+    leadDays: '4 do 5 radnih dana',
     description: 'Najveći format iz jednog komada, pravi odnos detalja i cene.',
   },
 ];
@@ -147,11 +147,15 @@ export const DETAIL_TIERS = [
 ];
 
 export const SHOP_FRAMES = [
-  { id: 'black', name: 'Mat crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
-  { id: 'white', name: 'Mat beli', note: 'Uključeno', extraRsd: 0, swatch: '#f4f2ed' },
-  { id: 'oak', name: 'Prirodni hrast', note: '+1.600 RSD', extraRsd: 1600, swatch: '#b68f63' },
-  { id: 'walnut', name: 'Tamni orah', note: '+1.900 RSD', extraRsd: 1900, swatch: '#5a3d2b' },
+  { id: 'black', name: 'Mat crni drveni ram', shortName: 'Mat crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
+  { id: 'oak', name: 'Prirodni hrast (pravo drvo)', shortName: 'Prirodni hrast', note: '+1.600 RSD', extraRsd: 1600, swatch: '#b68f63' },
+  { id: 'walnut', name: 'Tamni orah (pravo drvo)', shortName: 'Tamni orah', note: '+1.900 RSD', extraRsd: 1900, swatch: '#5a3d2b' },
 ];
+
+export function getFrameById(frameId) {
+  const id = String(frameId || 'black').toLowerCase();
+  return SHOP_FRAMES.find((f) => f.id === id) || SHOP_FRAMES[0];
+}
 
 export const HIGHLIGHT_COLORS = [
   { id: 'gold', name: 'Brušeno zlato', hex: '#d4a24c' },
@@ -174,7 +178,7 @@ export const GIFT_BOX_EXTRA_RSD = 900;
 export const PRIORITY_48H_EXTRA_RSD = 1500;
 export const WEEKLY_CAPACITY_TOTAL = 20;
 export const WEEKLY_SLOTS_LEFT = 7;
-export const FREE_SHIPPING_THRESHOLD_RSD = 10000;
+export const FREE_SHIPPING_THRESHOLD_RSD = 9500;
 export const STANDARD_SHIPPING_RSD = 550;
 export const RSD_PER_EUR = 117;
 
@@ -184,7 +188,8 @@ export function calculateCartTotals(items = [], addons = {}) {
   for (const it of safeItems) {
     const mm = Number(it?.printSizeMm) === 180 ? 180 : 240;
     const size = SHOP_SIZES.find((s) => s.mm === mm) || SHOP_SIZES[1];
-    baseSubtotalRsd += size.baseRsd;
+    const frame = getFrameById(it?.frameId);
+    baseSubtotalRsd += size.baseRsd + (frame.extraRsd || 0);
   }
   const pairCount = Math.floor(safeItems.length / 2);
   const pairDiscountRsd = pairCount * PAIR_DISCOUNT_RSD;
@@ -210,23 +215,28 @@ export function calculateCartTotals(items = [], addons = {}) {
 
 export function calculateOrderPrice(cfg = {}) {
   const size = SHOP_SIZES.find((s) => s.mm === Number(cfg.printSizeMm)) || SHOP_SIZES[1];
+  const frame = getFrameById(cfg.frameId);
   const baseRsd = size.baseRsd;
   const colorRsd = 0;
   const detailRsd = 0;
-  const frameRsd = 0;
+  const frameRsd = frame.extraRsd || 0;
   const ledRsd = 0;
   const plaqueRsd = 0;
   const highlightRsd = 0;
 
-  const subtotalRsd = baseRsd;
+  const subtotalRsd = baseRsd + frameRsd;
   const totalEur = Math.max(10, Math.round((subtotalRsd / RSD_PER_EUR) * 100) / 100);
 
   const breakdown = [
-    { label: `Maketa ${size.label} (Mat bela maketa · crni ram)`, amountRsd: baseRsd },
+    { label: `Maketa ${size.label} (Mat bela maketa · ${frame.name})`, amountRsd: baseRsd },
   ];
+  if (frameRsd > 0) {
+    breakdown.push({ label: frame.name, amountRsd: frameRsd });
+  }
 
   return {
     size,
+    frame,
     baseRsd,
     colorRsd,
     detailRsd,
@@ -328,8 +338,8 @@ export const FAQ_ITEMS = [
     a: 'Ne, 0 RSD unapred. Porudžbinu plaćaš pouzećem, gotovinom kuriru tek kad paket stigne na tvoju adresu. Pre nego što pustimo štampu, javljamo ti se na Viber ili WhatsApp da potvrdimo detalje i adresu.',
   },
   {
-    q: 'Kako funkcioniše Garancija 1:1?',
-    a: 'Ako maketa uživo ne odgovara tvom 3D pregledu ili nisi zadovoljan kad otvoriš kutiju, javi nam se u roku od 48 sati. Pravimo zamenski komad o našem trošku ili vraćamo 100% iznosa.',
+    q: 'Kako funkcioniše Garancija tačnosti mape i bezbedne dostave?',
+    a: 'Ako maketa uživo ne odgovara izabranoj mapi i 3D pregledu ili stigne oštećena u transportu, javi nam se u roku od 48 sati. Pravimo zamenski komad o našem trošku ili vraćamo 100% iznosa.',
   },
   {
     q: 'Kako radi popust „Priča u paru” (-2.000 RSD)?',
@@ -341,7 +351,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
-    a: 'Oba formata su mat bela maketa iz jednog komada, sa plavom papirnom podlogom za reke i crnim ramom. Format 18 × 18 cm (5.900 RSD) lepo stoji na stolu ili polici, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i jači utisak na zidu.',
+    a: 'Oba formata su mat bela 0.4 mm PLA maketa iz jednog komada, sa plavom papirnom podlogom za reke i ručno izrađenim drvenim ramom (mat crni uključen, hrast ili orah uz doplatu). Format 18 × 18 cm (5.900 RSD) lepo stoji na stolu ili polici, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i jači utisak na zidu.',
   },
   {
     q: 'Radite li veće serije za firme, investitore i arhitekte (B2B)?',

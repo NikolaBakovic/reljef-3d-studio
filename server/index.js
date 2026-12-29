@@ -343,7 +343,7 @@ app.post('/api/orders', async (req, res) => {
     if (name.length < 2) {
       return res.status(400).json({ error: 'Unesite ime i prezime.' });
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Unesite ispravnu email adresu.' });
     }
     if (phone.length < 6) {
@@ -381,6 +381,7 @@ app.post('/api/orders', async (req, res) => {
           lon: it.lon,
           sizeMeters: it.sizeMeters,
           printSizeMm: it.printSizeMm,
+          frameId: it.frameId || 'black',
           dedication: it.dedication || '',
           note: it.note || '',
         })),
@@ -422,7 +423,7 @@ app.post('/api/orders', async (req, res) => {
       }),
     ];
 
-    if (shouldSubscribe) {
+    if (shouldSubscribe && email) {
       sideEffectTasks.push(
         subscribeEmail({ email, name, source: 'checkout' }).catch((subErr) => {
           console.warn('Checkout newsletter opt-in failed:', subErr.message);

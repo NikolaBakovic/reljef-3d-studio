@@ -581,3 +581,220 @@ export function buildExpress30MinLedFrameMesh(options = {}) {
     ...options,
   });
 }
+
+/**
+ * Reusable flat-printing L-corner alignment jig for assembling the wooden-frame stack
+ * (181.6 / 241.6 mm HDF + Fabriano sky-blue river paper + multi-island relief) to ±0.2 mm.
+ *
+ * Accepts either a number (innerSizeMm = 180 | 240) or an options object.
+ * - Z-up, flat at Z=0, 100% support-free, zero corner binding (3.0 mm relief notch at datum vertex).
+ * - Inner datum edges match the exact wooden falc pocket (innerSizeMm + 1.6 = 181.6 / 241.6 mm).
+ * - Raised visual registration ticks along the fence top mark the centerline and 0.8 mm relief offset.
+ */
+export function buildRiverAlignmentJigMesh(innerSizeMmOrOptions = 180) {
+  const opts =
+    typeof innerSizeMmOrOptions === 'object' && innerSizeMmOrOptions !== null
+      ? innerSizeMmOrOptions
+      : { innerSizeMm: innerSizeMmOrOptions };
+
+  const {
+    innerSizeMm = 180,
+    falcClearanceMm = 1.6,
+    fenceWallMm = 5.0,
+    baseThicknessMm = 2.0,
+    fenceHeightMm = 9.0,
+    shelfWidthMm = 18.0,
+    cornerReliefMm = 3.0,
+    outerCornerChamferMm = 3.0,
+  } = opts;
+
+  const pocketMm = innerSizeMm + falcClearanceMm; // 181.6 or 241.6 mm
+  const totalSpanMm = pocketMm + fenceWallMm; // 186.6 or 246.6 mm
+  const totalHeightMm = baseThicknessMm + fenceHeightMm; // 11.0 mm
+  const parts = [];
+
+  // Origin (0,0) = exact outer corner of the jig.
+  // Inner precision datum faces sit at X = fenceWallMm and Y = fenceWallMm, spanning length = pocketMm.
+  const d = fenceWallMm;
+  const r = Math.max(1.5, Math.min(cornerReliefMm, d * 0.75));
+  const ch = Math.max(0, Math.min(outerCornerChamferMm, d * 0.9));
+  const s = Math.max(10.0, Math.min(shelfWidthMm, pocketMm * 0.2));
+  const gusset = Math.min(18.0, pocketMm * 0.14);
+
+  // 1. Flat L-shaped base pad (Z = 0 .. baseThicknessMm) with inner corner gusset & outer corner chamfer
+  const baseShape = new THREE.Shape();
+  baseShape.moveTo(ch, 0);
+  baseShape.lineTo(totalSpanMm, 0);
+  baseShape.lineTo(totalSpanMm, d + s);
+  baseShape.lineTo(d + s + gusset, d + s);
+  baseShape.lineTo(d + s, d + s + gusset);
+  baseShape.lineTo(d + s, totalSpanMm);
+  baseShape.lineTo(0, totalSpanMm);
+  baseShape.lineTo(0, ch);
+  baseShape.closePath();
+
+  const baseGeom = new THREE.ExtrudeGeometry(baseShape, {
+    depth: baseThicknessMm,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  parts.push(prepareForMerge(baseGeom));
+
+  // 2. Vertical L-shaped precision reference fence (Z = baseThicknessMm .. totalHeightMm)
+  // Includes a sharp vertical corner relief pocket at (d, d) so HDF/paper/relief corners never bind.
+  const fenceShape = new THREE.Shape();
+  fenceShape.moveTo(ch, 0);
+  fenceShape.lineTo(totalSpanMm, 0);
+  fenceShape.lineTo(totalSpanMm, d);
+  fenceShape.lineTo(d + r, d);
+  fenceShape.lineTo(d, d - r * 0.45);
+  fenceShape.lineTo(d - r * 0.45, d);
+  fenceShape.lineTo(d, d + r);
+  fenceShape.lineTo(d, totalSpanMm);
+  fenceShape.lineTo(0, totalSpanMm);
+  fenceShape.lineTo(0, ch);
+  fenceShape.closePath();
+
+  const fenceGeom = new THREE.ExtrudeGeometry(fenceShape, {
+    depth: fenceHeightMm,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  fenceGeom.translate(0, 0, baseThicknessMm);
+  parts.push(prepareForMerge(fenceGeom));
+
+  // 3. Tactile registration ticks on fence top (Z = totalHeightMm .. totalHeightMm + 0.8 mm):
+  // - Midpoint tick marks pocketMm / 2
+  // - Near-far end tick marks the 0.8 mm nominal inset of the 180/240 relief inside the 181.6/241.6 stack
+  const tickH = 0.8;
+  const tickW = 1.2;
+  const reliefInsetMm = falcClearanceMm / 2; // 0.8 mm
+  const xMid = d + pocketMm / 2;
+  const xInsetEnd = totalSpanMm - reliefInsetMm;
+  const tickY0 = 0.6;
+  const tickY1 = d - 0.4;
+
+  // Bottom arm ticks
+  parts.push(makeBox(xMid - tickW / 2, xMid + tickW / 2, tickY0, tickY1, totalHeightMm, totalHeightMm + tickH));
+  parts.push(makeBox(xInsetEnd - 0.5, xInsetEnd + 0.5, tickY0, tickY1, totalHeightMm, totalHeightMm + tickH));
+
+  // Left arm ticks
+  parts.push(makeBox(tickY0, tickY1, xMid - tickW / 2, xMid + tickW / 2, totalHeightMm, totalHeightMm + tickH));
+  parts.push(makeBox(tickY0, tickY1, xInsetEnd - 0.5, xInsetEnd + 0.5, totalHeightMm, totalHeightMm + tickH));
+
+  const merged = mergeGeometries(parts, false);
+  if (!merged) {
+    throw new Error('Spajanje geometrije šablona za poravnanje nije uspelo.');
+  }
+
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox;
+  merged.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -bb.min.z);
+  merged.computeBoundingBox();
+  merged.computeVertexNormals();
+
+  const fb = merged.boundingBox;
+  return {
+    mesh: new THREE.Mesh(merged),
+    dimensionsMm: {
+      x: Number((fb.max.x - fb.min.x).toFixed(2)),
+      y: Number((fb.max.y - fb.min.y).toFixed(2)),
+      z: Number((fb.max.z - fb.min.z).toFixed(2)),
+    },
+    targetPocketMm: Number(pocketMm.toFixed(2)),
+    triangleCount: Math.floor(merged.attributes.position.count / 3),
+  };
+}
+
+/**
+ * Ultra-fast (~15-20 min) flat-printing 1-piece perimeter LED carrier/spacer ring
+ * designed to drop straight inside the wooden frame's 181.6 / 241.6 mm LED falc.
+ *
+ * Accepts either a number (innerSizeMm = 180 | 240) or an options object.
+ * - NO backplate (open center for heat dissipation & fast printing).
+ * - Outer slip-fit: 181.2 / 241.2 mm (innerSizeMm + 1.2 mm, 0.2 mm clearance per side inside wooden falc).
+ * - Total height:   8.0 mm exact (matches 18.0 mm LED falc - 10.0 mm standard falc).
+ * - Internal 5V COB LED side-mount lip: 1.2 mm tall x 2.6 mm wide (hidden behind 5.0 mm wooden sight rabbet).
+ * - Bottom USB cable pass-through notch: 6.0 mm wide x 4.0 mm tall (centered on bottom wall, aligns with wood groove).
+ */
+export function buildHybridWoodLedInsertMesh(innerSizeMmOrOptions = 180) {
+  const opts =
+    typeof innerSizeMmOrOptions === 'object' && innerSizeMmOrOptions !== null
+      ? innerSizeMmOrOptions
+      : { innerSizeMm: innerSizeMmOrOptions };
+
+  const {
+    innerSizeMm = 180,
+    outerClearanceMm = 1.2, // 181.2 inside 181.6, 241.2 inside 241.6
+    totalHeightMm = 8.0,
+    wallThicknessMm = 2.0,
+    ledLipWidthMm = 2.6,
+    ledLipHeightMm = 1.2,
+    usbNotchWidthMm = 6.0,
+    usbNotchHeightMm = 4.0,
+  } = opts;
+
+  const outerSizeMm = innerSizeMm + outerClearanceMm;
+  const outerHalf = outerSizeMm / 2;
+  const innerWallHalf = outerHalf - wallThicknessMm; // 88.6 / 118.6 mm
+  const lipInnerHalf = innerWallHalf - ledLipWidthMm; // 86.0 / 116.0 mm (0.2 mm behind 85.8 / 115.8 sight edge)
+  const notchHalf = Math.min(usbNotchWidthMm / 2, lipInnerHalf - 10);
+  const notchH = Math.min(usbNotchHeightMm, totalHeightMm - 1.6);
+  const H = totalHeightMm;
+  const lipH = Math.min(ledLipHeightMm, notchH - 0.6);
+
+  const parts = [];
+
+  // Strictly non-overlapping outer perimeter wall (Z = 0 .. H)
+  // Left & Right full-height walls
+  parts.push(makeBox(-outerHalf, -innerWallHalf, -innerWallHalf, innerWallHalf, 0, H));
+  parts.push(makeBox(innerWallHalf, outerHalf, -innerWallHalf, innerWallHalf, 0, H));
+
+  // Top full-height wall
+  parts.push(makeBox(-outerHalf, outerHalf, innerWallHalf, outerHalf, 0, H));
+
+  // Bottom wall split around centered 6.0 x 4.0 mm USB pass-through notch
+  parts.push(makeBox(-outerHalf, -notchHalf, -outerHalf, -innerWallHalf, 0, H));
+  parts.push(makeBox(notchHalf, outerHalf, -outerHalf, -innerWallHalf, 0, H));
+  // Solid lintel bridging the 6.0 mm USB notch (Z = 4.0 .. 8.0 mm, zero supports needed!)
+  parts.push(makeBox(-notchHalf, notchHalf, -outerHalf, -innerWallHalf, notchH, H));
+
+  // Strictly non-overlapping inward 5V COB LED side-mount lip (Z = 0 .. lipH)
+  // Left & Right lip rails
+  parts.push(makeBox(-innerWallHalf, -lipInnerHalf, -lipInnerHalf, lipInnerHalf, 0, lipH));
+  parts.push(makeBox(lipInnerHalf, innerWallHalf, -lipInnerHalf, lipInnerHalf, 0, lipH));
+  // Top lip rail
+  parts.push(makeBox(-innerWallHalf, innerWallHalf, lipInnerHalf, innerWallHalf, 0, lipH));
+  // Bottom lip rails split cleanly around the 6.0 mm USB cable pass-through notch
+  parts.push(makeBox(-innerWallHalf, -notchHalf, -innerWallHalf, -lipInnerHalf, 0, lipH));
+  parts.push(makeBox(notchHalf, innerWallHalf, -innerWallHalf, -lipInnerHalf, 0, lipH));
+
+  const merged = mergeGeometries(parts, false);
+  if (!merged) {
+    throw new Error('Spajanje geometrije LED uloška za drveni ram nije uspelo.');
+  }
+
+  merged.computeBoundingBox();
+  const bb = merged.boundingBox;
+  merged.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -bb.min.z);
+  merged.computeBoundingBox();
+  merged.computeVertexNormals();
+
+  const fb = merged.boundingBox;
+  return {
+    mesh: new THREE.Mesh(merged),
+    dimensionsMm: {
+      x: Number((fb.max.x - fb.min.x).toFixed(2)),
+      y: Number((fb.max.y - fb.min.y).toFixed(2)),
+      z: Number((fb.max.z - fb.min.z).toFixed(2)),
+    },
+    outerFitMm: Number(outerSizeMm.toFixed(2)),
+    innerOpeningMm: Number((lipInnerHalf * 2).toFixed(2)),
+    ledChannelHeightMm: Number((H - lipH).toFixed(2)),
+    usbNotchMm: {
+      width: Number((notchHalf * 2).toFixed(2)),
+      height: Number(notchH.toFixed(2)),
+    },
+    triangleCount: Math.floor(merged.attributes.position.count / 3),
+  };
+}

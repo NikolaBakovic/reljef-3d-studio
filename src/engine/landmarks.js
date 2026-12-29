@@ -656,7 +656,7 @@ export const LANDMARK_REGISTRY = [
     lat: 44.805261,
     lon: 20.446593,
     rotationDeg: 10,
-    clearRadiusMeters: 44,
+    clearRadiusMeters: 50,
     buildMeters: buildKulaBeogradMeters,
   },
   {
@@ -684,6 +684,8 @@ export const LANDMARK_REGISTRY = [
     lon: 19.845695,
     rotationDeg: -29,
     clearRadiusMeters: 34,
+    clearHalfX: 18,
+    clearHalfZ: 28,
     buildMeters: buildNoviSadCathedralMeters,
   },
   {

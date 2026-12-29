@@ -258,6 +258,7 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     nozzleMm = 0.4,
     layerPresetId,
     filamentHex = '#FFFFFF',
+    filamentName = 'Ivory White',
     wallGenerator = 'arachne',
     sparseInfillPattern = 'lightning',
     sparseInfillDensity = '15%',
@@ -310,10 +311,12 @@ export function exportBambuProject3MF(printMesh, options = {}) {
 
   const printerSettingsId =
     nozzleKey === '0.4' ? 'Bambu Lab A1 0.4 nozzle' : 'Bambu Lab A1 0.2 nozzle';
+  const filamentProfileName = 'Bambu PLA Matte';
   const filamentSettingsId =
     nozzleKey === '0.4'
-      ? 'Bambu PLA Basic @BBL A1'
-      : 'Bambu PLA Basic @BBL A1 0.2 nozzle';
+      ? 'Bambu PLA Matte @BBL A1'
+      : 'Bambu PLA Matte @BBL A1 0.2 nozzle';
+  const safeFilamentName = escapeXml(filamentName);
 
   const objectModelUuid = makeUuid();
   const assemblyUuid = makeUuid();
@@ -370,7 +373,7 @@ export function exportBambuProject3MF(printMesh, options = {}) {
  <metadata name="BambuStudio:3mfVersion">1</metadata>
  <metadata name="Copyright"></metadata>
  <metadata name="CreationDate">${dateStr}</metadata>
- <metadata name="Description">MAKETA 3D Studio print-ready relief project for Bambu Lab A1</metadata>
+ <metadata name="Description">MAKETA 3D Studio print-ready relief project for Bambu Lab A1 (${filamentProfileName} - ${safeFilamentName})</metadata>
  <metadata name="Designer">MAKETA 3D Studio</metadata>
  <metadata name="DesignerCover"></metadata>
  <metadata name="DesignerUserId"></metadata>
@@ -434,12 +437,13 @@ export function exportBambuProject3MF(printMesh, options = {}) {
 
   const effectiveTopShellLayers = topShellLayers ?? (nozzleKey === '0.4' ? 3 : 5);
   const effectiveBottomShellLayers = bottomShellLayers ?? (nozzleKey === '0.4' ? 2 : 4);
-  const effectiveWallLoops = wallLoops ?? (nozzleKey === '0.4' ? 2 : 3);
+  const effectiveWallLoops = wallLoops ?? 3;
 
   const processOverrides = [
     'bottom_shell_layers',
     'brim_type',
     'enable_support',
+    'outer_wall_speed',
     'sparse_infill_density',
     'sparse_infill_pattern',
     'top_shell_layers',
@@ -449,6 +453,12 @@ export function exportBambuProject3MF(printMesh, options = {}) {
   if (enableSupport) {
     processOverrides.push('support_on_build_plate_only', 'support_type');
   }
+  const filamentOverrides = [
+    'nozzle_temperature',
+    'nozzle_temperature_initial_layer',
+    'slow_down_layer_time',
+  ];
+  const machineOverrides = ['retraction_length', 'z_hop', 'z_hop_types'];
 
   const projectSettings = JSON.parse(JSON.stringify(BAMBU_A1_PROJECT_TEMPLATE));
   Object.assign(projectSettings, {
@@ -460,6 +470,14 @@ export function exportBambuProject3MF(printMesh, options = {}) {
     default_print_profile: layerPreset.printSettingsId,
     print_settings_id: layerPreset.printSettingsId,
     filament_colour: [hexColor],
+    filament_notes: `${filamentProfileName} (${filamentName})`,
+    nozzle_temperature: ['208'],
+    nozzle_temperature_initial_layer: ['215'],
+    retraction_length: ['1.0'],
+    z_hop: ['0.2'],
+    z_hop_types: ['Normal Lift'],
+    slow_down_layer_time: ['12'],
+    outer_wall_speed: ['100'],
     layer_height: layerPreset.layerHeight,
     initial_layer_print_height: layerPreset.initialLayerHeight,
     wall_generator: String(wallGenerator),
@@ -476,7 +494,11 @@ export function exportBambuProject3MF(printMesh, options = {}) {
         }
       : {}),
     brim_type: String(brimType),
-    different_settings_to_system: [processOverrides.join(';'), '', ''],
+    different_settings_to_system: [
+      processOverrides.join(';'),
+      filamentOverrides.join(';'),
+      machineOverrides.join(';'),
+    ],
   });
 
   if (customProcessSettings && typeof customProcessSettings === 'object') {
@@ -486,7 +508,11 @@ export function exportBambuProject3MF(printMesh, options = {}) {
         processOverrides.push(k);
       }
     }
-    projectSettings.different_settings_to_system = [processOverrides.join(';'), '', ''];
+    projectSettings.different_settings_to_system = [
+      processOverrides.join(';'),
+      filamentOverrides.join(';'),
+      machineOverrides.join(';'),
+    ];
   }
 
   if (nozzleKey === '0.4') {
@@ -497,8 +523,11 @@ export function exportBambuProject3MF(printMesh, options = {}) {
       extruder_nozzle_diameter: ['0.4'],
       filament_diameter_map: ['0.4'],
       print_compatible_printers: ['Bambu Lab A1 0.4 nozzle'],
-      default_filament_profile: ['Bambu PLA Basic @BBL A1'],
-      filament_settings_id: ['Bambu PLA Basic @BBL A1'],
+      default_filament_profile: ['Bambu PLA Matte @BBL A1'],
+      filament_settings_id: ['Bambu PLA Matte @BBL A1'],
+      filament_ids: ['GFA01'],
+      filament_density: ['1.32'],
+      filament_max_volumetric_speed: ['22'],
     });
     if (fastLineWidthMm && Number(fastLineWidthMm) > 0.4) {
       const lw = String(Number(fastLineWidthMm).toFixed(2));
@@ -522,8 +551,11 @@ export function exportBambuProject3MF(printMesh, options = {}) {
       min_layer_height: ['0.04'],
       max_layer_height: ['0.14'],
       upward_compatible_machine: [],
-      default_filament_profile: ['Bambu PLA Basic @BBL A1 0.2 nozzle'],
-      filament_settings_id: ['Bambu PLA Basic @BBL A1 0.2 nozzle'],
+      default_filament_profile: ['Bambu PLA Matte @BBL A1 0.2 nozzle'],
+      filament_settings_id: ['Bambu PLA Matte @BBL A1 0.2 nozzle'],
+      filament_ids: ['GFA01'],
+      filament_density: ['1.32'],
+      filament_max_volumetric_speed: ['2'],
       line_width: '0.22',
       outer_wall_line_width: '0.22',
       inner_wall_line_width: '0.22',
@@ -580,8 +612,17 @@ export function exportBambuProject3MF(printMesh, options = {}) {
       printerSettingsId,
       printSettingsId: layerPreset.printSettingsId,
       filamentSettingsId,
+      filamentProfile: filamentProfileName,
+      filamentColorName: filamentName,
       nozzleMm: Number(nozzleKey),
       layerHeight: layerPreset.layerHeight,
+      nozzleTemperature: 208,
+      nozzleTemperatureInitialLayer: 215,
+      retractionLength: 1.0,
+      zHop: 0.2,
+      zHopTypes: 'Normal Lift',
+      slowDownLayerTime: 12,
+      outerWallSpeed: 100,
       wallGenerator: String(wallGenerator),
       sparseInfillPattern: String(sparseInfillPattern),
       sparseInfillDensity: String(sparseInfillDensity),
