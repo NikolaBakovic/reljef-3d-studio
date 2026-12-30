@@ -381,9 +381,9 @@ export function InvestitoriPage({ onNavigate }) {
       tag: '01 · VIP POKLON',
       title: 'VIP poklon za kupce stanova',
       spec: '20 do 500+ kom · 18×18 i 24×24 cm',
-      desc: 'Uramljena 3D maketa novog kvarta u ručno izrađenom drvenom ramu sa vašim logotipom ili gravurom. Poklon koji kupci stanova odmah kače na zid i pokazuju svakom gostu.',
+      desc: 'Uramljena 3D maketa novog kvarta u mat crnom 3D štampanom ramu sa vašim logotipom ili gravurom. Poklon koji kupci stanova odmah kače na zid i pokazuju svakom gostu.',
       bullets: [
-        'Mat crni, prirodni hrast ili tamni orah ram',
+        'Mat crni 3D štampani ram uključen u cenu',
         'Gravura naziva projekta i logotipa investitora',
         'Količinski rabati za serije od 20, 50, 100 i 250+ kom',
       ],
@@ -398,7 +398,7 @@ export function InvestitoriPage({ onNavigate }) {
       bullets: [
         'Spojene modularne ploče za ceo blok ili kvart',
         'Objekti u izgradnji istaknuti u zlatnoj boji',
-        'Opcija LED ambijentalne rasvete u drvenom ramu',
+        'Opcija LED ambijentalne rasvete u mat crnom 3D ramu',
       ],
       defaultQty: '1 salonska maketa',
     },
@@ -575,8 +575,8 @@ export function InvestitoriPage({ onNavigate }) {
               <h2 className="shop-h2">Rešenja po meri vašeg projekta</h2>
             </div>
             <p className="shop-sub">
-              Sve makete izrađujemo u našoj radionici u Srbiji od mat belog PLA filamenta u ručno izrađenim
-              drvenim ramovima.
+              Sve makete izrađujemo u našoj radionici u Srbiji od mat belog PLA filamenta u mat crnim 3D
+              štampanim ramovima.
             </p>
           </div>
 
@@ -655,7 +655,7 @@ export function InvestitoriPage({ onNavigate }) {
               <div className="mono inv-step-num">03</div>
               <h3 className="serif inv-step-title">Proizvodnja i isporuka</h3>
               <p className="inv-step-desc">
-                Nakon odobrenja kreće precizna 3D štampa, ručna montaža drvenih ramova, gravura i bezbedna
+                Nakon odobrenja kreće precizna 3D štampa, ručno sklapanje mat crnih 3D ramova, gravura i bezbedna
                 isporuka direktno u vaš prodajni salon ili magacin.
               </p>
             </div>
@@ -765,7 +765,7 @@ export function InvestitoriPage({ onNavigate }) {
                 <textarea
                   className="shop-input"
                   rows={4}
-                  placeholder="Kratko opišite projekat, rok useljenja, željenu vrstu drveta ili LED opciju..."
+                  placeholder="Kratko opišite projekat, rok useljenja, gravuru ili LED opciju..."
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                 />

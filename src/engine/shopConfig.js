@@ -1,4 +1,4 @@
-// Commerce configuration, RSD pricing, auto-tuned printing parameters & 7 flagship showcase cities
+// Commerce configuration, RSD pricing, auto-tuned printing parameters & 8 flagship showcase cities
 
 export const CURATED_LOCATIONS = [
   {
@@ -47,6 +47,21 @@ export const CURATED_LOCATIONS = [
     renderImage: '/renders/novi-sad.jpg',
   },
   {
+    id: 'nis-tvrdjava',
+    city: 'Niš',
+    name: 'Niška tvrđava i Nišava',
+    title: 'NIŠ',
+    subtitle: 'SRBIJA · NIŠKA TVRĐAVA',
+    lat: 43.3256,
+    lon: 21.8954,
+    sizeMeters: 800,
+    defaultPalette: 'alpineClassic',
+    defaultStyle: 'monochrome',
+    tag: 'Tvrđava i reka',
+    description: 'Zvezdasti bedemi Niške tvrđave, zelena oaza parka i tok Nišave uz sam centar grada.',
+    renderImage: '/renders/nis-tvrdjava.jpg',
+  },
+  {
     id: 'pariz-ajfel',
     city: 'Pariz',
     name: 'Ajfelov toranj i Sena',
@@ -92,19 +107,19 @@ export const CURATED_LOCATIONS = [
     renderImage: '/renders/rim-koloseum.jpg',
   },
   {
-    id: 'kotor',
-    city: 'Kotor',
-    name: 'Stari grad i Boka Kotorska',
-    title: 'KOTOR',
-    subtitle: 'JADRAN · BOKA KOTORSKA',
-    lat: 42.4247,
-    lon: 18.7712,
-    sizeMeters: 700,
-    defaultPalette: 'mediterranean',
+    id: 'njujork-menhetn',
+    city: 'Njujork',
+    name: 'Empire State i Midtown Menhetn',
+    title: 'NEW YORK',
+    subtitle: 'USA · MIDTOWN MANHATTAN',
+    lat: 40.7485,
+    lon: -73.9857,
+    sizeMeters: 850,
+    defaultPalette: 'alpineClassic',
     defaultStyle: 'monochrome',
-    tag: 'More i zidine',
-    description: 'Srednjovekovni kameni blokovi pod strmim liticama Lovćena i mirno plavetnilo zaliva.',
-    renderImage: '/renders/kotor.jpg',
+    tag: 'Svetska metropola',
+    description: 'Prepoznatljiva silueta Empire State Buildinga i gusto stepenasti soliteri u srcu Menhetna.',
+    renderImage: '/renders/njujork-menhetn.jpg',
   },
 ];
 
@@ -113,7 +128,7 @@ export const SHOP_SIZES = [
     mm: 180,
     code: 'S',
     label: '18 × 18 cm',
-    tileNote: 'Izrađeno iz jednog komada · drveni ram uključen',
+    tileNote: 'Izrađeno iz jednog komada · mat crni 3D ram uključen',
     baseRsd: 5900,
     colorExtraRsd: 0,
     hdExtraRsd: 0,
@@ -125,7 +140,7 @@ export const SHOP_SIZES = [
     mm: 240,
     code: 'M',
     label: '24 × 24 cm',
-    tileNote: 'Izrađeno iz jednog komada · drveni ram uključen',
+    tileNote: 'Izrađeno iz jednog komada · mat crni 3D ram uključen',
     badge: 'Najčešći izbor',
     baseRsd: 8900,
     colorExtraRsd: 0,
@@ -147,14 +162,11 @@ export const DETAIL_TIERS = [
 ];
 
 export const SHOP_FRAMES = [
-  { id: 'black', name: 'Mat crni drveni ram', shortName: 'Mat crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
-  { id: 'oak', name: 'Prirodni hrast (pravo drvo)', shortName: 'Prirodni hrast', note: '+1.600 RSD', extraRsd: 1600, swatch: '#b68f63' },
-  { id: 'walnut', name: 'Tamni orah (pravo drvo)', shortName: 'Tamni orah', note: '+1.900 RSD', extraRsd: 1900, swatch: '#5a3d2b' },
+  { id: 'black', name: 'Mat crni 3D štampani ram', shortName: 'Mat crni', note: 'Uključeno', extraRsd: 0, swatch: '#1b1a19' },
 ];
 
-export function getFrameById(frameId) {
-  const id = String(frameId || 'black').toLowerCase();
-  return SHOP_FRAMES.find((f) => f.id === id) || SHOP_FRAMES[0];
+export function getFrameById() {
+  return SHOP_FRAMES[0];
 }
 
 export const HIGHLIGHT_COLORS = [
@@ -351,7 +363,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Koja je razlika između formata 18 × 18 cm i 24 × 24 cm?',
-    a: 'Oba formata su mat bela 0.4 mm PLA maketa iz jednog komada, sa plavom papirnom podlogom za reke i ručno izrađenim drvenim ramom (mat crni uključen, hrast ili orah uz doplatu). Format 18 × 18 cm (5.900 RSD) lepo stoji na stolu ili polici, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i jači utisak na zidu.',
+    a: 'Oba formata su mat bela 0.4 mm PLA maketa iz jednog komada, sa plavom papirnom podlogom za reke i mat crnim 3D štampanim ramom uključenim u cenu. Format 18 × 18 cm (5.900 RSD) lepo stoji na stolu ili polici, dok 24 × 24 cm (8.900 RSD) ima 78% veću površinu i jači utisak na zidu.',
   },
   {
     q: 'Radite li veće serije za firme, investitore i arhitekte (B2B)?',

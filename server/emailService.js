@@ -262,15 +262,11 @@ function escapeHtml(str) {
 }
 
 const FRAME_LABELS = {
-  black: 'Mat crni drveni ram',
-  white: 'Mat beli drveni ram',
-  oak: 'Prirodni hrast (pravo drvo)',
-  walnut: 'Tamni orah (pravo drvo)',
+  black: 'Mat crni 3D štampani ram',
 };
 
-function getFrameLabel(frameId) {
-  const key = String(frameId || 'black').toLowerCase();
-  return FRAME_LABELS[key] || FRAME_LABELS.black;
+function getFrameLabel() {
+  return FRAME_LABELS.black;
 }
 
 export function buildSerbianWhatsAppUrl(phone, text = '') {

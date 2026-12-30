@@ -4,7 +4,6 @@ import MapSelector from '../components/MapSelector.jsx';
 import {
   CURATED_LOCATIONS,
   FREE_SHIPPING_THRESHOLD_RSD,
-  SHOP_FRAMES,
   SHOP_SIZES,
   calculateOrderPrice,
   computeOptimalSettings,
@@ -30,12 +29,12 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
 
-  // Standardized production setup: 0.4 mm Matte White PLA, Blue River Paper, selectable wooden frame
+  // Standardized production setup: 0.4 mm Matte White PLA, Blue River Paper, Matte Black 3D-printed frame
   const [printSizeMm, setPrintSizeMm] = useState(240);
   const renderStyle = 'monochrome';
   const filamentId = 'matteWhite';
   const detailTier = 'standard';
-  const [frameId, setFrameId] = useState('black');
+  const frameId = 'black';
   const ledEnabled = false;
   const includePlaque = false;
 
@@ -154,7 +153,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
         ledEnabled: false,
         visualOnly: true,
       }),
-    [frameId]
+    []
   );
 
   const startAnimOnStudio = useCallback((studio) => {
@@ -359,8 +358,8 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  const price = useMemo(() => calculateOrderPrice({ printSizeMm, frameId }), [printSizeMm, frameId]);
-  const selectedFrame = useMemo(() => getFrameById(frameId), [frameId]);
+  const price = useMemo(() => calculateOrderPrice({ printSizeMm, frameId }), [printSizeMm]);
+  const selectedFrame = getFrameById('black');
 
   async function handleGenerateThreePreviews() {
     setError('');
@@ -603,7 +602,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                   <button
                     key={loc.id}
                     type="button"
-                    className={`swatch-chip ${locationTitle === loc.title ? 'active' : ''}`}
+                    className={`swatch-chip ${Math.abs(center.lat - loc.lat) < 0.002 && Math.abs(center.lon - loc.lon) < 0.002 ? 'active' : ''}`}
                     onClick={() => {
                       setCenter({ lat: loc.lat, lon: loc.lon });
                       setSizeMeters(loc.sizeMeters);
@@ -944,35 +943,28 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
 
           <div className="conf-group">
             <div className="conf-label">
-              <span>02 · Izaberi drveni ram</span>
-              <span>Ručna izrada</span>
+              <span>02 · Ram uključen u cenu</span>
+              <span>Standard</span>
             </div>
-            <div className="frame-grid-3">
-              {SHOP_FRAMES.map((fr) => (
-                <button
-                  key={fr.id}
-                  type="button"
-                  className={`frame-tile ${frameId === fr.id ? 'active' : ''}`}
-                  aria-pressed={frameId === fr.id}
-                  onClick={() => setFrameId(fr.id)}
-                >
-                  <div className="frame-tile-top">
-                    <span className="frame-swatch" style={{ background: fr.swatch }} />
-                    <span className="mono frame-tile-price">{fr.note}</span>
+            <div className="frame-single-card">
+              <div className="frame-single-left">
+                <span className="frame-swatch" style={{ background: selectedFrame.swatch }} />
+                <div>
+                  <div className="frame-single-name">{selectedFrame.name}</div>
+                  <div className="frame-single-sub">
+                    Precizno 3D štampan mat crni PLA ram, spreman za zid ili sto
                   </div>
-                  <div className="frame-tile-name">{fr.name}</div>
-                </button>
-              ))}
-            </div>
-            {printSizeMm === 240 && frameId === 'black' && (
-              <div className="frame-nudge">
-                Dodaj <strong>Prirodni hrast (+1.600 RSD)</strong> ili <strong>Tamni orah (+1.900 RSD)</strong> da
-                pređeš {formatRsd(FREE_SHIPPING_THRESHOLD_RSD)} i dobiješ <strong>besplatnu dostavu</strong>.
+                </div>
               </div>
-            )}
-            {price.subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD && (
+              <span className="mono frame-single-badge">{selectedFrame.note}</span>
+            </div>
+            {price.subtotalRsd >= FREE_SHIPPING_THRESHOLD_RSD ? (
               <div className="frame-nudge unlocked">
                 ✓ Prelaziš {formatRsd(FREE_SHIPPING_THRESHOLD_RSD)} · <strong>Besplatna dostava širom Srbije</strong> je uključena.
+              </div>
+            ) : (
+              <div className="frame-nudge">
+                Ubaci <strong>2 lokacije u korpu</strong> za <strong>-2.000 RSD popusta</strong> i besplatnu dostavu.
               </div>
             )}
           </div>
@@ -994,7 +986,7 @@ export default function ConfiguratorPage({ initialLocation, onAddToCart }) {
                 color: 'var(--shop-ink-soft)',
               }}
             >
-              <li>• Mat bela 0.4 mm PLA maketa + {selectedFrame.name} + plava papirna reka</li>
+              <li>• Mat bela 0.4 mm PLA maketa + mat crni 3D štampani ram + plava papirna reka</li>
               <li>• <strong>GRATIS</strong> kartica sa koordinatama i posvetom</li>
               <li>• <strong>GRATIS</strong> 360° video gradnje na Viber/WhatsApp</li>
               <li>• <strong>0 RSD unapred</strong> · Garancija tačnosti mape i bezbedne dostave</li>

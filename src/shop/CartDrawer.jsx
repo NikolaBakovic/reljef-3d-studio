@@ -101,10 +101,10 @@ export default function CartDrawer({
           renderStyle: it.renderStyle,
           filamentId: it.filamentId,
           detailTier: it.detailTier,
-          frameId: it.frameId || 'black',
+          frameId: 'black',
           dedication: it.dedication || '',
           note: it.note,
-          priceRsd: calculateOrderPrice({ printSizeMm: it.printSizeMm, frameId: it.frameId }).subtotalRsd,
+          priceRsd: calculateOrderPrice({ printSizeMm: it.printSizeMm, frameId: 'black' }).subtotalRsd,
         })),
         customer,
         shipping,
@@ -188,10 +188,10 @@ export default function CartDrawer({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 22 }}>
                 {items.map((item) => {
-                  const itemFrame = getFrameById(item.frameId);
+                  const itemFrame = getFrameById('black');
                   const itemPriceRsd = calculateOrderPrice({
                     printSizeMm: item.printSizeMm,
-                    frameId: item.frameId,
+                    frameId: 'black',
                   }).subtotalRsd;
                   return (
                   <div key={item.id} className="cart-item-card">

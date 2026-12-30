@@ -7,15 +7,9 @@ const SIZE_PRICES_RSD = {
 };
 const FRAME_EXTRA_RSD = {
   black: 0,
-  white: 0,
-  oak: 1600,
-  walnut: 1900,
 };
 const FRAME_LABELS = {
-  black: 'Mat crni drveni ram',
-  white: 'Mat beli drveni ram',
-  oak: 'Prirodni hrast (pravo drvo)',
-  walnut: 'Tamni orah (pravo drvo)',
+  black: 'Mat crni 3D štampani ram',
 };
 const PAIR_DISCOUNT_RSD = 2000;
 const GIFT_BOX_EXTRA_RSD = 900;
@@ -24,9 +18,8 @@ const FREE_SHIPPING_THRESHOLD_RSD = 9500;
 const STANDARD_SHIPPING_RSD = 550;
 const RSD_PER_EUR = 117;
 
-export function getFrameLabel(frameId) {
-  const key = String(frameId || 'black').toLowerCase();
-  return FRAME_LABELS[key] || FRAME_LABELS.black;
+export function getFrameLabel() {
+  return FRAME_LABELS.black;
 }
 
 export function isDodoConfigured() {
