@@ -8,7 +8,7 @@ export function getSmtpConfig() {
   const secure = String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true';
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
-  const from = process.env.SMTP_FROM?.trim() || (user ? `MAKETA Studio <${user}>` : 'MAKETA Studio <nikolabakovic30@gmail.com>');
+  const from = process.env.SMTP_FROM?.trim() || (user ? `MAKETA Studio <${user}>` : 'MAKETA Studio <info@mojamaketa.rs>');
 
   const configured = Boolean(host && user && pass);
   return { configured, host, port, secure, user, pass, from };
@@ -68,8 +68,8 @@ async function createTransporter(customSmtp) {
   };
 }
 
-export function buildStudioOrderUrl(siteUrl = 'https://reljef-3d-studio.vercel.app', item = {}) {
-  const base = String(siteUrl || 'https://reljef-3d-studio.vercel.app').replace(/\/$/, '');
+export function buildStudioOrderUrl(siteUrl = 'https://mojamaketa.rs', item = {}) {
+  const base = String(siteUrl || 'https://mojamaketa.rs').replace(/\/$/, '');
   const lat = Number(item.lat);
   const lon = Number(item.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
@@ -295,7 +295,7 @@ export async function sendOrderNotificationEmail({
   subtotalRsd = 0,
   shippingRsd = 0,
   totalRsd = 0,
-  siteUrl = 'https://reljef-3d-studio.vercel.app',
+  siteUrl = 'https://mojamaketa.rs',
   attachments = [],
   attachmentNotes = [],
 }) {
@@ -481,7 +481,7 @@ export async function sendOrderNotificationEmail({
       <p style="margin:0 0 12px;">Broj porudžbine: <strong>${escapeHtml(orderRef)}</strong><br/>
       Iznos za plaćanje pouzećem: <strong>${Math.round(totalRsd).toLocaleString('sr-RS')} RSD</strong></p>
       <p style="margin:0 0 12px;">Naš tim pregleda vašu lokaciju i javlja vam se na Viber/WhatsApp u roku od 2 sata pre početka izrade. Plaćate tek gotovinom kuriru kad paket stigne u vaše ruke.</p>
-      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Garancija tačnosti mape i bezbedne dostave · Ručna izrada u Srbiji · nikolabakovic30@gmail.com</p>
+      <p style="margin:0;color:#6d665c;font-size:12.5px;">MAKETA · Garancija tačnosti mape i bezbedne dostave · Ručna izrada u Srbiji · info@mojamaketa.rs</p>
     </div>
   </div>
 </body>

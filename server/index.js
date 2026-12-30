@@ -422,7 +422,7 @@ app.post('/api/orders', async (req, res) => {
 
     const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    const siteUrl = (process.env.SITE_URL || (host ? `${proto}://${host}` : 'https://reljef-3d-studio.vercel.app')).replace(/\/$/, '');
+    const siteUrl = (process.env.SITE_URL || (host ? `${proto}://${host}` : 'https://mojamaketa.rs')).replace(/\/$/, '');
     const shouldSubscribe = Boolean(req.body?.newsletterOptIn || customer?.newsletterOptIn);
 
     const sideEffectTasks = [

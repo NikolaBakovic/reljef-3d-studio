@@ -94,7 +94,7 @@ export function TermsPage({ onNavigate }) {
         </p>
         <p>
           <strong>2. Garancija tačnosti mape i bezbedne dostave:</strong> Ako maketa uživo ne odgovara izabranoj mapi i
-          3D pregledu ili stigne oštećena u transportu, pošalji nam fotografiju na nikolabakovic30@gmail.com u roku od
+          3D pregledu ili stigne oštećena u transportu, pošalji nam fotografiju na info@mojamaketa.rs u roku od
           48 sati. O našem trošku pravimo i šaljemo zamenski komad ili vraćamo 100% iznosa.
         </p>
         <p style={{ marginBottom: 0 }}>
@@ -181,8 +181,8 @@ export function ContactPage({ onNavigate }) {
       <div className="spec-box" style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
-          <a href="mailto:nikolabakovic30@gmail.com" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
-            nikolabakovic30@gmail.com
+          <a href="mailto:info@mojamaketa.rs" className="mono" style={{ color: 'var(--shop-ink)', textDecoration: 'underline' }}>
+            info@mojamaketa.rs
           </a>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -493,7 +493,7 @@ export function InvestitoriPage({ onNavigate }) {
       setError(
         err?.message && !/fetch/i.test(err.message)
           ? err.message
-          : 'Trenutno ne možemo da pošaljemo upit. Proverite vezu ili nam pišite direktno na nikolabakovic30@gmail.com.'
+          : 'Trenutno ne možemo da pošaljemo upit. Proverite vezu ili nam pišite direktno na info@mojamaketa.rs.'
       );
     } finally {
       setSubmitting(false);
@@ -676,7 +676,7 @@ export function InvestitoriPage({ onNavigate }) {
               <div className="inv-contact-list">
                 <div className="inv-contact-row">
                   <Mail size={16} />
-                  <a href="mailto:nikolabakovic30@gmail.com">nikolabakovic30@gmail.com</a>
+                  <a href="mailto:info@mojamaketa.rs">info@mojamaketa.rs</a>
                 </div>
                 <div className="inv-contact-row">
                   <MapPin size={16} />
